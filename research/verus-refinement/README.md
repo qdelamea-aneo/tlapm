@@ -1,144 +1,144 @@
-# Raffinement Verus → TLA+ par liaison des encodages SMT
+# Raffinement Verus → TLA+ en SMT-LIB comme langage commun
 
-Cette étude porte sur un compteur incrémental : `x = 0` au départ, puis `x' = x + 1` à chaque pas, bégaiement autorisé. On cherche à prouver que la spécification Verus raffine la spécification TLA+, non pas en traduisant l'une dans le langage de l'autre, mais en **liant au niveau SMT-LIB** les obligations que produit chaque outil : Verus pour ses fonctions `spec`, TLAPS (tlapm, backend SMT) pour les formules TLA+.
+On veut montrer qu'une machine à états écrite en Verus raffine une machine à états écrite en TLA+. Les deux formalismes sont indépendants, mais chacun sait se traduire en SMT-LIB. On s'appuie donc sur ces traductions :
+
+- **Verus** traduit seulement `counter.rs`, et **TLAPS** traduit seulement `Counter.tla`. Aucun des deux outils ne voit l'autre formalisme.
+- Le **mapping de raffinement** et **toutes les obligations** (Init, Next, Spec, ainsi que la réciproque) sont **écrits en SMT-LIB** (`smt/refinement.smt2`) et prouvés par z3.
+
+Exemple traité : un compteur, `x = 0` au départ, puis `x' = x + 1` à chaque pas, bégaiement autorisé.
+
+## Chaîne de traduction
+
+```
+ counter.rs ──Verus──▶ verus_logs/verus_plain.smt2 ──export_verus.py──▶ verus_theory.smt2
+                                                                  V.is_state  V.Init  V.Next  V.x
+ Counter.tla ─TLAPS──▶ tlaps_logs/tlaps_{Init,Next}.smt ─export_tla.py─▶ tla_theory.smt2
+   (via CounterExport.tla)                                         TLA.Init  TLA.Next  TLA.Int
+
+             verus_theory.smt2 + tla_theory.smt2 + refinement.smt2  ──▶  z3
+                                                    (écrit à la main en SMT :
+                                                     mapping R + obligations)
+```
+
+**Côté TLA+.** `CounterExport.tla` énonce `THEOREM Init` et `THEOREM Next`. Ces théorèmes ne sont pas prouvables : leur seul rôle est de faire émettre à tlapm la traduction SMT de `Init` et de `Next` comme formules sur `x` et `x'`. `export_tla.py` reprend la théorie de fond de TLAPS (sorte `Idv`, axiomes `Cast_Int`/`IntPlus`, sans doublons) et λ-abstrait les deux formules sur les variables d'état :
+
+```smt
+(define-fun TLA.Init ((x Idv)) Bool (= x (smt__TLA____Cast__Int 0)))
+(define-fun TLA.Next ((x Idv) (x_p Idv)) Bool (= x_p (smt__TLA____IntPlus x (smt__TLA____Cast__Int 1))))
+```
+
+**Côté Verus.** `export_verus.py` reprend le contexte de module généré par Verus : prélude, datatype `CState`, fonctions `init.?`/`next.?` sur l'univers `Poly` avec leurs axiomes de définition. Il y ajoute des alias courts :
+
+```smt
+(define-fun V.is_state ((s Poly)) Bool (has_type s TYPE%counter!t%plain.t%CState.))
+(define-fun V.Init ((s Poly)) Bool (counter!t%plain.init.? s))
+(define-fun V.Next ((s Poly) (t Poly)) Bool (counter!t%plain.next.? s t))
+(define-fun V.x ((s Poly)) Int (counter!t%plain.t%CState./CState/x (%Poly%counter!t%plain.t%CState. s)))
+```
+
+Les deux extracteurs sont purement syntaxiques : couper le fichier au premier `(push)`, λ-abstraire une formule, poser des alias. Ils n'ajoutent aucune sémantique.
+
+## Mapping et obligations, en SMT (`smt/refinement.smt2`)
+
+```smt
+(define-fun R.x ((s Poly)) Idv (TLA.Int (V.x s)))                         ; mapping
+(define-fun TLA.BoxNext ((x Idv) (x_p Idv)) Bool (or (TLA.Next x x_p) (= x_p x)))  ; [Next]_x
+
+;; O1
+(assert (not (forall ((s Poly)) (=> (and (V.is_state s) (V.Init s)) (TLA.Init (R.x s))))))
+;; O2
+(assert (not (forall ((s Poly) (t Poly))
+  (=> (and (V.is_state s) (V.is_state t) (V.Next s t)) (TLA.BoxNext (R.x s) (R.x t))))))
+;; O3 : comportements  sigma : Int -> Poly  (symbole libre, donc "pour tout sigma")
+(define-fun V.Spec () Bool (and (V.Init (sigma 0))
+   (forall ((n Int)) (=> (>= n 0) (V.is_state (sigma n))))
+   (forall ((n Int)) (=> (>= n 0) (V.Next (sigma n) (sigma (+ n 1)))))))
+(define-fun TLA.Spec_of_R_sigma () Bool (and (TLA.Init (R.x (sigma 0)))
+   (forall ((n Int)) (=> (>= n 0) (TLA.BoxNext (R.x (sigma n)) (R.x (sigma (+ n 1))))))))
+(assert (not (=> V.Spec TLA.Spec_of_R_sigma)))
+```
+
+Chaque obligation est vérifiée dans son propre `(push)`/`(pop)`. Un résultat `unsat` signifie que l'obligation est valide.
 
 ## Résultats
 
-| # | Ce qui est prouvé | Moyen | Résultat |
-|---|---|---|---|
-| E0 | `Spec => []TypeOK` (TLA+ seul) | TLAPS | 6/6 obligations |
-| E0 | Machine VerusSync ≡ machine « plain » ; raffinement temporel transcrit dans l'embedding verus-tla | Verus seul | 3/3 vérifiés |
-| **E1** | **O1 : `VInit(s) ⇒ A!Init`** et **O2 : `VNext(s,s') ⇒ A!Next ∨ UNCHANGED VX(s)`**, avec la sémantique de `VInit`, `VNext` et `VX` tirée du SMT de Verus | `link.py` : fusion des encodages Verus et TLAPS, plus un pont | `unsat` (prouvé) dans les deux cas |
-| E2 | O1 et O2 contre la machine `state_machine!` (VerusSync) | `link.py` | `unknown` sans `reveal`, `unsat` avec `reveal` du fuel |
-| **T1** | **`VSpec ⇒ A!Spec`** (formule temporelle) | TLAPS/PTL (LS4), avec O1 et O2 comme faits | prouvé (10/12 obligations ; les 2 restantes sont O1 et O2, fermées par E1) |
-| T2 | `VSpec ⇒ A!Spec` envoyé directement au backend SMT de TLAPS | `BY SMT` | **impossible** : le □ est abstrait en atome opaque d'ordre supérieur et aucun fichier SMT n'est émis |
-| **T3** | **`ex ⊨ c_spec ⇒ map(ex) ⊨ Init ∧ □[Next]_x` en une seule requête SMT** | `temporal_link.py` : encodage temporel Verus/verus-tla + sémantique de trace des actions encodées par TLAPS | `unsat` avec un terme-indice ; `unknown` sans indice ; timeout (60 s) avec MBQI |
-| Contrôle | Mutants : `init` à `x = 1`, `next` à `+2`, `next` affaibli à `>=` | E1 et T3 | l'obligation cassée, et elle seule, échoue (`unknown`) ; les autres restent `unsat` |
+| Obligation (en SMT) | Résultat |
+|---|---|
+| **O1** `∀s. V.Init(s) ⇒ TLA.Init(R s)` | `unsat` ✔ |
+| **O2** `∀s,t. V.Next(s,t) ⇒ [TLA.Next]_x(R s, R t)` | `unsat` ✔ |
+| **O3a** `∀σ. σ ⊨ V.Init ∧ □V.Next ⇒ R∘σ ⊨ TLA.Init ∧ □[TLA.Next]_x`, directement sur les définitions | `unsat` ✔ |
+| **O3b** même énoncé, déduit de O1 et O2 seuls (définitions cachées derrière des symboles frais) : la règle de raffinement elle-même, prouvée en SMT | `unsat` ✔ |
+| **O4** la formule temporelle Verus, traduite par Verus (`c_spec` de l'embedding verus-tla) ⇒ `V.Spec(σ)` (fichier `verus_temporal_link.smt2`) | `unsat` ✔ (avec un indice d'instanciation ; `unknown` sans) |
+| **C1** réciproque Init : `TLA.Init(R s) ⇒ V.Init(s)` | `unsat` ✔ |
+| **C2** réciproque Next : `[TLA.Next]_x(R s, R t) ⇒ V.Next(s,t)` | `unsat` ✔ |
+| **S** cohérence : `V.Init(s) ∧ TLA.Init(R s)` est satisfiable | `unknown` (jamais `unsat`) ✔ |
 
-Réponses aux deux questions posées :
+Les mutants, passés dans la même chaîne, montrent qu'elle détecte bien les erreurs :
 
-1. **Implication des Init et des Next : oui, entièrement automatique.** La seule colle est un pont d'une dizaine de lignes, généré à partir d'une table de correspondance entre symboles.
-2. **Formule temporelle : oui, par deux voies.**
-   - **Voie recommandée (T1)** : TLAPS réduit le théorème temporel aux obligations O1 et O2 par la règle PTL, puis le linker les ferme. Cette voie passe à l'échelle et réutilise la décomposition standard de TLA.
-   - **Voie directe (T3)** : faisable aussi, à condition de donner soi-même au □ sa sémantique de trace sur ℕ, puisque TLAPS ne l'encode pas en SMT. Il faut en plus aider l'instanciation : l'encodage des clôtures Verus (`mk_fun`/`apply`) met l'e-matching en échec sans indice, et MBQI diverge.
+| Mutant | O1 | O2 | O3a | O3b | C1 | C2 | S |
+|---|---|---|---|---|---|---|---|
+| Verus `init`: `x == 1` | ✗ | ✔ | ✗ | ✔ | ✗ | ✔ | `unsat` (incohérence détectée) |
+| Verus `incr`: `x + 2` | ✔ | ✗ | ✗ | ✔ | ✔ | ✗ | – |
+| Verus `incr` affaibli : `t.x >= s.x` | ✔ | ✗ | ✗ | ✔ | ✔ | ✔ | – |
+| TLA+ `Next`: `x' = x + 2` (re-traduit par TLAPS) | ✔ | ✗ | ✗ | ✔ | ✔ | ✗ | – |
 
-## Contenu
+✗ désigne un `unknown`. O3b reste valide dans tous les cas, ce qui est attendu : c'est la règle abstraite, elle ne dépend d'aucune définition. Sur le mutant affaibli, C2 reste vrai, ce qui est correct puisque `x' = x+1 ⇒ x' ≥ x`.
+
+## Base de confiance : ce qui vient des outils et ce qui est écrit à la main
+
+| Élément | Origine |
+|---|---|
+| Sémantique de `init`, `next`, `CState` et `nat` | traduction Verus (inchangée) |
+| Sémantique de `Init`, `Next`, `+` et des entiers TLA+ | traduction TLAPS (inchangée) |
+| Formule temporelle côté Verus (`init ∧ □next`) | traduction Verus de l'embedding verus-tla (O4) |
+| Mapping `R` | **écrit en SMT** (une ligne) |
+| Obligations O1 à O4, C1, C2 | **écrites en SMT** |
+| Sémantique de `Init ∧ □[Next]_x` côté TLA+ | **écrite en SMT** : sémantique standard de TLA (`σ ⊨ P ∧ □[A]_v` ssi `P(σ₀) ∧ ∀n. [A]_v(σₙ, σₙ₊₁)`). TLAPS ne traduit pas `□` en SMT : son front-end SMT remplace `[][A]_v` par un atome opaque d'ordre supérieur. C'est le seul morceau de sémantique écrit à la main. |
+| Extracteurs | syntaxiques (coupe, λ-abstraction, alias) |
+| Solveur | z3 4.16.0 |
+
+## Points techniques rencontrés
+
+1. **Deux univers distincts.** TLAPS met tout dans une sorte non typée `Idv`, Verus dans `Poly` avec un prédicat `has_type`. Le mapping `R` passe de l'un à l'autre en utilisant l'injection des entiers propre à TLAPS (`Cast_Int`). Les préfixes de noms ne se recouvrent pas (`smt__…` contre `…!t%…`), donc les deux théories cohabitent sans renommage.
+2. **Arithmétique.** Le `+` TLA+ devient `IntPlus : Idv×Idv→Idv`, axiomatisé seulement sur des entiers. Le `nat + 1` de Verus devient `nClip(Add …)`. L'invariant `x ≥ 0`, qui vient de `has_type`, est nécessaire pour éliminer `nClip` (d'où `V.is_state` dans les hypothèses).
+3. **Configuration de z3.** Les fichiers de Verus imposent `auto_config false`. Dans ce mode, le prétraitement `solve_eqs` élimine les égalités unitaires et l'e-matching ne se déclenche plus. L'exporteur Verus ajoute donc `smt.solve_eqs false`, ce qui est sans effet sur la correction puisqu'il s'agit d'une simplification.
+4. **Triggers temporels.** O3 passe sans aide, grâce au multi-pattern `(sigma n) (sigma (+ n 1))` qui évite une boucle d'instanciation. O4 demande un terme-indice : l'encodage verus-tla des clôtures (`mk_fun`/`%%apply%%`) et de `always` ne s'instancie pas seul au point skolémisé.
+5. **Fragilité des noms.** Les symboles Verus dépendent du crate et de numéros internes, par exemple `impl&%4` pour `state_machine!`. Ici, ils sont confinés aux alias de `export_verus.py` et à O4.
+
+## Limites et suites
+
+- **Équivalence complète.** C1 et C2 donnent la réciproque sur l'image de `R`. Il manquerait la surjectivité de `R` sur les états atteignables de TLA+ (`x ∈ Nat`, déjà prouvé par TLAPS dans `Counter.tla`). C'est un but existentiel en SMT, qui demanderait un témoin explicite.
+- **VerusSync.** La machine `state_machine!` (module `sm`) a des `init`/`next` opaques. Il faut révéler leur fuel en SMT, avec `(assert (fuel_bool …))`. Ça a été validé dans l'archive, mais ce n'est pas encore branché dans les alias.
+- **Vivacité (WF/SF).** L'encodage en traces s'étend (`∀n ∃m≥n`), mais il faut une sémantique SMT de `ENABLED` des deux côtés.
+- **Données riches** (ensembles, séquences). Le mapping devra relier `Mem` sur `Idv` aux `Set`/`Seq` de Verus. C'est le vrai coût de recherche au-delà de ce compteur.
+
+## Fichiers et reproduction
 
 ```
-tla/Counter.tla              spec abstraite TLA+ + preuve TypeOK
-tla/CounterRefinement.tla    machine Verus importée comme opérateurs non interprétés
-                             (VInit, VNext, VX) ; O1, O2, théorème temporel (PTL)
-verus/counter.rs             (A) spec fns « plain », (B) state_machine! VerusSync,
-                             (C) raffinement temporel dans l'embedding verus-tla
-verus/tla_defs.rs            defs.rs de anvil-verifier/verus-tla (MIT, inchangé)
-smt/tlaps_O{1,2}_*.smt       obligations SMT émises par tlapm (--debug=tempfiles)
-smt/verus_logs/*.smt2        encodages SMT émis par Verus (--log-all)
-smt/link.py                  linker Init/Next (E1, E2)
-smt/temporal_link.py         vérification temporelle directe (T3)
-run.sh                       reproduction complète (SKIP_GEN=1 : liaison seule)
+tla/Counter.tla            spec TLA+ (+ preuve TLAPS de TypeOK)
+tla/CounterExport.tla      fait émettre à tlapm la traduction SMT de Init et Next
+verus/counter.rs           spec Verus (plain, state_machine!, embedding temporel verus-tla)
+verus/tla_defs.rs          defs.rs de anvil-verifier/verus-tla (MIT)
+smt/verus_logs/            traductions brutes de Verus (--log-all)
+smt/tlaps_logs/            traductions brutes de TLAPS (--debug=tempfiles)
+smt/export_verus.py        -> smt/verus_theory.smt2, smt/verus_temporal_theory.smt2
+smt/export_tla.py          -> smt/tla_theory.smt2
+smt/refinement.smt2        mapping + obligations O1, O2, O3a, O3b, C1, C2, S (écrit à la main)
+smt/verus_temporal_link.smt2   obligation O4 (écrit à la main)
+smt/check.sh, run.sh       assemblage et exécution
+archive/                   première approche (obligations énoncées en TLA+)
 ```
 
-## Spécifications
-
-TLA+ (`Counter.tla`) :
-
-```tla
-Init == x = 0
-Next == x' = x + 1
-Spec == Init /\ [][Next]_x
-```
-
-Verus (`counter.rs`, module `plain`). Le bégaiement est une transition explicite, car Verus n'a pas de `[N]_v` :
-
-```rust
-pub struct CState { pub x: nat }
-pub open spec fn init(s: CState) -> bool { s.x == 0 }
-pub open spec fn incr(s: CState, t: CState) -> bool { t.x == s.x + 1 }
-pub open spec fn stutter(s: CState, t: CState) -> bool { t == s }
-pub open spec fn next(s: CState, t: CState) -> bool { incr(s, t) || stutter(s, t) }
-```
-
-Le module `sm` écrit la même machine avec `state_machine!` (transitions `increment` et `stutter`). Un lemme Verus montre que ses relations `init`/`next` coïncident avec celles de `plain`.
-
-## Méthode : lier deux encodages SMT
-
-### Côté TLA+ : importer la machine Verus comme paramètres
-
-`CounterRefinement.tla` déclare `CONSTANTS VInit(_), VNext(_,_), VX(_)` et `VARIABLE s`, et instancie le compteur par `A == INSTANCE Counter WITH x <- VX(s)`. `VX` est donc le mapping de raffinement. TLAPS produit alors deux obligations du premier ordre où ces symboles restent libres :
-
-```smt
-;; O1 (extrait)  — VInit(s) => A!Init
-(not (=> (= (smt__CONSTANT__VInit__ smt__VARIABLE__s__) smt__TLA____Tt__Idv)
-         (= (smt__CONSTANT__VX__ smt__VARIABLE__s__) (smt__TLA____Cast__Int 0))))
-;; O2 (extrait)  — VNext(s,s') => VX(s') = VX(s)+1 \/ VX(s') = VX(s)
-```
-
-Seul, TLAPS échoue sur O1 et O2, ce qui est attendu. Il prouve en revanche le théorème temporel `VSpec => A!Spec` à partir d'elles, par PTL.
-
-### Côté Verus : le contexte de module
-
-Le fichier `t%plain.smt2` contient le prélude Verus, le datatype `CState`, les fonctions `init.?` et `next.?` sur l'univers `Poly`, et leurs axiomes de définition gardés par le fuel. Tout cela précède le premier `(push)`. Le linker prend ce préfixe tel quel.
-
-### Le pont : une extension définitionnelle
-
-`link.py` concatène, dans cet ordre : le contexte Verus, le contexte TLAPS (sorte `Idv`, axiomes `Cast_Int`/`IntPlus`, déclarations), le pont, puis le but nié de TLAPS, **sans le modifier**.
-
-```smt
-(declare-fun link%emb (Poly) Idv)      ; une valeur Verus vue comme valeur TLA+
-(declare-fun link%einv (Idv) Poly)     ; einv (emb p) = p   => emb injective
-is_state(u)  :=  u = emb(einv u) ∧ has_type(einv u, CState)
-VInit(u) = TRUE   ⇔  is_state(u) ∧ init.?(einv u)
-VNext(u,v) = TRUE ⇔  is_state(u) ∧ is_state(v) ∧ next.?(einv u, einv v)
-VX(u)             =  Cast_Int(CState/x(einv u))          ; nat Verus -> Int TLA+
-(assert fuel_defaults)
-```
-
-**Argument de correction.** Dans l'obligation TLAPS, `VInit`, `VNext` et `VX` sont des paramètres quantifiés universellement (`NEW CONSTANT`). Le pont les instancie par une définition **totale et cohérente**, ce qui suppose `emb` injective, garantie par l'inverse à gauche `einv`. Un `unsat` établit donc l'instance concrète de O1 et O2 pour la machine Verus. Comme TLAPS a prouvé `Refinement` de façon uniforme en ces paramètres à partir de O1 et O2, l'instance concrète du théorème temporel en découle. La base de confiance comprend :
-
-- la correction des deux encodeurs, Verus et TLAPS ;
-- z3 ;
-- le pont (lisible, environ 10 lignes) ;
-- pour T3, la sémantique de trace donnée à `Init ∧ □[N]_v`, qui est la sémantique standard de ce fragment.
-
-### Vérification temporelle directe (T3)
-
-`temporal_link.py` construit une seule requête SMT :
-
-- **Hypothèse** : l'encodage SMT produit *par Verus* de `c_spec().satisfied_by(ex)`, c'est-à-dire `lift_state(init) ∧ always(lift_action(next))` dans verus-tla, où une exécution est une `spec_fn(nat) -> CState`.
-- **But** : `tla%Init(τ 0) ∧ ∀i≥0. tla%BoxNext(τ i, τ (i+1))`, avec `τ i = emb(ex.nat_to_state(i))`. `tla%Init` et `tla%BoxNext` sont obtenus par λ-abstraction des conséquents de O1 et O2 sur `s` et `s'`. Ce sont donc les encodages TLAPS de `A!Init` et de `[A!Next]_VX(s)`, et non une transcription manuelle.
-- **Skolémisation manuelle** du but nié, avec une constante `i0`.
-- **Terme-indice** `link%hint(satisfied_by(lift_action(next), suffix(ex, i0)))`, logiquement vide. Il joue le rôle du `assert forall … by {…}` de la preuve Verus.
-
-## Problèmes d'interopérabilité rencontrés
-
-1. **Univers non typé contre univers « boxé ».** TLAPS met tout dans `Idv` et code les booléens par `= Tt`. Verus utilise `Poly`, avec `has_type` et des datatypes SMT. Le pont `emb`/`einv` suffit à relier les deux, et les préfixes de noms (`smt__…` contre `…!t%…`) ne se recouvrent jamais.
-2. **Arithmétique.** Le `+` de TLA+ devient `IntPlus : Idv×Idv→Idv`, qui n'est axiomatisé que sur des arguments `Cast_Int`. Le `nat + 1` de Verus devient `nClip(Add …)`. Le mapping `VX = Cast_Int ∘ x` fait la jonction ; l'invariant `x ≥ 0`, qui vient de `has_type`, est nécessaire pour éliminer `nClip`.
-3. **Configuration z3 (piège réel).** Verus lance z3 avec `auto_config false` et `mbqi false`. Dans ce mode, le prétraitement `solve_eqs` élimine les égalités unitaires de TLAPS de la forme `(= (VInit s) Tt)`. Le terme `VInit(s)` disparaît alors de l'e-graphe, le pont n'est jamais instancié et z3 répond `unknown`, même sur un exemple jouet de 10 lignes. Le correctif est `(set-option :smt.solve_eqs false)`.
-4. **Fonctions opaques et fuel (VerusSync).** `state_machine!` génère `init`, `init_by`, `next` et `next_by` en `#[verifier::opaque]`, avec un `∃ step` sur un enum `Step`. Leur fuel n'est pas dans `fuel_defaults`. Sans `reveal` (au niveau SMT, `(assert (fuel_bool fuel%…))`), z3 répond `unknown`. Une fois le fuel révélé, les existentiels sont skolémisés sans difficulté.
-5. **Déclencheurs dans l'encodage temporel.** Les clôtures Verus (`mk_fun`/`%%apply%%`/`%%lambda%%`) et `always` (`∀ i. satisfied_by(p, suffix(ex,i))`) ne s'instancient pas d'eux-mêmes au point skolémisé. MBQI ne trouve pas non plus en 60 s. Il faut un indice : c'est la principale limite pratique de la voie directe.
-6. **Fragilité des noms.** Les symboles Verus dépendent du nom du crate et de numéros d'impl (`CounterSM.impl&%4.next.?`). La table de correspondance du linker est donc spécifique au crate. Un outil sérieux devrait obtenir ces noms par le VIR ou l'AIR de Verus, ou disposer d'un attribut d'export stable.
-
-## Limites et pistes
-
-- **Intégration à tlapm.** Aujourd'hui, tlapm signale O1 et O2 comme échouées : la preuve est complète *modulo* un certificat externe (`run.sh`). La suite naturelle dans ce dépôt serait un backend ou un pragma (`BY Verus "crate::plain"`) qui appelle le linker. La logique existe déjà dans `link.py`.
-- **Vivacité.** Ce cas n'a pas été traité. Raffiner `WF_x(Next)` exige de raisonner sur `ENABLED`. Côté TLAPS, cela passe par la réécriture d'`ENABLED` puis PTL ; côté Verus, par `enabled`, qui est un `∃` sur les états dans verus-tla. Dans la voie directe, il faut en plus gérer l'alternance `∀i ∃j≥i`. C'est faisable par skolémisation, mais le besoin d'indices augmente.
-- **Données riches.** Avec plusieurs variables, des ensembles ou des séquences, le pont doit relier `Mem` sur `Idv` aux `Set`/`Seq` de Verus, par exemple `Mem(emb a, emb S) ⇔ S.contains(a)`. C'est là que se situe le vrai coût de recherche, au-delà de ce compteur.
-- **Non-vacuité.** Elle n'est vérifiée que faiblement : sans le but, le contexte fusionné donne `unknown` (pas de contradiction trouvée). Les mutants apportent une preuve plus forte que la liaison ne prouve pas « tout ».
-
-## Reproduction
-
-Versions utilisées :
-
-- Verus, branche `main` (rustc 1.100.0), avec z3 4.16.0 ;
-- tlapm de ce dépôt, compilé avec OCaml 4.14 ; backends z3 4.16.0, LS4 1.0 et Zenon ;
-- verus-tla, branche `main`.
+Pour vérifier seulement, à partir des traductions commitées (python3 et z3 suffisent) :
 
 ```bash
-SKIP_GEN=1 Z3=/path/to/z3 ./run.sh       # liaison seule, à partir des fichiers SMT commités
+SKIP_GEN=1 Z3=/path/to/z3 ./run.sh
 ```
+
+Pour relancer toute la chaîne depuis les sources :
 
 ```bash
-VERUS=/path/to/verus TLAPM=/path/to/tlapm Z3=/path/to/z3 ./run.sh   # chaîne complète
+VERUS=/path/to/verus TLAPM=/path/to/tlapm Z3=/path/to/z3 ./run.sh
 ```
 
-Remarque : `run.sh` appelle `tlapm` avec `-I ../../../library` pour `TLAPS.tla`, et les backends (`zenon`, `ls4`, `z3`) doivent être dans le `PATH`.
+Versions utilisées : Verus branche `main` (rustc 1.100.0) avec z3 4.16.0 ; tlapm de ce dépôt (OCaml 4.14 ; backends z3 4.16.0, LS4 et Zenon dans le `PATH`).

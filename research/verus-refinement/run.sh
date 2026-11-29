@@ -1,29 +1,36 @@
 #!/usr/bin/env bash
-# End-to-end reproduction of the Verus -> TLA+ refinement experiments.
-#   VERUS=/path/to/verus  TLAPM=/path/to/tlapm  Z3=/path/to/z3 (4.16)  ./run.sh
-# With SKIP_GEN=1, reuse the committed SMT files (smt/verus_logs, smt/tlaps_*.smt)
-# and only run the linking steps (needs python3 + z3).
+# Verus -> TLA+ refinement through the common SMT-LIB language.
+#
+#   VERUS=/path/to/verus TLAPM=/path/to/tlapm Z3=/path/to/z3 ./run.sh   # full chain
+#   SKIP_GEN=1 Z3=/path/to/z3 ./run.sh       # reuse committed translations, check only
+#
+# 1. Verus translates counter.rs        -> smt/verus_logs/*.smt2   (verus --log-all)
+# 2. TLAPS translates Counter.tla       -> smt/tlaps_logs/*.smt    (tlapm --debug=tempfiles)
+# 3. export_*.py turn them into SMT theories with a small interface
+#      smt/verus_theory.smt2  (V.is_state, V.Init, V.Next, V.x)
+#      smt/tla_theory.smt2    (TLA.Init, TLA.Next, TLA.Int)
+# 4. smt/refinement.smt2 (hand-written SMT: mapping + obligations) is checked by z3.
 set -euo pipefail
 cd "$(dirname "$0")"
 Z3=${Z3:-z3}
 if [ -z "${SKIP_GEN:-}" ]; then
-  # 1. Verus: verify and dump SMT
   rm -rf /tmp/vlog
   (cd verus && "$VERUS" counter.rs --crate-type=lib --log-all --log-dir /tmp/vlog)
   cp '/tmp/vlog/t%plain.smt2'    smt/verus_logs/verus_plain.smt2
-  cp '/tmp/vlog/t%sm.smt2'       smt/verus_logs/verus_sm.smt2
   cp '/tmp/vlog/t%temporal.smt2' smt/verus_logs/verus_temporal.smt2
-  # 2. TLAPS: prove what it can, keep the SMT obligations
-  (cd tla && rm -rf .tlacache && "$TLAPM" -I "${TLAPS_LIB:-../../../library}" --cleanfp Counter.tla)
-  (cd tla && rm -rf .tlacache && { "$TLAPM" -I "${TLAPS_LIB:-../../../library}" --cleanfp --debug=tempfiles CounterRefinement.tla || true; })
-  d=tla/.tlacache/CounterRefinement.tlaps
-  cp "$(grep -l 'VInit__ smt__VARIABLE__s__) smt__TLA____Tt__Idv)' $d/*.smt | xargs grep -l 'Cast__Int 0' | head -1)" smt/tlaps_O1_init.smt
-  cp "$(grep -l 'IntPlus (smt__CONSTANT__VX__' $d/*.smt | head -1)" smt/tlaps_O2_next.smt
+  LIB=${TLAPS_LIB:-$(cd ../.. && pwd)/library}
+  (cd tla && rm -rf .tlacache && "$TLAPM" -I "$LIB" --cleanfp Counter.tla)
+  (cd tla && rm -rf .tlacache && { "$TLAPM" -I "$LIB" --cleanfp --debug=tempfiles CounterExport.tla >/dev/null 2>&1 || true; })
+  d=tla/.tlacache/CounterExport.tlaps
+  cp "$(grep -L IntPlus $d/*.smt | grep '\.smt$' | head -1)" smt/tlaps_logs/tlaps_Init.smt
+  cp "$(grep -l IntPlus $d/*.smt | head -1)"                 smt/tlaps_logs/tlaps_Next.smt
 fi
-cd smt; mkdir -p out
-P='fuel%counter!t%sm.t%CounterSM.impl&%4'
-echo "== E1: plain spec fns, O1/O2";            for o in O1_init O2_next; do python3 link.py verus_logs/verus_plain.smt2 tlaps_$o.smt plain out/plain_$o.smt2 --z3 "$Z3"; done
-echo "== E2: VerusSync, no reveal";             for o in O1_init O2_next; do python3 link.py verus_logs/verus_sm.smt2 tlaps_$o.smt sm out/sm_noreveal_$o.smt2 --z3 "$Z3"; done
-echo "== E2: VerusSync, reveal opaque fns";     for o in O1_init O2_next; do python3 link.py verus_logs/verus_sm.smt2 tlaps_$o.smt sm out/sm_reveal_$o.smt2 --z3 "$Z3" --reveal "$P.init." --reveal "$P.init_by." --reveal "$P.next." --reveal "$P.next_by."; done
-echo "== E3: direct temporal, with hint";       python3 temporal_link.py verus_logs/verus_temporal.smt2 tlaps_O1_init.smt tlaps_O2_next.smt out/temporal_hint.smt2 --z3 "$Z3"
-echo "== E3: direct temporal, no hint";         python3 temporal_link.py verus_logs/verus_temporal.smt2 tlaps_O1_init.smt tlaps_O2_next.smt out/temporal_nohint.smt2 --z3 "$Z3" --no-hint
+cd smt
+python3 export_tla.py tlaps_logs/tlaps_Init.smt tlaps_logs/tlaps_Next.smt tla_theory.smt2
+python3 export_verus.py verus_logs/verus_plain.smt2    counter verus_theory.smt2
+python3 export_verus.py verus_logs/verus_temporal.smt2 counter verus_temporal_theory.smt2
+echo "== refinement.smt2 (O1, O2, O3a, O3b, C1, C2, S)"
+Z3="$Z3" ./check.sh
+echo "== verus_temporal_link.smt2 (O4)"
+mkdir -p out; cat verus_temporal_theory.smt2 verus_temporal_link.smt2 > out/o4.smt2
+"$Z3" -T:120 out/o4.smt2
