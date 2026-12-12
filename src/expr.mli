@@ -888,6 +888,10 @@ module Levels: sig
         ctx -> expr -> expr
     val compute_hyp_level:
         ctx -> hyp -> ctx * hyp
+    type level_memo
+    val new_level_memo: unit -> level_memo
+    val compute_level_memo:
+        level_memo -> ctx -> expr -> expr
     val rm_expr_level:
         ctx -> expr -> expr
 

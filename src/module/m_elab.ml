@@ -224,6 +224,11 @@ let remove_pf mu =
    the size of the instantiated module. *)
 let identifiers_cache = Expr.Visit.new_identifiers_cache ()
 
+(* The theorems of a module are checked in the module context, each in
+   the context of the previous ones: their level computations look up the
+   same definitions, in contexts that share a physical prefix. *)
+let theorem_level_memo = Expr.Levels.new_level_memo ()
+
 let lambdify_expr cx expr =
     (* Both `ENABLED` and `\cdot` need to be lambdified for
     soundly performing module instantiation.
@@ -1397,7 +1402,12 @@ let rec normalize mcx cx m =
                         (cx, sq)
                     in
             (* compute level of sequent *)
-            let sq_expr = Expr.Levels.compute_level cx (noprops (Sequent sq)) in
+            let sq_expr =
+                if Params.debugging "noprepcache" then
+                    Expr.Levels.compute_level cx (noprops (Sequent sq))
+                else
+                    Expr.Levels.compute_level_memo theorem_level_memo
+                        cx (noprops (Sequent sq)) in
             let sq = match sq_expr.core with
                 | Sequent sq -> sq
                 | _ -> assert false

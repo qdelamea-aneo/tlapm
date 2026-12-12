@@ -282,41 +282,7 @@ class virtual ['s] level_computation = object (self : 'self)
         let e_ = match e.core with
         | Ix n -> begin
             assert (n >= 1);
-            let hyp = E_t.get_val_from_id cx n in
-            let e_level_info = match hyp.core with
-                | Fresh _
-                | Flex _
-                | Defn _ ->
-                    (* For definitions, this call can recurse in the body
-                    of the definition. If the level computation has been
-                    called on a sequent, then level information for all
-                    definitions in the context `cx` has been computed,
-                    so this call will return after finding the level
-                    information in the property that annotates the
-                    definition. *)
-                    let hyp_scx = E_t.scx_front scx n in
-                    let (_, e_) = self#hyp hyp_scx hyp in
-                    get_level_info e_
-                | FreshTuply _ ->
-                    assert false  (* not implemented *)
-                | Fact (e_, _, _) ->
-                    (*
-                    E_t.print_cx cx;
-                    print_string "Index in context:\n";
-                    print_int n;
-                    Util.eprintf ~at:e "%s"
-                        (let hyp_cx = E_t.cx_front cx n in
-                        (E_fmt.string_of_expr hyp_cx e));
-                    *)
-                    let hyp_scx = E_t.scx_front scx n in
-                    let (_, e_) = self#hyp hyp_scx hyp in
-                    get_level_info e_
-                    (*
-                    assert false  (* A de Bruijn index
-                        refers to a declared or defined operator.
-                        *)
-                    *)
-                in
+            let e_level_info = self#ix_level_info scx n in
             assign e exprlevel e_level_info
             end
         | Internal b -> begin
@@ -955,6 +921,22 @@ class virtual ['s] level_computation = object (self : 'self)
         e_
         end
 
+    (* Level information of the hypothesis that [Ix n] refers to in the
+    context of [scx].  For definitions, this call can recurse in the body
+    of the definition. *)
+    method ix_level_info ((_, cx) as scx) n =
+        let hyp = E_t.get_val_from_id cx n in
+        match hyp.core with
+        | Fresh _
+        | Flex _
+        | Defn _
+        | Fact _ ->
+            let hyp_scx = E_t.scx_front scx n in
+            let (_, e_) = self#hyp hyp_scx hyp in
+            get_level_info e_
+        | FreshTuply _ ->
+            assert false  (* not implemented *)
+
     method defn scx df =
         match df.core with
         | Recursive (nm, shp) ->
@@ -1094,6 +1076,72 @@ let compute_hyp_level cx h =
     (cx, h)
 
 
+(* Prefix memo for [compute_level_memo]: the hypotheses of the previous
+   base context, and the level information of those already looked up. *)
+type level_memo = (hyp array * level_info option array) ref
+
+let new_level_memo () : level_memo = ref ([||], [||])
+
+(* [compute_level_memo memo cx e] returns the same expression as
+   [compute_level cx e].
+
+   Each [Ix] that refers to a hypothesis of the base context [cx] makes
+   [compute_level] look the hypothesis up and compute its level in the
+   context that precedes it, in time linear in the size of [cx]; when the
+   same definitions are referenced by successive calls (the theorems of a
+   module, each checked in the module context), this cost is quadratic.
+   The level of the hypothesis at position [j] of [cx] is a function of
+   the hypotheses [0..j], so it is remembered per position, and reused by
+   later calls as long as the base context still starts with the same
+   (==) hypotheses up to [j].
+
+   The visitor state counts the leading positions of the visited context
+   that are still those of the base context: visiting extends contexts,
+   except for [Ix] lookups, which truncate it to the context that precedes
+   the referenced hypothesis. *)
+let compute_level_memo (memo: level_memo) cx expr =
+    let raw = Array.of_list (Deque.to_list cx) in
+    let n = Array.length raw in
+    let (craw, cinfo) = !memo in
+    let m = min n (Array.length craw) in
+    let l = ref 0 in
+    while !l < m && raw.(!l) == craw.(!l) do incr l done;
+    let info = Array.make n None in
+    Array.blit cinfo 0 info 0 !l;
+    memo := (raw, info);
+    let visitor = object (self)
+        inherit [int] level_computation
+
+        method! ix_level_info (valid, cx) k =
+            let j = Deque.size cx - k in
+            if 0 <= j && j < valid && j < n then begin
+                match info.(j) with
+                | Some li -> li
+                | None ->
+                    let hyp = raw.(j) in
+                    let li = match hyp.core with
+                        | FreshTuply _ -> assert false  (* not implemented *)
+                        | _ ->
+                            let hyp_cx = E_t.cx_front cx k in
+                            let (_, e_) = self#hyp (j, hyp_cx) hyp in
+                            get_level_info e_
+                    in
+                    info.(j) <- Some li;
+                    li
+            end else begin
+                let hyp = E_t.get_val_from_id cx k in
+                match hyp.core with
+                | FreshTuply _ -> assert false  (* not implemented *)
+                | _ ->
+                    let hyp_cx = E_t.cx_front cx k in
+                    let hyp_valid = min valid (Deque.size hyp_cx) in
+                    let (_, e_) = self#hyp (hyp_valid, hyp_cx) hyp in
+                    get_level_info e_
+            end
+    end in
+    visitor#expr (n, cx) expr
+
+
 class virtual ['s] _rm_expr_level = object (self : 'self)
     (* Recursively remove level information from an expression. *)
     inherit ['s] Visit.map_visible_hyp as super
@@ -1126,3 +1174,69 @@ let rm_expr_level cx expr =
     end in
     let scx = ((), cx) in
     visitor#expr scx expr
+
+
+let%test_module "compute_level_memo" = (module struct
+  let ix n = noprops (Ix n)
+  let prime e = noprops (Apply (noprops (Internal Builtin.Prime), [e]))
+  let conj a b = noprops (Apply (noprops (Internal Builtin.Conj), [a; b]))
+  let lambda name body =
+    noprops (Lambda ([noprops name, Shape_expr], body))
+  let apply op args = noprops (Apply (op, args))
+  let fresh ?(kind = Constant) name =
+    noprops (Fresh (noprops name, Shape_expr, kind, Unbounded))
+  let flex name = noprops (Flex (noprops name))
+  let fact e = noprops (Fact (e, Visible, Now))
+  let operator name body =
+    noprops (Defn (noprops (Operator (noprops name, body)),
+                  User, Visible, Local))
+  let sequent hyps active =
+    noprops (Sequent { context = Deque.of_list hyps; active })
+
+  (* [CONSTANT c; VARIABLE x; A == x'; B == A /\ c; F(u) == u /\ B] *)
+  let base = [
+    fresh "c";
+    flex "x";
+    operator "A" (prime (ix 1));
+    operator "B" (conj (ix 1) (ix 3));
+    operator "F" (lambda "u" (conj (ix 1) (ix 2)));
+  ]
+
+  let same memo cx e =
+    let expected = compute_level cx e in
+    let result = compute_level_memo memo cx e in
+    assert (result = expected);
+    assert (get_level result = get_level expected)
+
+  let%test_unit "memo: shared, extended, shorter, unrelated contexts" =
+    let memo = new_level_memo () in
+    let cx = Deque.of_list base in
+    let cx_ext = Deque.snoc cx (fact (ix 1)) in
+    let cx_short = Deque.of_list (match base with
+        | c :: x :: a :: _ -> [c; x; a] | _ -> assert false) in
+    let other = Deque.of_list [flex "y"; operator "A" (ix 1)] in
+    List.iter (fun (cx, e) -> same memo cx e) [
+      (cx, ix 2);
+      (cx, apply (ix 1) [ix 4]);
+      (cx_ext, sequent [fresh ~kind:State "s"; fact (ix 4)]
+                       (conj (ix 1) (apply (ix 3) [ix 2])));
+      (cx_short, ix 1);
+      (cx, lambda "v" (conj (ix 1) (ix 3)));
+      (other, ix 1);
+      (cx, sequent [operator "G" (ix 3)] (conj (ix 1) (ix 6)));
+      (Deque.empty, sequent [flex "z"] (prime (ix 1)));
+    ]
+
+  (* A definition's level is remembered and reused by the next call on a
+     context with the same prefix. *)
+  let%test_unit "memo: shared prefix -> levels reused" =
+    let memo = new_level_memo () in
+    let cx = Deque.of_list base in
+    ignore (compute_level_memo memo cx (ix 2));
+    let (_, info1) = !memo in
+    assert (info1.(3) <> None);
+    let cx2 = Deque.snoc cx (fact (ix 1)) in
+    same memo cx2 (ix 3);
+    let (_, info2) = !memo in
+    assert (info2.(3) == info1.(3))
+end)

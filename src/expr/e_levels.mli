@@ -32,6 +32,12 @@ val compute_level: ctx -> expr -> expr
     [compute_level] on the active part in the final context gives the
     context and active part of [compute_level cx (Sequent sq)]. *)
 val compute_hyp_level: ctx -> hyp -> ctx * hyp
+type level_memo
+val new_level_memo: unit -> level_memo
+(** Same result as [compute_level cx e]; remembers the levels of the
+    hypotheses of [cx] that [e] refers to, for later calls on contexts that
+    share a physical (==) prefix with [cx]. *)
+val compute_level_memo: level_memo -> ctx -> expr -> expr
 val rm_expr_level: ctx -> expr -> expr
 
 val newcache: expr -> expr
