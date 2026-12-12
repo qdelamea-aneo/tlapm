@@ -25,6 +25,13 @@ val kind_to_level: kind -> int
 class virtual ['s] _rm_expr_level : ['s] E_visit.map_visible_hyp
 
 val compute_level: ctx -> expr -> expr
+(** [compute_hyp_level cx h] is one step of [compute_level] over the
+    context of a sequent: it returns the visitor context after [h] (note:
+    it holds [h] without its own level annotation) and [h] annotated with
+    levels.  Folding it over a context from [cx] and then calling
+    [compute_level] on the active part in the final context gives the
+    context and active part of [compute_level cx (Sequent sq)]. *)
+val compute_hyp_level: ctx -> hyp -> ctx * hyp
 val rm_expr_level: ctx -> expr -> expr
 
 val newcache: expr -> expr

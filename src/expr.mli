@@ -882,6 +882,8 @@ module Levels: sig
 
     val compute_level:
         ctx -> expr -> expr
+    val compute_hyp_level:
+        ctx -> hyp -> ctx * hyp
     val rm_expr_level:
         ctx -> expr -> expr
 

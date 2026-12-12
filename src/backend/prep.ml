@@ -1952,7 +1952,7 @@ let really_ship ob org_ob meth fpout thyout record =
 
 
 (* TODO: constness visitor also called in frontends *)
-let add_constness_nocache ob =
+let add_constness ob =
   let e = noprops (Expr.T.Sequent ob.obl.core) in
   let visitor = object (self: 'self)
     inherit Expr.Constness.const_visitor
@@ -1961,7 +1961,7 @@ let add_constness_nocache ob =
   | {core = Expr.T.Sequent sq} -> {ob with obl = sq @@ ob.obl}
   | _ -> assert false
 
-let add_expr_level ob =
+let add_expr_level_nocache ob =
     let e = noprops (Expr.T.Sequent ob.obl.core) in
     let cx = Deque.empty in
     let e = Expr.Levels.compute_level cx e in
@@ -1969,50 +1969,137 @@ let add_expr_level ob =
     | {core=Expr.T.Sequent sq} -> {ob with obl = sq @@ ob.obl}
     | _ -> assert false
 
-(* Cross-obligation cache for [add_constness], same principle as
-   [expand_defs_cached]: the constness annotation of a hypothesis is a pure
-   function of the raw hypothesis and the annotated hypotheses preceding it
-   (the visitor state is exactly the deque of already-annotated hypotheses,
-   cf. [Expr.Visit.map#hyp], which adjoins the *mapped* hypothesis), so the
-   annotated prefix cached from the previous obligation can be reused for the
-   physically shared (==) part of the context.
+(* Cross-obligation cache for [add_expr_level], same principle as
+   [expand_defs_cached].
 
-   Equivalence with [add_constness_nocache]: that function feeds the sequent
-   through [const_visitor#expr], whose [Sequent] case is
-   [super#sequent] = [#hyps] on the context then [#expr] on the active
-   (mirrored here), plus an [isconst] annotation on the *outer* sequent node,
-   which [add_constness_nocache] discards (it keeps only the inner sequent).
-   Reusing cached annotated hypotheses also restores physical sharing of the
-   context across obligations downstream, which is what makes
-   [expand_defs_cached] effective. *)
-let constness_cache : (Expr.T.hyp array * Expr.T.hyp list) ref = ref ([||], [])
+   [add_expr_level_nocache] maps the sequent with
+   [Expr.Levels.compute_level], whose [Sequent] case folds
+   [Expr.Levels.compute_hyp_level] over the context, front to back, then
+   maps the active part in the final visitor context.  It rebuilds every
+   hypothesis, so without this cache the context loses its physical (==)
+   sharing with the previous obligation, which defeats [expand_defs_cached]
+   downstream, and each obligation costs a full pass over its context.
 
-let add_constness ob =
-  if Params.debugging "noprepcache" then add_constness_nocache ob
-  else begin
-    let sq = ob.obl.core in
-    let raw = Array.of_list (Deque.to_list sq.context) in
-    let n = Array.length raw in
-    let (craw, cann) = !constness_cache in
-    let l = shared_prefix_length raw craw in
-    let rec take k lst =
-      if k = 0 then []
-      else match lst with
-        | x :: xs -> x :: take (k - 1) xs
-        | [] -> assert false
+   The fold state after position [i] (the visitor context and the annotated
+   hypotheses so far) is a pure function of the raw hypotheses [0..i-1], so
+   for the physically shared prefix it is the state computed for the
+   previous obligation, which is resumed.  The level of the outer [Sequent]
+   node, computed by [compute_level] and discarded by
+   [add_expr_level_nocache], is not computed here; it is the maximum of
+   levels in 0..3, so its computation cannot fail.  --debug noprepcache
+   disables the cache. *)
+let expr_level_cache
+    : (hyp array * (Expr.T.ctx * hyp Deque.dq) array) ref
+  = ref ([||], [||])
+
+let add_expr_level_cached ob =
+  let sq = ob.obl.core in
+  let raw = Array.of_list (Deque.to_list sq.context) in
+  let n = Array.length raw in
+  let (craw, cstates) = !expr_level_cache in
+  let l = shared_prefix_length raw craw in
+  (* [states.(i)] is the fold state before hypothesis [i]: the visitor
+     context and the annotated hypotheses. *)
+  let states = Array.make (n + 1) (Deque.empty, Deque.empty) in
+  Array.blit cstates 0 states 0 (min (l + 1) (Array.length cstates));
+  for i = l to n - 1 do
+    let (cx, annotated) = states.(i) in
+    let (cx, h) = Expr.Levels.compute_hyp_level cx raw.(i) in
+    states.(i + 1) <- (cx, Deque.snoc annotated h)
+  done;
+  let (cx, context) = states.(n) in
+  let active = Expr.Levels.compute_level cx sq.active in
+  expr_level_cache := (raw, states);
+  {ob with obl = { context ; active } @@ ob.obl}
+
+let add_expr_level ob =
+  if Params.debugging "noprepcache" then add_expr_level_nocache ob
+  else add_expr_level_cached ob
+
+let%test_module "add_expr_level" = (module struct
+  let ix n = noprops (Ix n)
+  let prime e = noprops (Apply (noprops (Internal Builtin.Prime), [e]))
+  let conj a b = noprops (Apply (noprops (Internal Builtin.Conj), [a; b]))
+  let fresh ?(kind = Constant) name =
+    noprops (Fresh (noprops name, Shape_expr, kind, Unbounded))
+  let flex name = noprops (Flex (noprops name))
+  let fact ?(visibility = Visible) e = noprops (Fact (e, visibility, Now))
+  let operator ?(visibility = Visible) name body =
+    noprops (Defn (noprops (Operator (noprops name, body)),
+                  User, visibility, Local))
+  let obligation context active = {
+    id = Some 42;
+    obl = noprops { context = Deque.of_list context; active };
+    fingerprint = Some "add_expr_level-test";
+    kind = Ob_support;
+  }
+
+  (* Same full AST, level annotations included, as the uncached version. *)
+  let check_same ob =
+    let expected = add_expr_level_nocache ob in
+    let result = add_expr_level_cached ob in
+    assert (Deque.to_list result.obl.core.context
+            = Deque.to_list expected.obl.core.context);
+    assert (result.obl.core.active = expected.obl.core.active);
+    assert (Expr.Levels.get_level result.obl.core.active
+            = Expr.Levels.get_level expected.obl.core.active);
+    assert (result.obl.props == ob.obl.props)
+
+  (* The obligations below share the physical prefix
+     [CONSTANT c; VARIABLE x; A == x'; fact A], as the obligations of one
+     module do; [other] is built separately and shares nothing with them. *)
+  let prefix = [
+    fresh "c";
+    flex "x";
+    operator "A" (prime (ix 1));
+    fact (ix 1);
+  ]
+
+  let%test_unit "cache: shared, diverging, shorter contexts -> same result" =
+    let ob1 = obligation (prefix @ [fact (conj (ix 3) (ix 4))]) (ix 2) in
+    let ob2 = obligation
+        (prefix @ [fresh ~kind:State "s"; operator "B" (prime (ix 1))])
+        (conj (ix 1) (ix 6)) in
+    let ob3 = match prefix with
+      | c :: x :: _ -> obligation [c; x] (prime (ix 1))
+      | _ -> assert false
     in
-    let ann_prefix = take l cann in
-    let visitor = object (self: 'self)
-      inherit Expr.Constness.const_visitor
-    end in
-    let scx = ((), Deque.of_list ann_prefix) in
-    let suffix = Deque.of_list (Array.to_list (Array.sub raw l (n - l))) in
-    let (scx, ann_suffix) = visitor#hyps scx suffix in
-    let context = Deque.append (Deque.of_list ann_prefix) ann_suffix in
-    let active = visitor#expr scx sq.active in
-    constness_cache := (raw, Deque.to_list context);
-    {ob with obl = { context ; active } @@ ob.obl}
-  end
+    let other = obligation [
+      flex "x";
+      fresh "c";
+      fact ~visibility:Hidden (prime (ix 2));
+    ] (ix 2) in
+    expr_level_cache := ([||], [||]);
+    List.iter check_same
+      [ob1; ob2; ob2; ob3; ob1; other; ob2;
+       obligation [] (noprops (Internal Builtin.TRUE))];
+    expr_level_cache := ([||], [||])
+
+  (* On a shared prefix, the fold resumes from the previous obligation's
+     state, so the annotated hypotheses of the prefix are the very nodes
+     built for the previous obligation: the context stays physically shared
+     for [expand_defs_cached] downstream. *)
+  let%test_unit "cache: shared prefix -> annotated hypotheses reused" =
+    let ob1 = obligation (prefix @ [fact (ix 2)]) (ix 1) in
+    let ob2 = obligation (prefix @ [fact (ix 3)]) (ix 2) in
+    expr_level_cache := ([||], [||]);
+    let r1 = add_expr_level_cached ob1 in
+    let r2 = add_expr_level_cached ob2 in
+    let first n ob = Deque.to_list (Deque.first_n ob.obl.core.context n) in
+    assert (List.for_all2 ( == ) (first 4 r1) (first 4 r2));
+    assert (not (List.hd (List.rev (Deque.to_list r1.obl.core.context))
+                 == List.hd (List.rev (Deque.to_list r2.obl.core.context))));
+    check_same ob2;
+    expr_level_cache := ([||], [||])
+
+  (* Without the cache, the same input is rebuilt on every call. *)
+  let%test_unit "nocache: hypotheses rebuilt" =
+    let ob = obligation prefix (ix 1) in
+    let r1 = add_expr_level_nocache ob in
+    let r2 = add_expr_level_nocache ob in
+    assert (not (List.hd (Deque.to_list r1.obl.core.context)
+                 == List.hd (Deque.to_list r2.obl.core.context)))
+end)
 
 
 let is_success st =

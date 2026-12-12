@@ -1081,6 +1081,18 @@ let compute_level cx expr =
     let scx = ((), cx) in
     visitor#expr scx expr
 
+(* One hypothesis step of [compute_level] on a sequent: the visitor's
+   [Sequent] case maps the context with [#hyps], i.e. this function from
+   front to back, then the active part with [#expr] in the final context
+   (that is, [compute_level cx' active]).  Exposed so that callers can
+   resume the context fold from a saved intermediate context. *)
+let compute_hyp_level cx h =
+    let visitor = object
+        inherit [unit] level_computation
+    end in
+    let (((), cx), h) = visitor#hyp ((), cx) h in
+    (cx, h)
+
 
 class virtual ['s] _rm_expr_level = object (self : 'self)
     (* Recursively remove level information from an expression. *)
