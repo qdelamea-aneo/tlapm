@@ -1474,59 +1474,148 @@ let set_to_list table =
     Stdlib.List.of_seq seq
 
 
+(* Visitor that calls [add_id] on each declared and defined identifier of
+   the expressions and hypotheses it visits.  It is purely syntactic: it
+   never reads the context of [scx], so the identifiers it finds in a
+   hypothesis depend on that hypothesis only. *)
+let identifier_collector add_id =
+    let add_ids vs = List.iter add_id vs in
+    object (self: 'self)
+    inherit [unit] iter as super
+
+    method expr scx oe =
+        let vs = match oe.core with
+            | Lambda (vs, _) -> List.map (fun (v, _) -> v) vs
+            | Tquant (_, vs, _) -> vs
+            | Choose (v, _, _) -> [v]
+            | SetSt (v, _, _) -> [v]
+            | _ -> [] in
+        add_ids vs;
+        super#expr scx oe
+
+    method defn scx df =
+        let v = match df.core with
+            | Recursive (nm, _) -> nm
+            | Operator (nm, _) -> nm
+            | Bpragma (nm, _, _) -> nm
+            | Instance (nm, _) -> nm in
+        add_id v;
+        super#defn scx df
+
+    method bounds scx bs =
+        let vs = List.map (fun (v, _, _) -> v) bs in
+        add_ids vs;
+        super#bounds scx bs
+
+    method instance scx i =
+        assert false  (* called after `Module.Elab`
+            expands `INSTANCE` *)
+
+    method hyp scx h =
+        begin match h.core with
+        | Fresh (nm, _, _, _) -> add_id nm
+        | FreshTuply (hints, _) -> List.iter add_id hints
+        | Flex nm -> add_id nm
+        | Defn _ -> ()  (* handled in the method `self#defn` *)
+        | Fact _ -> () end;
+        super#hyp scx h
+    end
+
 let collect_identifiers cx e =
     (* Return a `string list` of all declared and
     defined identifiers in the context `cx` and the expression `e`.
     *)
     let identifiers = Hashtbl.create 16 in
     let add_id v = Hashtbl.replace identifiers v.core () in
-    let add_ids vs = List.iter add_id vs in
-    let visitor =
-        object (self: 'self)
-        inherit [unit] iter as super
-
-        method expr scx oe =
-            let vs = match oe.core with
-                | Lambda (vs, _) -> List.map (fun (v, _) -> v) vs
-                | Tquant (_, vs, _) -> vs
-                | Choose (v, _, _) -> [v]
-                | SetSt (v, _, _) -> [v]
-                | _ -> [] in
-            add_ids vs;
-            super#expr scx oe
-
-        method defn scx df =
-            let v = match df.core with
-                | Recursive (nm, _) -> nm
-                | Operator (nm, _) -> nm
-                | Bpragma (nm, _, _) -> nm
-                | Instance (nm, _) -> nm in
-            add_id v;
-            super#defn scx df
-
-        method bounds scx bs =
-            let vs = List.map (fun (v, _, _) -> v) bs in
-            add_ids vs;
-            super#bounds scx bs
-
-        method instance scx i =
-            assert false  (* called after `Module.Elab`
-                expands `INSTANCE` *)
-
-        method hyp scx h =
-            begin match h.core with
-            | Fresh (nm, _, _, _) -> add_id nm
-            | FreshTuply (hints, _) -> List.iter add_id hints
-            | Flex nm -> add_id nm
-            | Defn _ -> ()  (* handled in the method `self#defn` *)
-            | Fact _ -> () end;
-            super#hyp scx h
-        end in
+    let visitor = identifier_collector add_id in
     let scx = ((), Deque.empty) in
     ignore (visitor#hyps scx cx);
     let scx = ((), cx) in
     visitor#expr scx e;
     set_to_list identifiers
+
+
+module StringSet = Set.Make (String)
+
+(* Prefix cache for [collect_identifiers_cached]: the hypotheses of the
+   previous context and the set of identifiers of each of its prefixes. *)
+type identifiers_cache = (hyp array * StringSet.t array) ref
+
+let new_identifiers_cache () : identifiers_cache = ref ([||], [| StringSet.empty |])
+
+let hyp_identifiers set h =
+    let set = ref set in
+    let add_id v = set := StringSet.add v.core !set in
+    ignore ((identifier_collector add_id)#hyp ((), Deque.empty) h);
+    !set
+
+let collect_identifiers_cached (cache: identifiers_cache) cx e =
+    (* Same identifiers as [collect_identifiers cx e], in some order.  The
+    identifiers of a context are the union of those of its hypotheses,
+    each a function of the hypothesis alone, so the set accumulated over
+    the longest prefix that [cx] shares physically (==) with the previous
+    context is reused, and only the remaining hypotheses are visited. *)
+    let raw = Array.of_list (Deque.to_list cx) in
+    let n = Array.length raw in
+    let (craw, csets) = !cache in
+    let m = min n (Array.length craw) in
+    let l = ref 0 in
+    while !l < m && raw.(!l) == craw.(!l) do incr l done;
+    let l = !l in
+    let sets = Array.make (n + 1) StringSet.empty in
+    Array.blit csets 0 sets 0 (l + 1);
+    for i = l to n - 1 do
+        sets.(i + 1) <- hyp_identifiers sets.(i) raw.(i)
+    done;
+    cache := (raw, sets);
+    let set = ref sets.(n) in
+    let add_id v = set := StringSet.add v.core !set in
+    (identifier_collector add_id)#expr ((), cx) e;
+    StringSet.elements !set
+
+let%test_module "collect_identifiers_cached" = (module struct
+  let ix n = noprops (Ix n)
+  let fresh name = noprops (Fresh (noprops name, Shape_expr, Constant, Unbounded))
+  let flex name = noprops (Flex (noprops name))
+  let fact e = noprops (Fact (e, Visible, Now))
+  let lambda name body = noprops (Lambda ([noprops name, Shape_expr], body))
+  let operator name body =
+    noprops (Defn (noprops (Operator (noprops name, body)), User, Visible, Local))
+  let choose name body = noprops (Choose (noprops name, None, body))
+
+  let same cache cx e =
+    let expected = Stdlib.List.sort_uniq compare (collect_identifiers cx e) in
+    let result = collect_identifiers_cached cache cx e in
+    assert (result = expected)
+
+  let prefix = [fresh "c"; flex "x"; operator "A" (lambda "u" (ix 1));
+                fact (choose "y" (ix 1))]
+
+  let%test_unit "cache: shared, diverging, shorter contexts -> same set" =
+    let cache = new_identifiers_cache () in
+    let cx1 = Deque.of_list (prefix @ [operator "B" (ix 2)]) in
+    let cx2 = Deque.of_list (prefix @ [fresh "d"; fact (lambda "v" (ix 1))]) in
+    let cx3 = Deque.of_list (match prefix with c :: x :: _ -> [c; x] | _ -> []) in
+    let other = Deque.of_list [flex "z"; operator "A" (ix 1)] in
+    List.iter (fun (cx, e) -> same cache cx e) [
+      (cx1, lambda "w" (ix 1)); (cx2, ix 1); (cx2, choose "c" (ix 1));
+      (cx3, ix 1); (cx1, ix 2); (other, lambda "x" (ix 1));
+      (cx2, ix 3); (Deque.empty, lambda "q" (ix 1))]
+
+  (* On a shared prefix, the per-prefix sets of the previous call are
+     reused as they are: the prefix hypotheses are not visited again. *)
+  let%test_unit "cache: shared prefix -> prefix sets reused" =
+    let cache = new_identifiers_cache () in
+    let cx1 = Deque.of_list (prefix @ [fresh "k"]) in
+    ignore (collect_identifiers_cached cache cx1 (ix 1));
+    let (_, sets1) = !cache in
+    let cx2 = Deque.of_list (prefix @ [fact (lambda "v" (ix 1))]) in
+    same cache cx2 (ix 1);
+    let (_, sets2) = !cache in
+    let n = Stdlib.List.length prefix in
+    for i = 0 to n do assert (sets1.(i) == sets2.(i)) done;
+    assert (not (sets1.(n + 1) == sets2.(n + 1)))
+end)
 
 let collect_primed_vars cx e =
     let primed_vars = Hashtbl.create 16 in

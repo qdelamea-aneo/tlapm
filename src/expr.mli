@@ -705,6 +705,10 @@ module Visit: sig
   end
 
   val collect_identifiers: ctx -> expr -> string list
+  type identifiers_cache
+  val new_identifiers_cache: unit -> identifiers_cache
+  val collect_identifiers_cached:
+      identifiers_cache -> ctx -> expr -> string list
   val name_operators: ctx -> expr -> expr
 end
 

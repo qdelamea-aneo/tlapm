@@ -217,6 +217,13 @@ let remove_pf mu =
     | _ -> mu
 
 
+(* The definitions and theorems lambdified when instantiating a module are
+   visited in order, each in the context of the previous ones, so
+   successive contexts share a long physical prefix.  Collecting the
+   identifiers of the whole context for every unit took time quadratic in
+   the size of the instantiated module. *)
+let identifiers_cache = Expr.Visit.new_identifiers_cache ()
+
 let lambdify_expr cx expr =
     (* Both `ENABLED` and `\cdot` need to be lambdified for
     soundly performing module instantiation.
@@ -225,8 +232,12 @@ let lambdify_expr cx expr =
     let lambdify_enabled = true in
     let lambdify_cdot = true in
     let autouse = true in
-    let used_identifiers = Expr.Visit.collect_identifiers
-        cx expr in
+    let used_identifiers =
+        if Params.debugging "noprepcache" then
+            Expr.Visit.collect_identifiers cx expr
+        else
+            Expr.Visit.collect_identifiers_cached identifiers_cache
+                cx expr in
     let expr = Expr.Action.lambdify cx expr
             ~lambdify_enabled:lambdify_enabled
             ~lambdify_cdot:lambdify_cdot

@@ -117,5 +117,12 @@ end
 
 val set_to_list: ('a, 'b) Hashtbl.t -> 'a list
 val collect_identifiers: ctx -> expr -> string list
+type identifiers_cache
+val new_identifiers_cache: unit -> identifiers_cache
+(** Same identifiers as [collect_identifiers cx e], in some order; reuses
+    the work done for the longest prefix of [cx] that is physically shared
+    with the context of the previous call on the same cache. *)
+val collect_identifiers_cached:
+    identifiers_cache -> ctx -> expr -> string list
 val collect_primed_vars: ctx -> expr -> string list
 val name_operators: ctx -> expr -> expr

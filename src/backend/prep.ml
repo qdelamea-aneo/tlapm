@@ -1471,6 +1471,8 @@ let expand_enabled_cdot ob
     ob
 
 
+let identifiers_cache = Expr.Visit.new_identifiers_cache ()
+
 let normalize_expand ob fpout thyout record
         ~(expand_enabled:bool)
         ~(expand_cdot:bool)
@@ -1481,9 +1483,15 @@ let normalize_expand ob fpout thyout record
         ~(enabled_rules: bool)
         ~(level_comparison: bool) =
     let used_identifiers =
-        let expr = expr_from_obl ob in
-        let cx = Deque.empty in
-        let identifiers = Expr.Visit.collect_identifiers cx expr in
+        let identifiers =
+            if Params.debugging "noprepcache" then
+                Expr.Visit.collect_identifiers Deque.empty (expr_from_obl ob)
+            else
+                (* The identifiers of the sequent are those of its context
+                   and of its active part; the context is physically shared
+                   with the previous obligation's. *)
+                Expr.Visit.collect_identifiers_cached identifiers_cache
+                    ob.obl.core.context ob.obl.core.active in
         (*
         print_string "Identifiers:\n";
         List.iter (fun v -> print_string v; print_string ", ") identifiers;
