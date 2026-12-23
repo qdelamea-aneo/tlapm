@@ -6,8 +6,8 @@ THEOREM ASSUME NEW c, \A t : <>(x = t) PROVE <>(x = c)
 OBVIOUS
 
 =============================================================
-\* This obligation is unproved while the two instances are distinct
-\* nullary constants.  https://github.com/tlaplus/tlapm/issues/309
-stderr: status:failed
-nostderr: status:proved
+\* The two instances of <>(x = _) are the same symbol, applied to the
+\* constant.  https://github.com/tlaplus/tlapm/issues/309
+stderr: status:proved
+nostderr: status:failed
 nostderr: ending abnormally

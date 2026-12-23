@@ -32,86 +32,374 @@ let string_to_base32 s =
     Base32.encode_string ~pad:false (Digest.string s)
 
 
-(* to fix it to use Ix instead of variable names *)
-let crypthash scx cx e =
-    let s =
-        let b = Buffer.create 10 in
-        let fmt = Format.formatter_of_buffer b in
-        Expr.Fmt.pp_print_expr (scx, cx) fmt e ;
-        Format.pp_print_flush fmt () ;
-        Buffer.contents b
-    in
-    "h" ^ string_to_base32 s
+(* {2 Names of coalesced expressions}
 
-(* for using it with PLTL it is enough to have a trivial coalescing returning a
- * unique constant depending on all symbols in it, TODO make a smarter (according
- * to document) coalsecing later*)
-let coalesce cx e =
-  Opaque (crypthash cx dot e) @@ e
+A coalesced expression is replaced by a symbol, possibly applied to arguments.
+Two expressions may be replaced by the same symbol only if they have the same
+meaning, for all values of the arguments. The name of the symbol is therefore
+the digest of a serialisation of the expression that is independent of the
+printed form of the expression (see issues #310 and #376):
 
+- A variable that is bound inside the expression is written as its de Bruijn
+  index. So alpha-equivalent expressions get the same symbol, and a bound
+  variable cannot be confused with a declaration of the context.
 
-let rec int_compr ls = function
-  (* Return the list of numbers `[m; m-1; ..; 1]`. *)
-  | 0 -> ls
-  | m -> m :: (int_compr ls (m - 1))
+- A constant of the context (a `Fresh` of kind `Constant`, with or without
+  parameters) is written as a hole, and becomes an argument of the symbol.
+  This is correct because the meaning of the expression is a function of the
+  values of its rigid variables and constant operators. The holes and the
+  arguments are produced by the same traversal, hence they cannot disagree.
 
+- Any other declaration of the context (a flexible variable, a declared
+  STATE, ACTION or TEMPORAL operator, a definition) is part of the identity
+  of the symbol, and is written as the name of the declaration. It must not be an argument: with `x = y` for flexible `x` and
+  `y`, first-order reasoning would otherwise derive `[](x = 1) <=> [](y = 1)`.
+  The front-ends give different names to different declarations
+  (`unique_hyp_name`).
 
-let indexed_args args =
-    (* Combine each item in `args` with an index to form the list
-    `[(n, args[0]); (n - 1, args[1]); ..; (1, args[n - 1])]`
-    *)
-    let n = List.length args in
-    List.mapi (fun i x -> (n - i, x)) args
-
-
-let coalesce_operator cx op args =
-    let nm = match op.core with
-        | Operator (nm, _) -> nm
-        | _ -> failwith "expected operator" in
-    let star e = Opaque "*" @@ e in
-    let args =
-        let map_fun (id, arg) =
-        if (
-                ((Expr.Levels.get_level arg) = 0)
-                || Expr.SubstOp.get_substitutive_arg op (id - 1)) then
-            star arg
-        else
-            arg in
-        List.map map_fun (indexed_args args) in
-    let op_ = Opaque nm.core @@ nm in
-    let expr_ = Apply (op_, args) @@ op in
-    coalesce cx expr_
+With `closed = true` (propositional temporal logic, where symbols take no
+arguments), the constants of the context are also part of the identity.
+*)
+type key = {
+    buf: Buffer.t;
+    closed: bool;
+    mutable args: expr list;
+        (* the arguments of the symbol, in reverse order *)
+    mutable deps: int list;
+        (* the declarations that are part of the identity of the symbol, as
+        positions counted from the front of the context *)
+}
 
 
-let coalesce_apply cx expr =
-    (* Return string that uniquely describes operator application.
+let new_key ~closed =
+    {buf=Buffer.create 64; closed=closed; args=[]; deps=[]}
 
-    Uniquely here means up to hash equality.
-    *)
-    match expr.core with
+
+let key_name key =
+    "h" ^ string_to_base32 (Buffer.contents key.buf)
+
+
+let add key s = Buffer.add_string key.buf s
+
+
+(* Strings are prefixed by their length, to keep the serialisation
+injective whatever characters they contain. *)
+let add_string key s =
+    Printf.bprintf key.buf " %d:%s" (String.length s) s
+
+
+let add_hole key arg =
+    add key "(_)";
+    key.args <- arg :: key.args
+
+
+(* An expression that is not serialised gets a symbol of its own. *)
+let add_unique =
+    let count = ref 0 in
+    fun key ->
+        incr count;
+        Printf.bprintf key.buf "(? %d)" !count
+
+
+let shape_to_string = function
+    | Shape_expr -> "0"
+    | Shape_op n -> string_of_int n
+
+
+let kind_to_string = function
+    | Constant -> "C"
+    | State -> "S"
+    | Action -> "A"
+    | Temporal -> "T"
+    | Unknown -> "U"
+
+
+let visibility_tag = function
+    | Visible -> "v"
+    | Hidden -> "h"
+
+
+let rec add_expr key cx depth e =
+    (* Serialise the expression `e`, which occurs below `depth` binders of
+    the expression that is coalesced in the context `cx`. *)
+    let sub depth e = add key " "; add_expr key cx depth e in
+    let node tag children = add key "("; add key tag; children (); add key ")" in
+    let nary tag es = node tag (fun () -> List.iter (sub depth) es) in
+    let bounds bs =
+        (* the domains are outside the scope of the bounds *)
+        let bound (_, kind, dom) =
+            add key " [";
+            add key (kind_to_string kind);
+            begin match dom with
+            | No_domain -> ()
+            | Ditto -> add key " ="
+            | Domain dom -> sub depth dom
+            end;
+            add key "]" in
+        List.iter bound bs;
+        depth + List.length bs in
+    match e.core with
+    | Ix n when n <= depth ->
+        Printf.bprintf key.buf "(b %d)" n
+    | Ix n ->
+        add_declared key cx (n - depth) e
+    | Opaque s ->
+        node "opaque" (fun () -> add_string key s)
+    | Internal (Builtin.Box _) ->
+        (* the argument of `Box` is not relevant to its meaning *)
+        add key "(i Box)"
+    | Internal b ->
+        node "i " (fun () -> add key (Builtin.builtin_to_string b))
+    | Lambda (vs, e) ->
+        node "lambda" (fun () ->
+            List.iter (fun (_, shp) ->
+                add key " "; add key (shape_to_string shp)) vs;
+            sub (depth + List.length vs) e)
+    | Sequent sq ->
+        node "sequent" (fun () ->
+            let depth = Deque.fold_left (fun depth h ->
+                add key " "; add_hyp key cx depth h; depth + 1)
+                depth sq.context in
+            sub depth sq.active)
+    | Apply ({core=Internal Builtin.Unprimable}, [e])
+            when Expr.Levels.has_level e && Expr.Levels.get_level e = 0 ->
+        (* `Unprimable` marks the value of an expression in the current
+        state, which is the value of the expression if it is constant. *)
+        add_expr key cx depth e
     | Apply (op, args) ->
-        let op = Expr.SubstOp.compute_subst cx op in
-        let op_name = Expr.Fmt.string_of_expr cx op in
-        let op_e = (Internal TRUE) @@ expr in
-        let defn = Operator (op_name @@ expr, op_e) @@ expr in
-        (* print_string (Expr.Fmt.string_of_expr cx expr); *)
-        assert (
-            (Expr.Levels.has_level expr)
-            && (Expr.SubstOp.has_substitutive expr));
-        coalesce_operator cx defn args
-    | _ -> assert false
+        nary "apply" (op :: args)
+    | With (e, _)
+    | Parens (e, _) ->
+        add_expr key cx depth e
+    | If (e, f, g) ->
+        nary "if" [e; f; g]
+    | List (q, es) ->
+        nary (match q with And -> "and" | Or -> "or" | Refs -> "refs") es
+    | Let (ds, e) ->
+        node "let" (fun () ->
+            let depth = List.fold_left (fun depth df ->
+                add key " "; add_defn key cx depth df; depth + 1)
+                depth ds in
+            sub depth e)
+    | Quant (q, bs, e) ->
+        node (match q with Forall -> "forall" | Exists -> "exists")
+            (fun () -> let depth = bounds bs in sub depth e)
+    | Tquant (q, vs, e) ->
+        node (match q with Forall -> "tforall" | Exists -> "texists")
+            (fun () ->
+                Printf.bprintf key.buf " %d" (List.length vs);
+                sub (depth + List.length vs) e)
+    | Choose (_, dom, e) ->
+        node "choose" (fun () ->
+            Option.iter (sub depth) dom;
+            add key " :";
+            sub (depth + 1) e)
+    | SetSt (_, dom, e) ->
+        node "setst" (fun () -> sub depth dom; sub (depth + 1) e)
+    | SetOf (e, bs) ->
+        node "setof" (fun () -> let depth = bounds bs in sub depth e)
+    | SetEnum es -> nary "setenum" es
+    | Product es -> nary "product" es
+    | Tuple es -> nary "tuple" es
+    | Fcn (bs, e) ->
+        node "fcn" (fun () -> let depth = bounds bs in sub depth e)
+    | FcnApp (f, es) -> nary "fcnapp" (f :: es)
+    | Arrow (e, f) -> nary "arrow" [e; f]
+    | Rect fs ->
+        node "rect" (fun () ->
+            List.iter (fun (f, e) -> add_string key f; sub depth e) fs)
+    | Record fs ->
+        node "record" (fun () ->
+            List.iter (fun (f, e) -> add_string key f; sub depth e) fs)
+    | Except (e, xs) ->
+        node "except" (fun () ->
+            sub depth e;
+            List.iter (fun (trail, res) ->
+                add key " (";
+                List.iter (function
+                    | Except_dot f -> add key " ."; add_string key f
+                    | Except_apply e -> add key " !"; sub depth e) trail;
+                add key " =";
+                sub depth res;
+                add key ")") xs)
+    | Dot (e, f) ->
+        node "dot" (fun () -> sub depth e; add_string key f)
+    | Sub (Box, e, f) -> nary "sub-box" [e; f]
+    | Sub (Dia, e, f) -> nary "sub-dia" [e; f]
+    | Tsub (Box, e, f) -> nary "tsub-box" [e; f]
+    | Tsub (Dia, e, f) -> nary "tsub-dia" [e; f]
+    | Fair (Weak, e, f) -> nary "wf" [e; f]
+    | Fair (Strong, e, f) -> nary "sf" [e; f]
+    | Case (arms, other) ->
+        node "case" (fun () ->
+            List.iter (fun (e, f) ->
+                add key " ("; sub depth e; sub depth f; add key ")") arms;
+            Option.iter (fun e -> add key " other"; sub depth e) other)
+    | String s ->
+        node "string" (fun () -> add_string key s)
+    | Num (m, n) ->
+        node "num" (fun () -> add_string key m; add_string key n)
+    | At b ->
+        add key (if b then "(at 1)" else "(at 0)")
+    | Bang _
+    | QuantTuply _
+    | ChooseTuply _
+    | SetStTuply _
+    | SetOfTuply _
+    | FcnTuply _ ->
+        add_unique key
+
+and add_declared key cx n e =
+    (* Serialise the occurrence `e` of the `n`-th declaration of `cx`. *)
+    let hyp = get_val_from_id cx n in
+    let identity kind name =
+        add key "(";
+        add key kind;
+        add_string key name;
+        add key ")";
+        key.deps <- (Deque.size cx - n) :: key.deps in
+    match hyp.core with
+    | Fresh (_, _, Constant, _) when not key.closed ->
+        add_hole key (Ix n @@ e)
+    | Fresh (name, shp, kind, _) ->
+        identity (kind_to_string kind ^ shape_to_string shp) name.core
+    | Flex name ->
+        identity "var" name.core
+    | Defn ({core=Operator (name, _) | Recursive (name, _)
+                | Instance (name, _) | Bpragma (name, _, _)}, _, _, _) ->
+        identity "defn" name.core
+    | Fact _
+    | FreshTuply _ ->
+        add_unique key
+
+and add_defn key cx depth df =
+    match df.core with
+    | Operator (_, e) ->
+        add key "(operator ";
+        add_expr key cx depth e;
+        add key ")"
+    | Recursive (_, shp) ->
+        add key "(recursive ";
+        add key (shape_to_string shp);
+        add key ")"
+    | Instance _
+    | Bpragma _ ->
+        add_unique key
+
+and add_hyp key cx depth h =
+    (* The names of the declarations of a sequent are omitted, as those of
+    other bound variables. *)
+    match h.core with
+    | Fresh (_, shp, kind, dom) ->
+        add key "(new ";
+        add key (kind_to_string kind);
+        add key (shape_to_string shp);
+        begin match dom with
+        | Unbounded -> ()
+        | Bounded (dom, vis) ->
+            add key " ";
+            add key (visibility_tag vis);
+            add key " ";
+            add_expr key cx depth dom
+        end;
+        add key ")"
+    | Flex _ ->
+        add key "(variable)"
+    | Defn (df, _, vis, _) ->
+        add key "(defn ";
+        add key (visibility_tag vis);
+        add key " ";
+        add_defn key cx depth df;
+        add key ")"
+    | Fact (e, vis, time) ->
+        add key "(fact ";
+        add key (visibility_tag vis);
+        add key (match time with
+            | Now -> " now " | Always -> " always " | NotSet -> " notset ");
+        add_expr key cx depth e;
+        add key ")"
+    | FreshTuply _ ->
+        add_unique key
 
 
-(* Coalescing of modal operators follows the paper. A main difference is that we
- * do not compute a set of bound rigid variables since all variables are
- * considered bound in TLA
- *)
-module IxSet = Set.Make (
-    struct type t = expr
-    let compare e1 e2 = match (e1.core, e2.core) with
-        | (Ix n, Ix m) -> compare n m
-        | _ -> failwith "illegal type"
-end)
+(* For PLTL, a symbol without arguments is enough: the expression is
+abstracted as a propositional variable. *)
+let coalesce cx e =
+    let key = new_key ~closed:true in
+    add_expr key cx 0 e;
+    Opaque (key_name key) @@ e
+
+
+let declarations cx e =
+    (* The declarations of `cx` that occur in `e`, as positions counted
+    from the front of `cx`. *)
+    let key = new_key ~closed:true in
+    add_expr key cx 0 e;
+    key.deps
+
+
+let may_refer_to cx e pos =
+    (* Whether `e` may depend on the declaration at position `pos` of `cx`:
+    the declaration occurs in `e`, or `e` uses a definition that is not
+    constant. The body of the definition is not inspected: a result is
+    stored under a fingerprint of the obligation, which has the level of a
+    hidden definition but not its body. *)
+    List.exists (fun p ->
+        p = pos
+        || match Deque.nth cx p with
+            | Some {core=Defn ({core=Operator (_, body)}, _, _, _)} ->
+                let body =
+                    Expr.Levels.compute_level (Deque.first_n cx p) body in
+                Expr.Levels.get_level body > 0
+            | Some {core=Defn _} -> true
+            | _ -> false)
+        (declarations cx e)
+
+
+(* {2 Names of declarations}
+
+The name of a declaration identifies the declaration in the names of
+coalesced expressions (see above), in the symbol for a primed variable
+(`coalesce_primed_var`), and in several places of the back-ends. Different
+declarations of an obligation can have the same name, for example when a
+fact `ASSUME NEW x PROVE ...` is used where another `x` is declared.
+*)
+type names = (string, unit) Hashtbl.t
+
+
+let unique_name (names: names) name =
+    (* Return `name`, or a variant of `name` if `name` is in `names`, and
+    add the result to `names`. *)
+    let rec variant i =
+        let name = name ^ string_of_int i in
+        if Hashtbl.mem names name then variant (i + 1) else name in
+    let name = if Hashtbl.mem names name then variant 1 else name in
+    Hashtbl.add names name ();
+    name
+
+
+let set_hyp_name h name =
+    match h.core with
+    | Fresh (nm, shp, kind, dom) ->
+        Fresh (name @@ nm, shp, kind, dom) @@ h
+    | Flex nm ->
+        Flex (name @@ nm) @@ h
+    | Defn ({core=Operator (nm, e)} as df, wd, vis, ex) ->
+        Defn (Operator (name @@ nm, e) @@ df, wd, vis, ex) @@ h
+    | Defn ({core=Recursive (nm, shp)} as df, wd, vis, ex) ->
+        Defn (Recursive (name @@ nm, shp) @@ df, wd, vis, ex) @@ h
+    | Defn ({core=Instance _ | Bpragma _}, _, _, _)
+        (* instances have been expanded, and back-end pragmas are found
+        by their name *)
+    | Fact _
+    | FreshTuply _ -> h
+
+
+let unique_hyp_name names h =
+    match h.core with
+    | Fresh _ | Flex _ | Defn ({core=Operator _ | Recursive _}, _, _, _) ->
+        set_hyp_name h (unique_name names (hyp_name h))
+    | _ -> h
 
 
 let level_to_kind level =
@@ -196,127 +484,91 @@ let coalesce_primed_var cx index =
     Printf.sprintf "%s" (name ^ "#prime")
 
 
-let vars_visitor = object (self: 'self)
-    (* A visitor for accumulating free variables and free constants. *)
-    inherit [int] Expr.Visit.iter_visible_hyp as super
-
-    val mutable vars = ref IxSet.empty
-
-    method compute cx e =
-        (* Empty the instance variable `vars` of `vars_visitor`, declared
-        above, so that it collects only what the method `expr` adds to it
-        while traversing `e`.  The values it holds come from the previous
-        call of `compute`, which already returned them as a list, so they
-        can be discarded. *)
-        vars := IxSet.empty;
-        let max_bound_idx = 0 in
-        self#expr (max_bound_idx, cx) e;
-        IxSet.elements !vars
-
-    method expr ((max_bound_idx, cx) as scx) e =
-        match e.core with
-        | Ix n -> begin
-            let hyp = get_val_from_id cx n in
-            match hyp.core with
-            | Fresh _
-            | Flex _ ->
-                if (n > max_bound_idx) then
-                    begin
-                    let m = n - max_bound_idx in
-                    vars := IxSet.add (Ix m @@ e) !vars
-                    end
-            | Defn ({core = Operator (_, expr)}, _, Visible, _)
-                when
-                not ((Expr.Levels.get_level expr) = 0) ->
-                (* TODO: what about considering hidden nonconstant
-                operators as variables ?
-                Different operator applications could be to different variables
-                so there occurrences would need to be represented as different
-                variables.
-                *)
-                (* visit both `Hidden` and `Visible` definitions
-                The function `Backend.Prep.expand_defs` removes from the
-                sequent context visible definitions and pragma definitions
-                (both visible and hidden pragma definitions).)
-                *)
-                let scx = Expr.T.scx_front scx n in
-                super#expr scx expr
-            | _ -> super#expr scx e
-            end
-        | Lambda (ls, _) ->
-            let max_bound_idx = max_bound_idx + (List.length ls) in
-            super#expr (max_bound_idx, cx) e
-        | Let (defs, expr) ->
-            let scx = self#defns scx defs in
-            self#expr scx expr
-        | Quant (_, ls, expr) ->
-            let scx_ = self#bounds scx ls in
-            self#expr scx_ expr
-        | Tquant (_, ls, _) ->
-            let max_bound_idx = max_bound_idx + (List.length ls) in
-            super#expr (max_bound_idx, cx) e
-        | Choose (v, optdom, expr) ->
-            let bound = match optdom with
-                | None -> Unbounded
-                | Some dom ->
-                    self#expr scx dom ;
-                    Bounded (dom, Visible)
-                in
-            let hyp = Fresh (v, Shape_expr, Constant, bound) @@ v in
-            let max_bound_idx = max_bound_idx + 1 in
-            let cx_ = Deque.snoc cx hyp in
-            let scx_ = (max_bound_idx, cx_) in
-            self#expr scx_ expr
-        | SetSt (v, dom, expr) ->
-            self#expr scx dom;
-            let bound = Bounded (dom, Visible) in
-            let hyp = Fresh (v, Shape_expr, Constant, bound) @@ v in
-            let cx_ = Deque.snoc cx hyp in
-            let max_bound_idx = max_bound_idx + 1 in
-            let scx_ = (max_bound_idx, cx_) in
-            self#expr scx_ expr
-        | SetOf (expr, bs) ->
-            let scx_ = self#bounds scx bs in
-            self#expr scx_ expr
-        | Fcn (bs, expr) ->
-            let scx_ = self#bounds scx bs in
-            self#expr scx_ expr
-        | _ -> super#expr scx e
-
-    method defn scx df =
-        let (max_bound_idx, cx) = super#defn scx df in
-        let max_bound_idx = max_bound_idx + 1 in
-        let scx = (max_bound_idx, cx) in
-        scx
-
-    method bounds scx bs =
-        let (max_bound_idx, cx) = super#bounds scx bs in
-        let max_bound_idx = max_bound_idx + (List.length bs) in
-        let scx = (max_bound_idx, cx) in
-        scx
-
-    method instance scx inst =
-        assert false  (* `INSTANCE` statements have been expanded *)
-
-    method bound scx b =
-        assert false  (* unused method *)
-
-    method hyp scx h =
-        assert false  (* sequents do not occur in expressions *)
-
-    method hyps scx hs =
-        assert false  (* sequents do not occur in expressions *)
-end
+let indexed_args args =
+    (* Combine each item in `args` with an index to form the list
+    `[(n, args[0]); (n - 1, args[1]); ..; (1, args[n - 1])]`
+    *)
+    let n = List.length args in
+    List.mapi (fun i x -> (n - i, x)) args
 
 
-let compute_vars cx e =
-    vars_visitor#compute cx e
+(* An operator (a `LAMBDA`) cannot be replaced by a symbol. *)
+exception Cannot_coalesce of string
 
 
-let coalesce_modal_visitor = object (self)
-    inherit [unit] Expr.Visit.map_visible_hyp as super
+(* Coalescing of modal operators follows the paper. A main difference is that
+we do not compute a set of bound rigid variables: the rigid variables of a
+coalesced expression are its free constants, see "Names of coalesced
+expressions" above.
 
-    method expr ((_, cx) as scx) e =
+The state of the visitor is the depth of nesting of sequents: 1 in the
+sequent of the obligation, more in the sequents that occur in it.
+*)
+class coalesce_modal_visitor = object (self)
+    inherit [int] Expr.Visit.map_visible_hyp as super
+
+    val names: names = Hashtbl.create 17
+
+    (* The declarations that are part of the identity of the symbols
+    introduced so far, as positions counted from the front of the context.
+    A symbol must not occur in the scope of a variable that is bound in the
+    obligation and that is part of the identity of the symbol: the symbol
+    does not depend on the bound variable, whereas the coalesced expression
+    does. See the method `binder`. *)
+    val mutable deps: int list = []
+
+    method private symbol e key =
+        deps <- List.rev_append key.deps deps;
+        let op = Opaque (key_name key) @@ e in
+        match List.rev key.args with
+        | [] -> op
+        | args -> Apply (op, args) @@ e
+
+    method private coalesce cx e =
+        let key = new_key ~closed:false in
+        add_expr key cx 0 e;
+        self#symbol e key
+
+    method private coalesce_operator ((_, cx) as scx) e op args =
+        (* Coalesce the application `e` of the non-Leibniz operator `op`.
+        An argument that is constant, or at a position where `op` is
+        Leibniz, remains an argument. The other arguments are part of the
+        identity of the symbol. *)
+        let key = new_key ~closed:false in
+        let index = match e.core with
+            | Apply (index, _) -> index
+            | _ -> assert false in
+        add key "(apply ";
+        add_expr key cx 0 index;
+        List.iter (fun (id, arg) ->
+            add key " ";
+            if (
+                    ((Expr.Levels.get_level arg) = 0)
+                    || Expr.SubstOp.get_substitutive_arg op (id - 1)) then
+                add_hole key (self#expr scx arg)
+            else
+                add_expr key cx 0 arg)
+            (indexed_args args);
+        add key ")";
+        self#symbol e key
+
+    method private binder ((_, cx) as scx) e =
+        (* Map the expression `e`, which binds variables. Return `None` if
+        a symbol introduced in `e` has a variable bound by `e` as part of
+        its identity. *)
+        let outer = deps in
+        deps <- [];
+        let e = super#expr scx e in
+        let size = Deque.size cx in
+        if List.exists (fun pos -> pos >= size) deps then begin
+            deps <- outer;
+            None
+        end else begin
+            deps <- List.rev_append deps outer;
+            Some e
+        end
+
+    method private apply ((_, cx) as scx) e =
         match e.core with
         (* modal expressions *)
         | Apply ({core=Internal (Builtin.Prime | Builtin.StrongPrime)},
@@ -327,19 +579,20 @@ let coalesce_modal_visitor = object (self)
                 | Flex _ -> true
                 | _ -> false)
                 ->
+            begin match (get_val_from_id cx n).core with
+            | Flex _ ->
+                (* the back-ends bind `x'` where they bind `x` *)
+                ()
+            | _ ->
+                deps <- (Deque.size cx - n) :: deps
+            end;
             Opaque (coalesce_primed_var cx n) @@ e
         | Apply ({core = Internal (
                 Builtin.Prime | Builtin.StrongPrime
                 | Builtin.Box _ | Builtin.Diamond
                 | Builtin.Leadsto | Builtin.ENABLED | Builtin.Cdot
-                | Builtin.UNCHANGED)}, args) ->
-            begin
-            let vars = compute_vars cx e in
-            let op = coalesce cx e in
-            match vars with
-            | [] -> op
-            | _ -> Apply (op, vars) @@ e
-            end
+                | Builtin.UNCHANGED)}, _) ->
+            self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
             let hyp = get_val_from_id cx n in
             begin match hyp.core with
@@ -358,9 +611,8 @@ let coalesce_modal_visitor = object (self)
                     List.for_all f (indexed_args args) in
                 if not_to_coalesce then
                     super#expr scx e
-                else begin
-                    Apply (coalesce_operator cx op args,
-                        List.map (self#expr scx) args) @@ e end
+                else
+                    self#coalesce_operator scx e op args
             | Flex _ -> super#expr scx e
             | Fresh (op_name, _, kind, _) ->
                 begin
@@ -374,8 +626,7 @@ let coalesce_modal_visitor = object (self)
                 | _ ->
                     let expr = noprops (Internal TRUE) in
                     let op_ = (Operator (coalesced_op, expr)) @@ index in
-                    Apply (coalesce_operator cx op_ args,
-                        List.map (self#expr scx) args) @@ e
+                    self#coalesce_operator scx e op_ args
                 end
             | FreshTuply _
             | Fact _ ->
@@ -388,10 +639,69 @@ let coalesce_modal_visitor = object (self)
                 (* unexpected back-end proof directive *)  assert false
             end
         | _ -> super#expr scx e
+
+    method expr ((depth, cx) as scx) e =
+        match e.core with
+        | Apply _ ->
+            let outer = deps in
+            begin try self#apply scx e with Cannot_coalesce _ ->
+                (* An argument is an operator in which a symbol depends
+                on a parameter of the operator, as in `F(LAMBDA a : a')`.
+                Coalesce the application. *)
+                deps <- outer;
+                self#coalesce cx e
+            end
+        (* A temporal quantifier is not a first-order quantifier:
+        `\EE x : F` does not imply `\E x : F`. *)
+        | Tquant _ ->
+            self#coalesce cx e
+        | Sequent sq when depth = 0 ->
+            let (_, sq) = self#sequent (1, cx) sq in
+            Sequent sq @@ e
+        (* The first-order reading of a sequent that occurs in the
+        obligation, as a quantified implication, is correct only if no
+        coalesced expression in the sequent depends on what the sequent
+        declares. For example `ASSUME NEW VARIABLE x, [](x = 1) PROVE x' = 1`
+        is not `\A x, x' : h(x) => x' = 1`: the truth of `[](x = 1)` is not
+        a function of the value of `x`. Otherwise, coalesce the sequent. *)
+        | Sequent sq ->
+            begin match self#binder (depth + 1, cx) e with
+            | Some e -> e
+            | None -> self#coalesce cx e
+            end
+        | Quant _ | Choose _ | SetSt _ | SetOf _ | Fcn _ | Let _ ->
+            begin match self#binder scx e with
+            | Some e -> e
+            | None -> self#coalesce cx e
+            end
+        | Lambda _ ->
+            begin match self#binder scx e with
+            | Some e -> e
+            | None ->
+                raise (Cannot_coalesce
+                    "a modal expression depends on a parameter of LAMBDA")
+            end
+        | _ -> super#expr scx e
+
+    method hyp ((depth, cx) as scx) h =
+        let h = unique_hyp_name names h in
+        match h.core with
+        | Fact (_, Visible, _) when depth = 1 ->
+            (* omit a usable fact that cannot be coalesced *)
+            let outer = deps in
+            begin try super#hyp scx h with Cannot_coalesce msg ->
+                deps <- outer;
+                Errors.warn ~at:h "Assumption not used: %s." msg;
+                let h = Fact (Internal Builtin.TRUE @@ h, Visible, Now) @@ h in
+                (Expr.Visit.adj scx h, h)
+            end
+        | _ -> super#hyp scx h
 end
 
 
 let coalesce_modal cx e =
     let e = rename_with_loc cx e in
-    let scx = ((), cx) in
-    coalesce_modal_visitor#expr scx e
+    let visitor = new coalesce_modal_visitor in
+    try visitor#expr (0, cx) e with Cannot_coalesce msg ->
+        Errors.warn ~at:e "Obligation not translated: %s." msg;
+        Sequent {context=Deque.empty; active=Internal Builtin.FALSE @@ e} @@ e
