@@ -16,3 +16,4 @@ THEOREM ASSUME \EE x : F(x) PROVE y' # y => FALSE
   <2> QED BY <2>1, <2>2
 <1> QED BY <1>1, <1>2, EEElim
 ====
+sany-rejects: Non-constant TAKE, WITNESS, or HAVE for temporal goal

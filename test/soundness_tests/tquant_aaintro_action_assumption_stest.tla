@@ -10,9 +10,11 @@ F(x) == x = 0 /\ [][(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
 
 THEOREM ASSUME y' # y PROVE \AA x : ~F(x)
 <1>1. ASSUME NEW VARIABLE x PROVE ~F(x)
-  <2>1. F(x) => x = 0 /\ [(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
-    BY PTL DEF F
-  <2>2. 0 # 1  OBVIOUS
-  <2> QED BY <2>1, <2>2
+  <2>1. ASSUME F(x) PROVE FALSE
+    <3>1. x = 0 /\ [(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
+      BY <2>1, PTL DEF F
+    <3>2. 0 # 1  OBVIOUS
+    <3> QED BY <3>1, <3>2
+  <2> QED BY <2>1, PTL
 <1> QED BY <1>1, AAIntro
 ====

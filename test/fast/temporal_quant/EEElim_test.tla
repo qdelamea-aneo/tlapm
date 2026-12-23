@@ -54,8 +54,8 @@ BY L5, EEElim
    hypothesis of the fact *)
 THEOREM T6 == (\EE h : H(h)) => G
 <1>1. x' = x \/ x' # x  OBVIOUS
-<1>2. ASSUME NEW VARIABLE h PROVE H(h) /\ (x' = x \/ x' # x) => G
-  BY L, PTL
+<1>2. ASSUME NEW VARIABLE h, H(h), x' = x \/ x' # x PROVE G
+  BY <1>2, L, PTL
 <1> QED BY <1>1, <1>2, EEElim
 
 (* an equation may be written in either direction *)

@@ -172,6 +172,19 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
             refuse "an operator is applied to the wrong number of arguments"
         | Internal B.Conj -> mk_junction And args e
         | Internal B.Disj -> mk_junction Or args e
+        (* `[][A]_v` is `[]` applied to `[A]_v`, and likewise for
+           `<><<A>>_v`: the two parsers represent it differently (`Tsub`
+           or an application); one form is used here. *)
+        | Internal (B.Box true) ->
+            begin match args with
+              | [{core = Sub (Box, a, v)}] -> Tsub (Box, a, v) @@ e
+              | _ -> Apply (op, args) @@ e
+            end
+        | Internal B.Diamond ->
+            begin match args with
+              | [{core = Sub (Dia, a, v)}] -> Tsub (Dia, a, v) @@ e
+              | _ -> Apply (op, args) @@ e
+            end
         | _ ->
             (* [Subst.normalize] reduces the beta-redex *)
             begin
@@ -1940,6 +1953,13 @@ let%test_module "Expr.Tquant" = (module struct
     let env = env_of [variable "x" ; define "Nxt" (lambda ["a"] (prime (ix 1)))] in
     let e = unf env (noprops (Apply (ix 1, [ix 2]))) in
     eq e (prime (ix 2)) && level env e = Some 2
+
+  let%test "[]([A]_v) and [][A]_v have one form" =
+    let a = equal (prime x) x in
+    eq (unf xy (box (noprops (Sub (Box, a, y))))) (unf xy (tsub a y))
+    && eq (unf xy (app B.Diamond [noprops (Sub (Dia, a, y))]))
+          (noprops (Tsub (Dia, a, y)))
+    && level xy (unf xy (box (noprops (Sub (Box, a, y))))) = Some 3
 
   let%test "LET is unfolded" =
     (* LET n == x' IN n = 0 *)

@@ -16,3 +16,4 @@ THEOREM ASSUME NEW TEMPORAL T, T, T => <>[]~St, \EE x : E(x) PROVE FALSE
   BY <1>1, PTL DEF E
 <1> QED BY <1>1, EEElim
 ====
+sany-rejects: [] followed by action not of form [A]_v

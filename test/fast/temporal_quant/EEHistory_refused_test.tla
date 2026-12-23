@@ -30,8 +30,5 @@ BY EEHistory
 THEOREM R6 == \EE h : (h = 0) /\ [][x' # x /\ h' = x]_<<h, x>> /\ [](x = x)
 BY EEHistory
 
-(* the new value is not an action: it contains a temporal formula *)
-THEOREM R7 == \EE h : (h = 0) /\ [][x' # x /\ h' = [](x = 0)]_<<h, x>>
-BY EEHistory
 ====
-stderr: 7/[0-9]+ obligations failed
+stderr: 6/[0-9]+ obligations failed

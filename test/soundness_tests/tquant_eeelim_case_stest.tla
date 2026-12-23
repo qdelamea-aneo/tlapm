@@ -19,3 +19,4 @@ THEOREM ASSUME \EE x : F(x) PROVE y' = y
 <1>2. CASE y' = y  BY <1>2
 <1> QED BY <1>1, <1>2
 ====
+sany-rejects: Non-constant CASE for temporal goal

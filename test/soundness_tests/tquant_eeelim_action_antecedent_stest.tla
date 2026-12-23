@@ -8,10 +8,10 @@ VARIABLE y
 F(x) == x = 0 /\ [][(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
 
 THEOREM ASSUME \EE x : F(x) PROVE y' # y => FALSE
-<1>1. ASSUME NEW VARIABLE x PROVE F(x) /\ y' # y => FALSE
-  <2>1. F(x) => x = 0 /\ [(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
-    BY PTL DEF F
+<1>1. ASSUME NEW VARIABLE x, F(x), y' # y PROVE FALSE
+  <2>1. x = 0 /\ [(x = 0 /\ x' = 1 /\ y' = y) \/ (x = 1 /\ x' = 0)]_<<x,y>>
+    BY <1>1, PTL DEF F
   <2>2. 0 # 1  OBVIOUS
-  <2> QED BY <2>1, <2>2
+  <2> QED BY <1>1, <2>1, <2>2
 <1> QED BY <1>1, EEElim
 ====

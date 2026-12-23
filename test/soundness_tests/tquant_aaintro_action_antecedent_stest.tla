@@ -17,3 +17,4 @@ THEOREM y' # y => \AA x : ~F(x)
   <2> QED BY <2>1, <2>2
 <1> QED BY <1>1, AAIntro
 ====
+sany-rejects: has both temporal formula and action as arguments

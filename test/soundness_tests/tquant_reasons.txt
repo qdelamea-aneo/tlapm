@@ -63,3 +63,7 @@ tquant_prophecy_state_set_stest.tla|1|EEProphecy does not apply.*the set of pred
 tquant_prophecy_wrong_premise_stest.tla|1|EEProphecy does not apply.*is not among the usable facts and goal antecedents
 tquant_time_now_body_implication_stest.tla|1|prover:ls4.*reason:false
 tquant_time_now_body_stest.tla|1|prover:ls4.*reason:false
+tquant_eeintro_eq_other_conclusion_stest.tla|1|EEIntro does not apply.*its conclusion.*is not the body
+tquant_eeelim_other_conclusion_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
+tquant_aaintro_other_conclusion_stest.tla|1|AAIntro does not apply.*its conclusion.*is not the body
+tquant_aaelim_state_param_stest.tla|1|AAElim does not apply.*mentions the parameter s, which is not a constant

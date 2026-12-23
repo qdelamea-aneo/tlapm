@@ -18,3 +18,4 @@ THEOREM ASSUME \EE x : F(x) PROVE \A c \in {y'} : c = y
 <1>3. \EE x : F(x)  BY PTL
 <1> QED BY <1>2, <1>3, EEElim
 ====
+sany-rejects: Non-constant TAKE, WITNESS, or HAVE for temporal goal
