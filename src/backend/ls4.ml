@@ -481,6 +481,9 @@ let visitor = object (self : 'self)
       (* antecedents serve both as holders of facts and as containers of the
        * values of the de-bruijn indicies. we want to print only facts but must
        * add other formulas into the indices deque *)
+      (* Declarations are not printed: a sequent is printed as an
+       * implication. The PLTL frontend (Pltl.coalesce_fol) leaves a sequent
+       * with declarations in the obligation only where this is sound. *)
         | Fresh _
         | Flex _
         | Defn _
