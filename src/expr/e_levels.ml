@@ -159,6 +159,23 @@ calls to invoke level computation.
 Note: Expanding declarations has linear complexity, but expanding definitions
 could have exponential complexity.
 *)
+(* The TLAPM parser accepts expressions that SANY rejects, such as `F'` for a
+temporal formula `F`. *)
+let check_arg_level op arg level max_level =
+    if level > max_level then begin
+        let msg = Printf.sprintf
+            ("Level error: the argument of %s has level %d (%s), " ^^
+             "but its level can be at most %d (%s)")
+            op
+            level (if level = 2 then "action" else "temporal formula")
+            max_level (if max_level = 1 then "state function" else "action")
+            in
+        Errors.set arg msg;
+        Util.eprintf ~at:arg "%s" msg;
+        failwith "Expr.Levels: LEVEL"
+    end
+
+
 class virtual ['s] level_computation = object (self : 'self)
     inherit ['s] Visit.map as super
 
@@ -499,7 +516,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let op_ = self#expr scx op in
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
-            assert (arg_level <= 1);
+            check_arg_level "'" arg arg_level 1;
             let level_info = make_level_info_arity 2 1 in
                 (* the level of a primed expression is 2
                 (so independent of level parameters of `arg`) *)
@@ -513,7 +530,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let op_ = self#expr scx op in
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
-            assert (arg_level <= 1);
+            check_arg_level "'" arg arg_level 1;
             let level_info = make_level_info_arity 2 1 in
                 (* level is independent of level parameters of `arg` *)
             let new_apply = Apply (op_, [arg_]) in
@@ -526,7 +543,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let op_ = self#expr scx op in
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
-            assert (arg_level <= 2);
+            check_arg_level "ENABLED" arg arg_level 2;
             let level_args = get_level_args arg_ in
             let level = 1 in
             let weights = [] in
@@ -539,7 +556,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let op_ = self#expr scx op in
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
-            assert (arg_level <= 1);
+            check_arg_level "UNCHANGED" arg arg_level 1;
             let level_args = get_level_args arg_ in
             let level = 2 in
             let weights = [] in
