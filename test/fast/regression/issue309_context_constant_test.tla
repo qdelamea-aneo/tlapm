@@ -6,8 +6,8 @@ THEOREM ASSUME NEW a, NEW b, a = b PROVE <>(x = a) => <>(x = b)
 OBVIOUS
 
 ==================================================================
-\* This obligation is unproved while the two instances are distinct
-\* nullary constants.  https://github.com/tlaplus/tlapm/issues/309
-stderr: status:failed
-nostderr: status:proved
+\* The two instances of <>(x = _) are the same symbol, applied to the
+\* constant.  https://github.com/tlaplus/tlapm/issues/309
+stderr: status:proved
+nostderr: status:failed
 nostderr: ending abnormally

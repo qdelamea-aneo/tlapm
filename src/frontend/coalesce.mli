@@ -12,7 +12,26 @@ Copyright (C) 2013  INRIA and Microsoft Corporation
 open Expr.T
 
 
+(* Replace an expression by a propositional variable whose name identifies
+the expression up to renaming of its bound variables. The declarations of the
+context are identified by their names, which have to be unique (see
+`unique_hyp_name`). *)
 val coalesce: ctx -> expr -> expr
 val coalesce_modal: ctx -> expr -> expr
-val coalesce_apply: ctx -> expr -> expr
 val rename_with_loc: ctx -> expr -> expr
+
+(* `may_refer_to cx e pos` tells whether the expression `e` may depend on the
+declaration at position `pos` of the context `cx`, counted from the front:
+the declaration occurs in `e`, or `e` uses a definition that is not constant.
+*)
+val may_refer_to: ctx -> expr -> int -> bool
+
+(* Names of declarations in use. *)
+type names = (string, unit) Hashtbl.t
+
+(* Return the name, or a variant of it that is not in use, and record it. *)
+val unique_name: names -> string -> string
+val set_hyp_name: hyp -> string -> hyp
+
+(* Give to a declaration a name that is not in use. *)
+val unique_hyp_name: names -> hyp -> hyp
