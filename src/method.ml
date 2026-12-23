@@ -28,6 +28,38 @@ let rlimit_base = 3_000_000
 (* Z3 stores `rlimit` as an unsigned 32-bit integer. *)
 let max_rlimit = 0xFFFF_FFFF
 
+(* The checked proof rules for the temporal quantifiers `\EE` and `\AA`
+   (pragmas `EEIntro`, ... of the module `TLAPS`).  They are decided by
+   `Expr.Tquant.check`, never by a backend prover. *)
+type tquant_rule =
+  | EEIntro
+  | EEElim
+  | AAIntro
+  | AAElim
+  | EEHistory
+  | EEClock
+  | EEProphecy
+
+let tquant_rule_name = function
+  | EEIntro -> "EEIntro"
+  | EEElim -> "EEElim"
+  | AAIntro -> "AAIntro"
+  | AAElim -> "AAElim"
+  | EEHistory -> "EEHistory"
+  | EEClock -> "EEClock"
+  | EEProphecy -> "EEProphecy"
+
+(* The names used in the pragma definitions `(*{ by (prover:"...") }*)`. *)
+let tquant_rule_of_prover = function
+  | "eeintro" -> Some EEIntro
+  | "eeelim" -> Some EEElim
+  | "aaintro" -> Some AAIntro
+  | "aaelim" -> Some AAElim
+  | "eehistory" -> Some EEHistory
+  | "eeclock" -> Some EEClock
+  | "eeprophecy" -> Some EEProphecy
+  | _ -> None
+
 type t =
   | Isabelle of float * string
   | Zenon of float
@@ -57,6 +89,7 @@ type t =
   | ENABLEDrules
   | LevelComparison
   | Trivial
+  | Tquant of tquant_rule
 
 
 (* The deterministic Z3 `rlimit` budget, if the method carries one (see
@@ -97,6 +130,7 @@ let timeout m =
   | ENABLEDrules -> infinity
   | LevelComparison -> infinity
   | Trivial -> infinity
+  | Tquant _ -> infinity
 
 let is_temporal m =
   match m with
@@ -133,6 +167,7 @@ let scale_time m s =
   | ENABLEDrules -> ENABLEDrules
   | LevelComparison -> LevelComparison
   | Trivial -> Trivial
+  | Tquant r -> Tquant r
 
 
 open Format
@@ -171,6 +206,7 @@ let pp_print_tactic ff m =
   | ENABLEDrules -> fprintf ff "(enabledrules)"
   | LevelComparison -> fprintf ff "(levelcomparison)"
   | Trivial -> fprintf ff "(trivial)"
+  | Tquant r -> fprintf ff "(%s)" (String.lowercase_ascii (tquant_rule_name r))
 
 
 let pp_print_method ff meth =
@@ -207,6 +243,7 @@ let prover_meth_of_tac tac =
     | ENABLEDrules -> (Some "enabledrules", None)
     | LevelComparison -> (Some "levelcomparison", None)
     | Trivial -> (Some "trivial", None)
+    | Tquant r -> (Some (String.lowercase_ascii (tquant_rule_name r)), None)
 
 let prover_name_of_tac tac =
   let prover, _meth = prover_meth_of_tac tac in

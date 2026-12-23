@@ -906,6 +906,7 @@ let get_prover_name m =
   | Method.ENABLEDrules -> "ENABLEDrules"
   | Method.LevelComparison -> "LevelComparison"
   | Method.Trivial -> "Trivial"
+  | Method.Tquant r -> Method.tquant_rule_name r
 
 
 let already_processed ob meth =
@@ -1009,6 +1010,47 @@ let make_res_cont org_ob meth save =
     res_cont
 
 
+(* Property of an obligation: a pragma for a rule about `\EE` / `\AA` was
+   combined with something that it cannot be combined with.  Assigned by
+   `find_meth`; the obligation then fails with this message. *)
+let tquant_conflict : string Property.pfuncs =
+  Property.make "Backend.Prep.tquant_conflict"
+
+(* `--debug tquant`: print the hypotheses of the obligation with their
+   provenance (derived / assumption) and what the checker thinks of them. *)
+let tquant_debug ob =
+  if Params.debugging "tquant" || Params.debugging "tquant-all" then begin
+    Format.eprintf "@[<v0>(* tquant: obligation %d, %s *)@,@]"
+      (Option.default (-1) ob.id) (Util.location ~cap:false ob.obl);
+    Expr.Tquant.dump ~all:(Params.debugging "tquant-all")
+      Format.err_formatter ob.obl.core
+  end
+
+(* The checked rules for the temporal quantifiers (pragmas `EEIntro`,
+   `EEElim`, ... of the module `TLAPS`).  [ob] is the obligation after
+   `expand_defs` and `Expr.Elab.normalize`, before any frontend.  The
+   obligation is proved iff `Expr.Tquant.check` accepts it; no backend is
+   called. *)
+let tquant_prove ob org_ob rule res_cont =
+  let verdict =
+    match query ob.obl tquant_conflict with
+    | Some msg -> Expr.Tquant.Refused msg
+    | None -> Expr.Tquant.check rule ob.obl.core
+  in
+  begin match verdict with
+  | Expr.Tquant.Accepted how ->
+     vprintf "(* ... %s *)\n" how;
+     ignore (res_cont "" (Method.Proved "") None);
+     Schedule.Immediate true
+  | Expr.Tquant.Refused msg ->
+     vprintf "(* ... refused: %s *)\n" msg;
+     if not !Params.toolbox then
+       Util.eprintf ~at:ob.obl "%s@." msg;
+     ignore (res_cont (msg ^ "\n\nObligation:\n\n") (Method.NotTried msg) None);
+     Schedule.Immediate false
+  end
+
+
 let prove_with ob org_ob meth save =  (* FIXME add success fuction *)
   let methname = make_methname meth in
   let res_cont = make_res_cont org_ob meth save
@@ -1104,6 +1146,10 @@ let prove_with ob org_ob meth save =  (* FIXME add success fuction *)
      vprintf "%s" ("(* ... using only TLAPM " ^
         "(trivial backend:  `Schedule.Immediate true` ) *)\n");
      Schedule.Immediate true
+  | Method.Tquant rule ->
+     vprintf "(* ... using the rule %s for temporal quantifiers *)\n"
+        (Method.tquant_rule_name rule);
+     tquant_prove ob org_ob rule res_cont
   | Method.Fail ->
      vprintf "(* ... failing *)\n" ;
      Schedule.Immediate false
@@ -1600,6 +1646,8 @@ let compute_meth def args usept =
      Method.LevelComparison
   | Some "trivial" ->
      Method.Trivial
+  | Some s when Method.tquant_rule_of_prover s <> None ->
+     Method.Tquant (Option.get (Method.tquant_rule_of_prover s))
   | Some s ->
      Errors.err ?at:!prover_loc "Unknown prover: %s" s;
      failwith "error in prover specification";
@@ -1688,6 +1736,36 @@ let find_meth ob =
         | [] -> !Params.default_method
         | m -> List.flatten (List.rev m)
      in
+     (* A pragma for a rule about temporal quantifiers (`EEIntro`, ...):
+        the obligation is decided by the checker of that rule alone, never
+        by a backend, so the pragma cannot be combined with other methods.
+        The obligations for the facts cited next to the pragma (kind
+        `Ob_support`) are ordinary obligations: the pragma is ignored. *)
+     let is_tquant = function Method.Tquant _ -> true | _ -> false in
+     let (meths, conflict) =
+       match List.filter is_tquant meths with
+       | [] -> (meths, None)
+       | tq :: _ when ob.kind = Ob_main ->
+          let others = List.filter (fun m -> m <> tq) meths in
+          if others = [] then ([tq], None)
+          else begin
+            let pr m =
+              Format.asprintf "%a" Method.pp_print_tactic m in
+            let msg = Printf.sprintf
+              "The pragma %s cannot be combined with other proof methods \
+               or pragmas in the same BY; found: %s.  The rule is checked \
+               by tlapm alone: remove the other methods, or prove the \
+               other part in a separate step."
+              (get_prover_name tq)
+              (String.concat " " (List.map pr others)) in
+            ([tq], Some msg)
+          end
+       | _ ->
+          begin match List.filter (fun m -> not (is_tquant m)) meths with
+          | [] -> (!Params.default_method, None)
+          | ms -> (ms, None)
+          end
+     in
      let prover_meths = List.filter
          (fun x -> (
              (x <> Method.ExpandENABLED) &&
@@ -1708,6 +1786,10 @@ let find_meth ob =
      let sq = { context = cx ; active = ob.obl.core.active } in
      let obl = sq @@ ob.obl in
      let obl = assign obl Proof.T.Props.meth meths in
+     let obl = match conflict with
+       | Some msg -> assign obl tquant_conflict msg
+       | None -> obl
+     in
      { ob with obl = obl }
 
 
@@ -1724,7 +1806,8 @@ let really_ship ob org_ob meth fpout thyout record =
     Schedule.Immediate false
   else begin
     let ob = Lazy.force ob in
-    let ob = if !Params.ob_flatten then flatten ob else ob in
+    let is_tquant = match meth with Method.Tquant _ -> true | _ -> false in
+    let ob = if !Params.ob_flatten && not is_tquant then flatten ob else ob in
     let save log proof res =
       let r = {
         Types.final_form = ob;
@@ -1901,6 +1984,7 @@ let ship ob fpout thyout record =
       end else begin
         let (p1, expand_success) = Lazy.force p in
         let normalize_expand_ob = lazy p1 in
+        tquant_debug p1;
         (* Note: triviality check must be done after expanding definitions *)
         let trivial_ob =
             try
@@ -1952,6 +2036,9 @@ let ship ob fpout thyout record =
              | Method.LS4 _ ->
                  lazy (Pltl.process_obligation
                            (Lazy.force normalize_expand_ob))
+             (* The rules for temporal quantifiers inspect the obligation
+              * as it is after `expand_defs` and `Expr.Elab.normalize` *)
+             | Method.Tquant _ -> normalize_expand_ob
              | _ ->
                  lazy (Action.process_obligation
                            (Lazy.force normalize_expand_ob))

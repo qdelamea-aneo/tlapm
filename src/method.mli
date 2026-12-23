@@ -2,6 +2,20 @@
  * Copyright (C) 2011-2019  INRIA and Microsoft Corporation
  *)
 
+(* The checked proof rules for the temporal quantifiers `\EE` and `\AA`
+   (pragmas of the module `TLAPS`); see `Expr.Tquant`. *)
+type tquant_rule =
+  | EEIntro
+  | EEElim
+  | AAIntro
+  | AAElim
+  | EEHistory
+  | EEClock
+  | EEProphecy
+
+val tquant_rule_name: tquant_rule -> string
+val tquant_rule_of_prover: string -> tquant_rule option
+
 (* params.ml *)
 type t =
   | Isabelle of float * string
@@ -32,6 +46,7 @@ type t =
   | ENABLEDrules
   | LevelComparison
   | Trivial
+  | Tquant of tquant_rule  (* checked rule for `\EE` / `\AA` *)
 
 
 (* expr/fmt.ml *)
