@@ -205,8 +205,13 @@ let use_assertion ~suffices cx goal asq time_flag =
       else Hidden
   in
   (* here we add the assertion as a fact in order to prove the goal *)
+  (* This fact is not an assumption: it stands for the proved assertion, or
+     for the SUFFICES sequent, which the steps that follow the SUFFICES
+     prove.  It gets the property `Expr.Tquant.derived`; the hypotheses
+     added by `prove_assertion` never do. *)
   let f = Ix 1 @@ asq in
-  let cx = Deque.snoc cx (Fact (f, vis, time_flag) @@ asq) in
+  let cx = Deque.snoc cx
+      (Expr.Tquant.mark_derived (Fact (f, vis, time_flag) @@ asq)) in
   let goal = app_expr (shift 2) goal in
   (cx, goal)
 
@@ -317,7 +322,22 @@ and gen_step (sq, inits, time_flag) stp =
             | e -> time_flag (* other names are proved in the current scope *) end
         | _ -> time_flag (* the rest are expressions which get the current scope *) in
         let stp = assign stp Props.obs [fob] in
-        let sq = {context = Deque.snoc sq.context (Fact (f, Visible, tm) @@ f);
+        (* A cited fact is proved from the context (obligation `fob`), so
+           it gets the property `Expr.Tquant.derived` -- unless it is the
+           name of the current step or of an enclosing one, which stands
+           for the ASSUMPTIONS of that step (see `prove_assertion`). *)
+        let is_alias = match f.core with
+          | Ix n ->
+              begin match Deque.nth ~backwards:true sq.context (n - 1) with
+              | Some {core = Defn ({core = Operator (_, {core = List (Refs, _)})},
+                                   Proof _, _, _)} -> true
+              | _ -> false
+              end
+          | _ -> false
+        in
+        let fac = Fact (f, Visible, tm) @@ f in
+        let fac = if is_alias then fac else Expr.Tquant.mark_derived fac in
+        let sq = {context = Deque.snoc sq.context fac;
                   active = app_expr (shift 1) sq.active}
         in
         (sq, stp :: inits, time_flag)
