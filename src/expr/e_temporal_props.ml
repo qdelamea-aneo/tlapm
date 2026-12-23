@@ -11,7 +11,7 @@ module B = Builtin
 
 
 let visitor = object (self : 'self)
-  inherit [bool ref * bool] iter
+  inherit [bool ref * bool] iter as super
 
   method expr ((closure, is_box), cx as scx) oe =
     if (!closure = false) then ()
@@ -65,6 +65,20 @@ let visitor = object (self : 'self)
         ) in
         if Option.is_some premise then closure := false
         else self#expr (Deque.fold_left adj scx sq.context) sq.active
+    (* `\EE x : F` and `\AA x : F` are closed if F is, for both polarities.
+       Write s ~ t if the behaviors s and t are equal up to stuttering and the
+       values of x. If s ~ t, then:
+       (1) every suffix s' of s has a suffix t' of t with s' ~ t';
+       (2) if t' ~ s' for a suffix s' of s, then prepending to t' the states of
+           s before s' gives a behavior u with u ~ s and the suffix t'.
+       Let F be closed under suffixes.
+       \EE: if F holds for a t with t ~ s, then for each suffix s' of s, F
+           holds for the t' of (1), hence \EE x : F holds for s'.
+       \AA: if F holds for all t with t ~ s, and t' ~ s', then F holds for the
+           u of (2), hence for its suffix t'. So \AA x : F holds for s'.
+       With negative polarity, ~F is closed under suffixes, and ~\EE x : F is
+       \AA x : ~F, and ~\AA x : F is \EE x : ~F. *)
+    | Tquant _ -> super#expr scx oe
     (* Unknown applications have no closure rule. *)
     | _ ->
         closure := false
@@ -185,4 +199,27 @@ let%test_module "compute_time" = (module struct
 
   let%test "false conclusion with NEW VARIABLE declarations is Now" =
     classify "ASSUME NEW VARIABLE x, x = 0 PROVE FALSE" = Now
+
+  let classify_y e = classify ("ASSUME NEW VARIABLE y PROVE " ^ e)
+
+  let%test "temporal quantifiers over boxed formulas are Always" =
+    classify_y "\\EE x : [](x = y)" = Always
+    && classify_y "\\AA x : [](x = y)" = Always
+    && classify_y "\\EE x, z : [](x = y) /\\ \\AA u : [](u = z)" = Always
+
+  let%test "negated temporal quantifiers over diamond formulas are Always" =
+    classify_y "~\\EE x : <>(x = y)" = Always
+    && classify_y "~\\AA x : <>(x = y)" = Always
+    && classify_y "\\AA x : ~\\EE z : <>(x = z)" = Always
+
+  let%test "temporal quantifiers over state predicates are Now" =
+    classify_y "\\EE x : x = y" = Now
+    && classify_y "\\AA x : x = y" = Now
+    && classify_y "\\EE x : [](x = y) /\\ y = 0" = Now
+
+  let%test "temporal quantifiers over formulas of the other polarity are Now" =
+    classify_y "\\EE x : <>(x = y)" = Now
+    && classify_y "\\AA x : <>(x = y)" = Now
+    && classify_y "~\\EE x : [](x = y)" = Now
+    && classify_y "~\\AA x : [](x = y)" = Now
 end)
