@@ -90,6 +90,9 @@ type top = {
   bodies : expr option Lazy.t array ;
 }
 
+let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
+let cdot_wrapper = "CdotWrapper"  (* see `E_action.cdot_op_name` *)
+
 let unditto (bs : bounds) : bounds =
   let rec spin prev = function
     | [] -> []
@@ -138,6 +141,12 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         if p < 0 || p >= n then refuse "internal error: dangling index";
         match top.hyps.(p).core with
         | Fresh _ | Flex _ -> e
+        | Defn ({core = Operator (nm, _)}, _, _, _)
+              when nm.core = enabled_wrapper || nm.core = cdot_wrapper ->
+            (* The module TLAPS defines these two names (as FALSE) so that
+               the intermediate form of ENABLED and \cdot can be parsed;
+               that "definition" is not the meaning of the operator. *)
+            refuse "the internal operator %s cannot be unfolded" nm.core
         | Defn ({core = Operator _ | Bpragma _}, _, _, _) ->
             begin match Lazy.force top.bodies.(p) with
               | Some b -> Subst.app_expr (Subst.shift m) b
@@ -466,8 +475,6 @@ let is_const_symbol (b : B.builtin) : bool =
   | B.TRUE | B.FALSE | B.STRING | B.BOOLEAN
   | B.Nat | B.Int | B.Real | B.Infinity -> true
   | _ -> false
-
-let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
 
 (* maximum of the levels; a formula cannot have both an action-level and a
    temporal-level part *)
