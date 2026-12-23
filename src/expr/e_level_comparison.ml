@@ -111,6 +111,14 @@ class level_comparison = object (self : 'self)
         match e.core, f.core with
         | Parens (e, _), _ -> self#expr cx1 cx2 e f
         | _, Parens (f, _) -> self#expr cx1 cx2 e f
+        (* An identifier bound inside the compared expressions corresponds only
+        to the identifier bound at the same place. Comparing names would
+        confuse it with a declaration that has the same name, or let a
+        declaration be renamed to it. *)
+        | Ix m,
+          Ix n when m <= Deque.size cx1 - Deque.size ctx1
+                 || n <= Deque.size cx2 - Deque.size ctx2 ->
+            m = n
         | Ix m,
           Ix n ->
             let get_hyp cx n = begin
@@ -292,7 +300,7 @@ class level_comparison = object (self : 'self)
             let cx1_ = Deque.append_list cx1 cx1_ext in
             let cx2_ = Deque.append_list cx2 cx2_ext in
             q = r
-            && rs = vs
+            && List.length rs = List.length vs
             && self#expr cx1_ cx2_ e f
         (*
         | Tquant (q, vs, e) ->

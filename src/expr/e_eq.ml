@@ -43,7 +43,7 @@ let rec expr e f = match e.core, f.core with
   | Quant (q, bs, e), Quant (r, cs, f) ->
       q = r && bounds bs cs && expr e f
   | Tquant (q, us, e), Tquant (r, vs, f) ->
-      q = r && us = vs && expr e f
+      q = r && List.length us = List.length vs && expr e f
   | Choose (_, Some edom, e), Choose (_, Some fdom, f) ->
       expr edom fdom && expr e f
   | Choose (_, None, e), Choose (_, None, f) ->
