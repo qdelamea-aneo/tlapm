@@ -627,6 +627,12 @@ and slevel_builtin env (b : B.builtin) (args : expr list) : int =
       if lv a = 2 || lv c = 2 then refuse "~> is applied to an action-level formula";
       3
   | B.Actplus, _ -> refuse "the operator -+-> is not supported"
+  | B.Unprimable, [a] ->
+      (* mark left by a WITNESS step on its witness; it is the identity on
+         constants, the only case in which its meaning is clear *)
+      if lv a > 0 then
+        refuse "a WITNESS step has introduced a witness that is not a constant";
+      0
   | _, _ ->
       if is_const_builtin b then combine (List.map lv args)
       else refuse "the builtin operator %s is not supported" (B.builtin_to_string b)
@@ -1289,6 +1295,10 @@ let rule_eei_eq (v : view) : string =
   match first_some (function Ok s -> Some s | Error _ -> None) results with
   | Some how ->
       check_wf v "the goal" g0;
+      (* The goal antecedents and the assumptions of the context are used
+         for the behavior in which x has the value of t: they do not
+         mention x, and being well formed makes them independent of it. *)
+      List.iter (check_wf v "the goal antecedent") ants;
       wf_ctx v;
       how
   | None ->
