@@ -24,6 +24,8 @@ THEOREM ASSUME NEW VARIABLE w, <>(w = y) PROVE R(y)!lab(w)
 BY PTL
 
 ====
+\* PTL does not see through the labels that the SANY backend keeps.
+parser: tlapm
 command: ${TLAPM} --toolbox 0 0 ${FILE}
 stderr: obligations proved
 nostderr: obligations failed

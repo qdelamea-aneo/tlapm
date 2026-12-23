@@ -17,3 +17,4 @@ command: ${TLAPM} --toolbox 0 0 --threads 1 ${FILE}
 stderr: 1/2 obligations failed
 command: ${TLAPM} --toolbox 0 0 --threads 1 ${FILE}
 stderr: 1/2 obligations failed
+sany-rejects: Encountered "\in"
