@@ -98,10 +98,10 @@ let rec expr e f = match e.core, f.core with
   | Fair (m, e, f), Fair (n, g, h) ->
       m = n && expr e g && expr f h
   | Case (is, o), Case (js, p) ->
-      let arms is js = match is, js with
+      let rec arms is js = match is, js with
         | [], [] -> true
         | (e, f) :: is, (g, h) :: js ->
-            expr e g && expr f h
+            expr e g && expr f h && arms is js
         | _ -> false
       in
         arms is js && opt_expr o p
