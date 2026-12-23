@@ -1849,3 +1849,186 @@ let dump ?(all = false) (ff : Format.formatter) (sq : sequent) : unit =
       (show env sq.active)
   with e ->
     fprintf ff "@]@.(tquant dump failed: %s)@." (Printexc.to_string e)
+
+
+(****************************************************************************)
+(* Unit tests                                                               *)
+(****************************************************************************)
+
+let%test_module "Expr.Tquant" = (module struct
+  (* Expressions are built by hand, with de Bruijn indices: [ix 1] is the
+     innermost hypothesis or binder. *)
+  let ix n = noprops (Ix n)
+  let hint s : Util.hint = noprops s
+  let app b args = noprops (Apply (noprops (Internal b), args))
+  let prime e = app B.Prime [e]
+  let box e = app (B.Box true) [e]
+  let equal a b = app B.Eq [a ; b]
+  let conj_ a b = app B.Conj [a ; b]
+  let num n = noprops (Num (string_of_int n, ""))
+  let tsub a v = noprops (Tsub (Box, a, v))
+  let tquant q xs b = noprops (Tquant (q, List.map hint xs, b))
+  let lambda xs b =
+    noprops (Lambda (List.map (fun x -> (hint x, Shape_expr)) xs, b))
+  let opaque s args = noprops (Apply (noprops (Opaque s), args))
+
+  let variable s = noprops (Flex (hint s))
+  let fresh ?(k = Constant) ?(shp = Shape_expr) s =
+    noprops (Fresh (hint s, shp, k, Unbounded))
+  let define s body =
+    noprops (Defn (noprops (Operator (hint s, body)), User, Hidden, Local))
+  let fact ?(vis = Visible) e = noprops (Fact (e, vis, Always))
+  let sequent hyps goal =
+    noprops (Sequent { context = Dq.of_list hyps ; active = goal })
+
+  let env_of hyps =
+    { top = make_top (Dq.of_list hyps) ; n = List.length hyps ; loc = [] }
+  let unf env e = unfold env.top env.n 0 e
+  let level env e = try Some (slevel env e) with Refuse _ -> None
+  let holds f = try f (); true with Refuse _ -> false
+
+  (* VARIABLES x, y: x is [ix 2], y is [ix 1] *)
+  let xy = env_of [variable "x" ; variable "y"]
+  let x = ix 2
+  let y = ix 1
+
+  let%test "levels of well-formed expressions" =
+    level xy x = Some 1
+    && level xy (prime x) = Some 2
+    && level xy (box (equal x (num 0))) = Some 3
+    && level xy (app B.ENABLED [equal (prime x) (num 0)]) = Some 1
+    && level xy (tsub (equal (prime x) x) y) = Some 3
+    && level xy (tquant Exists ["h"] (box (equal (ix 1) (ix 3)))) = Some 3
+
+  let%test "ill-levelled expressions have no level" =
+    (* [](x' = x), x'', [][ [](x = 0) ]_y, [][x' = x]_(y'),
+       ENABLED [](x = 0), \EE h : h' = x, x' = x /\ [](x = 0) *)
+    level xy (box (equal (prime x) x)) = None
+    && level xy (prime (prime x)) = None
+    && level xy (tsub (box (equal x (num 0))) y) = None
+    && level xy (tsub (equal (prime x) x) (prime y)) = None
+    && level xy (app B.ENABLED [box (equal x (num 0))]) = None
+    && level xy (tquant Exists ["h"] (equal (prime (ix 1)) (ix 3))) = None
+    && level xy (conj_ (equal (prime x) x) (box (equal x (num 0)))) = None
+
+  let%test "unknown things have no level" =
+    level xy (noprops (Opaque "foo")) = None
+    && level xy (opaque "Foo" [x]) = None
+    && level (env_of [fresh ~k:Unknown "u"]) (ix 1) = None
+    && level (env_of [fresh ~k:Action ~shp:(Shape_op 1) "A" ; variable "x"])
+         (noprops (Apply (ix 2, [ix 1]))) = None
+    && level xy (app B.Actplus [x ; y]) = None
+
+  let%test "parameters have the level of their kind" =
+    level (env_of [fresh "c"]) (ix 1) = Some 0
+    && level (env_of [fresh ~k:State "s"]) (ix 1) = Some 1
+    && level (env_of [fresh ~k:Action "a"]) (ix 1) = Some 2
+    && level (env_of [fresh ~k:Temporal "t"]) (ix 1) = Some 3
+    && level (env_of [fresh ~shp:(Shape_op 1) "Op" ; variable "x"])
+         (noprops (Apply (ix 2, [prime (ix 1)]))) = Some 2
+
+  (* The only `Opaque` operator with a level is the intermediate form of
+     ENABLED, `EnabledWrapper(LAMBDA v : A)`. *)
+  let%test "the ENABLED wrapper is a state-level expression" =
+    level xy (opaque "EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
+    && level xy (opaque "CdotWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
+    && level xy (opaque "EnabledWrapper"
+                   [lambda ["x1"] (box (equal (ix 1) (ix 2)))]) = None
+
+  let%test "definitions of any visibility are unfolded" =
+    (* VARIABLE x; Nxt(a) == a' (hidden); the expression Nxt(x) *)
+    let env = env_of [variable "x" ; define "Nxt" (lambda ["a"] (prime (ix 1)))] in
+    let e = unf env (noprops (Apply (ix 1, [ix 2]))) in
+    eq e (prime (ix 2)) && level env e = Some 2
+
+  let%test "LET is unfolded" =
+    (* LET n == x' IN n = 0 *)
+    let e = noprops (Let ([noprops (Operator (hint "n", prime x))],
+                          equal (ix 1) (num 0))) in
+    eq (unf xy e) (equal (prime x) (num 0))
+
+  let%test "the definition of EnabledWrapper in TLAPS is not unfolded" =
+    let env = env_of [define "EnabledWrapper"
+                        (noprops (Lambda ([hint "Op", Shape_op 1],
+                                          noprops (Internal B.FALSE))))] in
+    not (holds (fun () ->
+      ignore (unf env (noprops (Apply (ix 1, [lambda ["a"] (ix 1)]))))))
+
+  let%test "conjunctions have one form; = is symmetric; names are ignored" =
+    let a = box (equal x (num 0)) and b = box (equal (num 1) y) in
+    eq (unf xy (conj_ a (conj_ b a))) (unf xy (noprops (List (And, [a ; b ; a]))))
+    && eq (equal x y) (equal y x)
+    && not (eq (equal x y) (equal x x))
+    && eq (tquant Exists ["h"] (box (equal (ix 1) (ix 3))))
+          (tquant Exists ["g"] (box (equal (ix 3) (ix 1))))
+
+  let%test "SI: temporal formulas built from state predicates and [][A]_v" =
+    holds (fun () -> si xy (conj_ (box (equal x (num 0))) (tsub (equal (prime x) x) x)))
+    && holds (fun () -> si xy (tquant Exists ["h"] (box (equal (ix 1) (ix 3)))))
+    && holds (fun () -> si (env_of [fresh ~k:State "s"]) (ix 1))
+
+  let%test "SI: actions, TEMPORAL parameters, sequents declaring variables" =
+    not (holds (fun () -> si xy (equal (prime x) x)))
+    && not (holds (fun () -> si (env_of [fresh ~k:Temporal "t"]) (ix 1)))
+    && not (holds (fun () -> si (env_of [fresh ~k:Action "a"]) (ix 1)))
+    && not (holds (fun () ->
+         si xy (sequent [variable "z" ; fact (equal (ix 1) (num 0))]
+                  (equal (ix 2) (num 0)))))
+    && holds (fun () ->
+         si xy (sequent [fresh "c" ; fact (equal (ix 1) (num 0))]
+                  (equal (ix 2) (num 0))))
+
+  let%test "WF: the body of every temporal quantifier is SI" =
+    let bad = tquant Exists ["q"] (app B.Neq [prime (ix 3) ; ix 3]) in
+    not (holds (fun () -> wf xy (app B.Neg [bad])))
+    && holds (fun () -> wf xy (app B.Neg [tquant Exists ["q"] (box (equal (ix 1) (ix 3)))]))
+
+  let%test "SafePos" =
+    (* VARIABLE x; CONSTANT Op(_); ACTION Act(_); the variable h is [ix 1] *)
+    let env = { (env_of [variable "x" ; fresh ~shp:(Shape_op 1) "Op" ;
+                         fresh ~k:Action ~shp:(Shape_op 1) "Act"])
+                with loc = [variable "h"] } in
+    let h = ix 1 in
+    let apply f args = noprops (Apply (f, args)) in
+    safepos env 1 (noprops (Tuple [h ; prime (ix 4)]))
+    && safepos env 1 (apply (ix 3) [h])
+    && safepos env 1 (noprops (Choose (hint "z", None, equal (ix 1) (ix 2))))
+    && safepos env 1 (app B.ENABLED [equal (prime (ix 4)) (num 0)])
+    && not (safepos env 1 (prime h))
+    && not (safepos env 1 (app B.UNCHANGED [h]))
+    && not (safepos env 1 (app B.ENABLED [equal (prime (ix 4)) h]))
+    && not (safepos env 1 (apply (ix 2) [h]))
+    && not (safepos env 1 (noprops (Sub (Box, noprops (Internal B.FALSE), h))))
+    && not (safepos env 1 (noprops (Choose (hint "z", None,
+                                            equal (ix 1) (prime (ix 2))))))
+
+  (* VARIABLE x; the fact ASSUME NEW VARIABLE a PROVE [](a = a); the goal
+     \AA a : [](a = a) *)
+  let aai_obligation mark =
+    let s = sequent [variable "a"] (box (equal (ix 1) (ix 1))) in
+    { context = Dq.of_list [variable "x" ; mark (fact s)] ;
+      active = tquant Forall ["a"] (box (equal (ix 1) (ix 1))) }
+
+  let%test "a proved sequent is accepted by AAIntro, an assumed one is not" =
+    (match check Method.AAIntro (aai_obligation mark_derived) with
+     | Accepted _ -> true
+     | Refused _ -> false)
+    && (match check Method.AAIntro (aai_obligation (fun h -> h)) with
+        | Accepted _ -> false
+        | Refused _ -> true)
+
+  let%test "the property derived is only for facts" =
+    is_derived (mark_derived (fact x))
+    && not (is_derived (fact x))
+    && not (is_derived (mark_derived (variable "x")))
+
+  let%test "an action-level assumption makes AAIntro refuse" =
+    let sq = aai_obligation mark_derived in
+    let cx = Dq.cons (variable "y")
+               (Dq.cons (fact ~vis:Hidden (equal (prime (ix 1)) (ix 1))) sq.context) in
+    (* the assumption y' = y is before x and the fact: the indices of the
+       rest of the context are not affected *)
+    match check Method.AAIntro { sq with context = cx } with
+    | Accepted _ -> false
+    | Refused _ -> true
+end)
