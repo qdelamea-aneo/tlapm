@@ -232,6 +232,34 @@ let fp_bin buf = function
   | bin -> Printf.bprintf buf "$%d" (builtin_to_int bin)
 
 
+(* The number of a bound identifier, 0 if it does not occur. *)
+let bound_number = function
+  | Identvari i, _ -> i
+  | Identvar _, _ -> 0
+  | _ -> assert false
+
+
+(* The kind of a declaration with a domain. *)
+let bounded_kind_to_string = function
+  | Constant -> "CON"
+  | State -> "CONSTATE"
+  | Action -> "CONACTION"
+  | Temporal -> "CONTEMPORAL"
+  | Unknown -> "CONUNKNOWN"
+
+
+let fp_bools buf bs =
+  List.iter (fun b -> Buffer.add_char buf (if b then '1' else '0')) bs
+
+
+(* The pragmas of the module TLAPS are all defined as TRUE. *)
+let is_pure_pragma e =
+  match e.core with
+  | Internal Builtin.TRUE
+  | Lambda (_, {core = Internal Builtin.TRUE}) -> true
+  | _ -> false
+
+
 let rec fp_expr counthyp countvar stack buf e =
   let fps = fp_expr counthyp countvar stack in
   match e.core with
@@ -269,7 +297,7 @@ let rec fp_expr counthyp countvar stack buf e =
               vars;
             bprintf buf "%s)" (Buffer.contents bu);
     | Sequent sq ->
-        fp_sequent stack buf sq
+        fp_sequent counthyp countvar stack buf sq
     | Apply (o, es) ->
         begin
           match o.core with
@@ -297,7 +325,7 @@ let rec fp_expr counthyp countvar stack buf e =
            pushlvars stack l;
            bprintf bu "%a" (fp_expr counthyp countvar stack) e;
            bprintf buf "$Quant(%d;" (quantifier_to_int q);
-          let vars = (Stack.popn stack n) in
+          let vars = List.rev (Stack.popn stack n) in
             bprintf buf "%s.%s)" (fp_bounds counthyp countvar stack vars bs) (Buffer.contents bu);
     | Tquant (q, vs, e) ->
         let n = List.length vs in
@@ -412,9 +440,10 @@ let rec fp_expr counthyp countvar stack buf e =
     | FcnTuply _ -> assert false
 
 
-and fp_sequent stack buf sq =
-  let counthyp = ref 1 in
-  let countvar = ref 1 in
+and fp_sequent counthyp countvar stack buf sq =
+  (* The counters are those of the enclosing sequent, if any: with counters of
+     its own, a nested sequent would give to the identifiers that it uses first
+     the numbers of other identifiers of the enclosing sequent. *)
   let rec spin stack cx = match Deque.front cx with
     | None ->
         bprintf buf "$Goal(%a)" (fp_expr counthyp countvar stack) sq.active
@@ -430,26 +459,43 @@ and fp_sequent stack buf sq =
                 | Unknown -> "Unknown" in
               Stack.push stack (Identhyp (kind_str, hint.core), ref false);
               spin stack cx;
-              let (v, r) = Stack.pop stack in
-              if !r then
-                bprintf buf "%s" (kind_str ^ hint.core)
-          | Fresh (hint, _, _, Bounded (_, Hidden))
+              let v = Stack.pop stack in
+              fp_decl buf (kind_str ^ hint.core) v
+          | Fresh (hint, _, kind, Bounded (_, Hidden)) ->
+              let kind_str = bounded_kind_to_string kind in
+              Stack.push stack (Identhyp (kind_str, hint.core), ref false);
+              spin stack cx;
+              fp_decl buf kind_str (Stack.pop stack)
           | Defn ({core = Recursive (hint, _)}, _, _, _)
           ->  Stack.push stack (Identhyp ("CON", hint.core), ref false);
               spin stack cx;
-              ignore (Stack.pop stack)
+              fp_decl buf "CON" (Stack.pop stack)
           | Flex hint
           ->  Stack.push stack (Identhyp ("VAR", hint.core), ref false);
               spin stack cx;
-              ignore (Stack.pop stack)
-          | Defn ({core = Operator (hint, e)}, _, Hidden, _) ->
+              fp_decl buf "VAR" (Stack.pop stack)
+          | Defn ({core = Bpragma (nm, e, _)} as op, wd, vis, ex)
+            when not (is_pure_pragma e) ->
+             (* It is also an operator that formulas can use. *)
+             bprintf buf "$BPragma(%s)" nm.core;
+             let h = Defn (Operator (nm, e) @@ op, wd, vis, ex) @@ h in
+             spin stack (Deque.cons h cx)
+          | Defn ({core = Operator (hint, e)} as op, _, Hidden, _) ->
              Stack.push stack (Identhyp ("HYP", hint.core), ref false);
              spin stack cx;
              let v,r = Stack.pop stack in
              if !r then
-               bprintf buf "$Def(%d,%d)"
+               (* The definition is hidden, but the backends receive formulas
+                  that depend on its level, and on which of its parameters
+                  influence the level and can be substituted. *)
+               bprintf buf "$Def(%d,%d,%a,%a)"
                        (match v with Identhypi i -> i | _ -> assert false)
                        (if stack.ignore_levels then -1 else Expr.Levels.get_level e)
+                       fp_bools
+                       (if stack.ignore_levels then []
+                        else Expr.Levels.get_level_weights e)
+                       fp_bools
+                       (Array.to_list (Expr.SubstOp.get_substitutive op))
           | Defn ({core = Bpragma (nm, _, _)}, _, Hidden, _) ->
              Stack.push stack (IdentBPragma nm.core, ref false);
              spin stack cx;
@@ -467,8 +513,9 @@ and fp_sequent stack buf sq =
               spin stack cx ;
               ignore (Stack.pop stack)
 
-          | Fresh (hint, _, _, Bounded (e, Visible)) ->
-              Stack.push stack (Identhyp ("CON", hint.core), ref false);
+          | Fresh (hint, _, kind, Bounded (e, Visible)) ->
+              let kind_str = bounded_kind_to_string kind in
+              Stack.push stack (Identhyp (kind_str, hint.core), ref false);
               spin stack cx;
               let v,r = Stack.pop stack in
                 if !r then bprintf buf "$Dom(%d;%a)"
@@ -513,6 +560,13 @@ and fp_sequent stack buf sq =
   in
   spin stack sq.context
 
+(* The declaration of a used identifier, with its number. The number tells
+   which identifiers belong to a nested sequent, and which to the context. *)
+and fp_decl buf kind (v, used) =
+  if !used then
+    bprintf buf "$Decl(%s,%d)" kind
+      (match v with Identhypi i -> i | _ -> assert false)
+
 and fp_let counthyp countvar stack buf ds e =
   let rec spin stack = function
     | [] -> fp_expr counthyp countvar stack buf e
@@ -523,26 +577,31 @@ and fp_let counthyp countvar stack buf ds e =
             Buffer.add_char buf '.' ;
             Stack.push stack (Identvar hint.core, ref false);
             spin stack ds;
-            ignore(Stack.pop stack)
+            (* the number tells which definition the body refers to *)
+            bprintf buf ";%d" (bound_number (Stack.pop stack))
         | Instance _ ->
             Errors.bug ~at:d "Backend.Fingerprints.fp_let: INSTANCE 3"
         | _ ->
             Errors.bug ~at:d "Backend.Fingerprints.fp_let: other"
       end
   in
-  spin stack ds
+  bprintf buf "$Let(";
+  spin stack ds;
+  bprintf buf ")"
 
+(* Every bound identifier gets its number, also those without a domain:
+   otherwise \A u : \E v : u = 0 and \A u : \E v : v = 0 have the same
+   fingerprint. *)
 and fp_bounds counthyp countvar stack vars = function
   | [] -> ""
   | (hint, _, bd) :: bs ->
+      let i = bound_number (List.hd vars) in
       let res = begin match bd with
         | Domain d ->
-             Printf.sprintf "%d:%s,"
-               (match (List.hd vars) with Identvari i,_ -> i
-                  | Identvar _ ,_ -> 0
-                  | _ -> assert false)
-               (let b = Buffer.create 17 in fp_expr counthyp countvar stack b d; Buffer.contents b) ;
-        | _ -> ""
+             Printf.sprintf "%d:%s," i
+               (let b = Buffer.create 17 in fp_expr counthyp countvar stack b d; Buffer.contents b)
+        | Ditto -> Printf.sprintf "%d:," i
+        | No_domain -> Printf.sprintf "%d," i
       end in
       res^(fp_bounds counthyp countvar stack (List.tl vars) bs)
 
@@ -576,7 +635,7 @@ let print_fp sq buf =
 
 let fp_sequent sq ignore_levels =
   let buf = Buffer.create 17 in
-  fp_sequent (Stack.create 5 (No, ref false) ignore_levels) buf sq ;
+  fp_sequent (ref 1) (ref 1) (Stack.create 5 (No, ref false) ignore_levels) buf sq ;
   (* print_fp sq buf; *)
   buf
 
@@ -589,7 +648,12 @@ let fingerprint ?(ignore_levels=false) ob =
             ";Level>1"
         end
     else "" in
-    let buf = fp_sequent ob.Proof.T.obl.core ignore_levels in
+    let sq =
+        let e = noprops (Sequent ob.Proof.T.obl.core) in
+        match (Expr.SubstOp.compute_subst Deque.empty e).core with
+        | Sequent sq -> sq
+        | _ -> assert false in
+    let buf = fp_sequent sq ignore_levels in
     bprintf buf "%s" enabledrules;
     if ignore_levels then bprintf buf ";IgnoreLevels";
     (* Buffer.output_buffer stdout buf; *)

@@ -72,11 +72,15 @@ class compute_substitutivity_array = object (self: 'self)
         | Apply ({core=Ix n} as op, args) ->
             let hyp = E_t.get_val_from_id cx n in
             begin match hyp.core with
-            | Defn ({core = Operator _} as op, _, _, _) ->
+            | Defn ({core = Operator (_, op_expr)} as op, _, _, _) ->
                 let n_args = List.length args in
+                (* A `LET` that has not been expanded has no information yet. *)
+                let substitutive =
+                    if has_substitutive op then get_substitutive op
+                    else self#compute (E_t.cx_front cx n) op_expr in
                 List.iteri
                     (fun i arg ->
-                        let scope = scope && get_substitutive_arg op (n_args - 1 - i) in
+                        let scope = scope && Array.get substitutive (n_args - 1 - i) in
                         let s = (scope, index, r) in
                         self#expr (s, cx) arg)
                     args
@@ -253,6 +257,13 @@ class substitutive_op_visitor = object (self: 'self)
             let expr = self#expr scx expr in
             let ar = make_array (snd scx) expr in
             let op = Operator (name, expr) @@ op in
+            let op = assign op substitutive_arg ar in
+            let h = Defn (op, wd, visibility, e) @@ h in
+            (E_visit.adj scx h, h)
+        | Defn ({core=Bpragma (name, expr, args)} as op, wd, visibility, e) ->
+            let expr = self#expr scx expr in
+            let ar = make_array (snd scx) expr in
+            let op = Bpragma (name, expr, args) @@ op in
             let op = assign op substitutive_arg ar in
             let h = Defn (op, wd, visibility, e) @@ h in
             (E_visit.adj scx h, h)
