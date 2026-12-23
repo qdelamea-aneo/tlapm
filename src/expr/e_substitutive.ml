@@ -88,8 +88,13 @@ class compute_substitutivity_array = object (self: 'self)
             | _ -> super#expr scx e
             end
         | Tquant (_, ls, _) ->
+            (* `\EE` and `\AA` range over behaviors with added stuttering
+            steps, so an action-level argument denotes something else in
+            their scope than outside. State-level arguments keep their value
+            (the first state is the same), but this information does not
+            depend on the level of the argument. *)
             let index = index + (List.length ls) in
-            let s = (scope, index, r) in
+            let s = (false, index, r) in
             super#expr (s, cx) e
         | Choose (v, optdom, expr) ->
             let bound = match optdom with
