@@ -20,6 +20,14 @@ BY Isa
 THEOREM ASSUME NEW c, NEW d, c = d PROVE <>(x = <<c, c>>) => <>(x = <<c, d>>)
 BY SMT
 
+\* A constant is a witness for a quantifier over a temporal formula.
+THEOREM ASSUME NEW d, [](x = d) PROVE \E c : [](x = c)
+OBVIOUS
+
+THEOREM ASSUME NEW d, [](x = d) PROVE \E c : [](x = c)
+<1> WITNESS d
+<1> QED BY PTL
+
 ====
 stderr: status:proved
 nostderr: status:failed

@@ -161,6 +161,11 @@ let rec add_expr key cx depth e =
                 add key " "; add_hyp key cx depth h; depth + 1)
                 depth sq.context in
             sub depth sq.active)
+    | Apply ({core=Internal Builtin.Unprimable}, [e])
+            when Expr.Levels.has_level e && Expr.Levels.get_level e = 0 ->
+        (* `Unprimable` marks the value of an expression in the current
+        state, which is the value of the expression if it is constant. *)
+        add_expr key cx depth e
     | Apply (op, args) ->
         nary "apply" (op :: args)
     | With (e, _)
