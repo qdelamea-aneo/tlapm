@@ -440,6 +440,24 @@ and deref_label cx (dslen, e) l largs =
               let forall = E_t.From_hint.make_forall bounds e in
               let forall = forall $$ e in
               reify_cx cx forall
+          | Some (cx, {core = Flex v}) ->
+              (* Bound by `\EE` or `\AA`. The `\A` is only a placeholder, to
+              be instantiated below with the label's argument for `v`. A label
+              must list the variables bound around it. *)
+              let index = Deque.size lcx - Deque.size cx in
+              if not (List.exists (fun (_, n) -> n = index) lpi) then begin
+                Errors.warning := true;
+                let msg = Printf.sprintf
+                    "Label %s must contain the variable `%s' as parameter"
+                    l v.core in
+                Errors.set e msg;
+                Util.eprintf ~at:e "%s" msg ;
+                failwith "Expr.Deref.deref_label"
+              end ;
+              let bounds = [E_t.From_hint.make_const_decl v] in
+              let forall = E_t.From_hint.make_forall bounds e in
+              let forall = forall $$ e in
+              reify_cx cx forall
           | Some (cx, _) ->
               let e = app_expr (shift (-1)) e in
               reify_cx cx e
