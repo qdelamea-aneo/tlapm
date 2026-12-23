@@ -1022,3 +1022,35 @@ module LevelComparison: sig
     val check_level_change:
         ctx -> expr -> expr
 end
+
+
+(* Checked proof rules for the temporal quantifiers `\EE` and `\AA`. *)
+module Tquant: sig
+    open Property
+    open T
+
+    val derived: unit pfuncs
+    val mark_derived: hyp -> hyp
+    val is_derived: hyp -> bool
+
+    type verdict =
+        | Accepted of string
+        | Refused of string
+
+    val check: Method.tquant_rule -> sequent -> verdict
+    val dump: ?all:bool -> Format.formatter -> sequent -> unit
+
+    exception Refuse of string
+    type top
+    type env = {
+        top: top;
+        n: int;
+        loc: hyp list}
+    val make_top: hyp Deque.dq -> top
+    val unfold: top -> int -> int -> expr -> expr
+    val slevel: env -> expr -> int
+    val si: env -> expr -> unit
+    val wf: env -> expr -> unit
+    val safepos: env -> int -> expr -> bool
+    val eq: expr -> expr -> bool
+end
