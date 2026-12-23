@@ -255,6 +255,13 @@ and meth_to_Vx m =
   | M.ENABLEDrules -> ENABLEDrules
   | M.LevelComparison -> LevelComparison
   | M.Trivial -> Trivial
+  (* The rules for `\EE` / `\AA` are decided by a syntactic checker whose
+     verdict depends on the whole obligation, including information that is
+     not in the fingerprint (provenance of facts, hidden hypotheses).  Their
+     results are therefore never stored: `Fail` results are filtered by
+     `fp_writes`, and no stored result is ever found for `Fail`.  This also
+     leaves the file format unchanged. *)
+  | M.Tquant _ -> Fail
 
 and floatomega_to_Vx f = F f
 

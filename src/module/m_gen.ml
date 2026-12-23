@@ -72,7 +72,10 @@ let rec generate cx m =
                 rsumm := cat_summary !rsumm summ ;
                 let mu = { mu with core = Theorem (nm, sq, naxs, prf, prf_orig, summ) } in
                 let he = if nm = None then exprify_sequent sq else Ix 1 in
-                let cx = Deque.snoc cx (Fact (he @@ mu, Hidden, Always) @@ mu) in
+                (* the theorem as a fact for what follows: proved, hence
+                   `derived` (see `Expr.Tquant`) *)
+                let cx = Deque.snoc cx (Expr.Tquant.mark_derived
+                    (Fact (he @@ mu, Hidden, Always) @@ mu)) in
                   mu :: visit cx mus
           | Submod m ->
               let (m, obs, summ) = generate cx m in
