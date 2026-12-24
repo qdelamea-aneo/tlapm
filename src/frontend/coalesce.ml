@@ -592,7 +592,8 @@ class coalesce_modal_visitor = object (self)
         | Apply ({core = Internal (
                 Builtin.Prime | Builtin.StrongPrime
                 | Builtin.Box _ | Builtin.Diamond
-                | Builtin.Leadsto | Builtin.ENABLED | Builtin.Cdot
+                | Builtin.Leadsto | Builtin.Actplus
+                | Builtin.ENABLED | Builtin.Cdot
                 | Builtin.UNCHANGED)}, _) ->
             self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
@@ -656,6 +657,12 @@ class coalesce_modal_visitor = object (self)
         (* A temporal quantifier is not a first-order quantifier:
         `\EE x : F` does not imply `\E x : F`. *)
         | Tquant _ ->
+            self#coalesce cx e
+        (* Fairness is a temporal formula: `x = y` does not imply
+        `WF_x(A) <=> WF_y(A)`. The same holds for `[][A]_v` and `<><<A>>_v`;
+        these and the actions `[A]_v` and `<<A>>_v` are normally expanded
+        before coalescing (`Expr.Tla_norm.expand_action`). *)
+        | Fair _ | Sub _ | Tsub _ ->
             self#coalesce cx e
         | Sequent sq when depth = 0 ->
             let (_, sq) = self#sequent (1, cx) sq in
