@@ -734,14 +734,15 @@ class auto_expansion_of_defs =
     or else to the operator itself, which is then treated as any `ENABLED`
     or `\cdot`.
 
-    A wrapper that remains, in the scope of `ENABLED` or `\cdot`, is not
-    opaque: its body is evaluated in the states that the operators around
+    A wrapper that remains is not opaque: in the scope of `ENABLED` or
+    `\cdot` its body is evaluated in the states that the operators around
     it bind. The definitions in the body are expanded as if the wrapper
     were not there (the positions in a clean or settled wrapper are those
     of the wrapper itself, except under a prime in the second argument of
     `\cdot`, where the level decreases as for any prime), and
     `lambdify_action_operators` then renames the variables in the body.
-    Outside such a scope it is returned unchanged. *)
+    Outside such a scope the body is visited too: a wrapper inside it can
+    have been written with the operator (`normalize_wrappers`). *)
     method private wrapper ((_, cx) as scx) e w =
         let again e =
             let e = recompute_level cx e in
@@ -766,12 +767,9 @@ class auto_expansion_of_defs =
         end
 
     method private wrapper_body (level, cx) e w =
-        match level with
-        | None -> e
-        | Some _ ->
-            let cx_ = wrapper_cx cx w in
-            let body = self#expr (level, cx_) w.w_body in
-            wrapper_with_body w e body
+        let cx_ = wrapper_cx cx w in
+        let body = self#expr (level, cx_) w.w_body in
+        wrapper_with_body w e body
 
     (* Whether the application `e` of the defined operator `Ix n` has to be
     expanded because of what the operator does with an argument: the
@@ -1402,7 +1400,14 @@ class shift_indices_after_lambdify =
                     when nm.core = temp_bound ->
             let n = List.length signature in
             assert (n >= 1);
-            let s = Subst.compose s (Subst.shift n) in
+            (* First `s`, which accounts for what is around this `LAMBDA`,
+            then the shift for its parameters. In the other order, an
+            identifier that is bound between two such `LAMBDA`s (by a
+            quantifier between two nested `ENABLED`, for example) is
+            shifted as if it were declared outside the outer one: `s`
+            leaves the index of that identifier unchanged, but not the
+            same index plus `n`. *)
+            let s = Subst.compose (Subst.shift n) s in
             let expr_ = self#expr s expr in
             let lambda = Lambda (signature, expr_) in
             let expr_ = noprops lambda in
@@ -1718,10 +1723,11 @@ class lambdify_action_operators =
             (* A wrapper from an earlier call. `auto_expansion_of_defs` has
             made sure that it is clean or settled, so that each part of its
             body is evaluated where the wrapper is, with respect to the
-            operators around it: outside their scope nothing changes, and
-            within it the variables in the body are bound as they are
-            anywhere else in the scope. *)
-            if inscope && w.w_shifted then begin
+            operators around it: outside their scope no variable of the
+            body is bound, and within it the variables are bound as they
+            are anywhere else in the scope. The body can contain `ENABLED`
+            and `\cdot` themselves (a wrapper in it that was not clean). *)
+            if w.w_shifted then begin
                 let cx_ = wrapper_cx cx w in
                 let body = self#expr ((a, b), cx_) w.w_body in
                 wrapper_with_body w e body
