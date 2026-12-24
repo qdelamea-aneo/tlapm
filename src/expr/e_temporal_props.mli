@@ -6,3 +6,4 @@ val box_closure : E_t.hyp Deque.dq -> E_t.expr -> bool
 val diamond_closure : E_t.hyp Deque.dq -> E_t.expr -> bool
 val compute_time : E_t.hyp Deque.dq -> E_t.expr -> E_t.time
 val check_time_change : E_t.hyp Deque.dq -> E_t.time -> E_t.time
+val unset_time : E_t.expr -> E_t.expr

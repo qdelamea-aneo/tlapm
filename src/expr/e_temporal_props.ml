@@ -122,15 +122,50 @@ let compute_time scx e =
   | true -> Always
   | _ -> Now
 
+(* The time of the scope that the hypotheses `ctx` open in a scope of time
+   `tm`.  A fact whose time has not been computed (`NotSet`) is not known to
+   hold always, so it counts as `Now`. *)
 let check_time_change ctx tm = match tm with
 | Now -> Now
 | Always -> Deque.fold_left begin
   fun acc a -> match a.core with
-  | Fact(_,_,Now) -> Now
+  | Fact(_,_,(Now | NotSet)) -> Now
   | Fresh (_, _, _, Bounded _) -> Now
   | _ -> acc
   end Always ctx
 | _ -> failwith "error"
+
+(* Forget the time of every fact in `e`, at any depth of nested sequents.
+
+   The time `Always` of a hypothesis of a sequent says that the hypothesis
+   is closed under suffixes in its context: if it holds of a behavior, it
+   holds of all suffixes of that behavior (`compute_time`).  PTL then reads
+   the hypothesis `H` as `[]H`, which is the same formula.  Closure under
+   suffixes of a constant formula comes from its constancy alone, and a
+   substitution can destroy that: INSTANCE may replace a constant of a
+   constant module by a state function.  With the old time, PTL would read
+   the new `H`, which may hold now and not later, as `[]H`.  For a
+   hypothesis of a cited theorem this is only a loss (the theorem gets
+   weaker), but for a hypothesis of a hypothesis it makes the theorem
+   stronger: `ASSUME (ASSUME c = 1 PROVE FALSE) PROVE ~(c = 1)` is valid, and
+   `([](x = 1) => FALSE) => ~(x = 1)` is not.
+
+   So whoever substitutes into a sequent anything that is not known to keep
+   every constant expression constant must call this function, and have the
+   times computed again in the new context: `E_anon.anon#hyp` does that for
+   the facts whose time is `NotSet`.  A time that stays `NotSet` is read as
+   `Now` by `check_time_change` and by PTL (no box).  `Now` is the reading
+   of the sequent as it is written, and is sound wherever the sequent is. *)
+let unset_time e =
+  let visitor = object (self : 'self)
+    inherit [unit] E_visit.map as super
+    method hyp scx h = match h.core with
+      | Fact (f, vis, _) ->
+          let h = Fact (self#expr scx f, vis, NotSet) @@ h in
+          (E_visit.adj scx h, h)
+      | _ -> super#hyp scx h
+  end in
+  visitor#expr ((), Deque.empty) e
 
 let%test_module "compute_time" = (module struct
   (* Resolve variable names to indices before classifying the sequent.

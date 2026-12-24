@@ -130,3 +130,11 @@ tquant_pace_no_tick_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~
 tquant_pace_extra_conjunct_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
 tquant_pace_fairness_other_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
 tquant_pace_eventually_stops_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
+tquant_instance_time_proves_false_stest.tla|1|prover:ls4.*reason:false
+tquant_instance_time_aaintro_stest.tla|1|prover:ls4.*reason:false
+tquant_aaelim_implication_missing_stest.tla|1|AAElim does not apply.*there is no usable fact of the form
+tquant_aaelim_implication_partial_stest.tla|1|AAElim does not apply.*there is no usable fact of the form
+tquant_aaelim_implication_curried_stest.tla|1|AAElim does not apply.*there is no usable fact of the form
+tquant_aaelim_implication_converse_stest.tla|1|AAElim does not apply.*there is no usable fact of the form
+tquant_aaelim_implication_nested_stest.tla|1|AAElim does not apply.*there is no usable fact of the form
+tquant_aaelim_implication_negation_stest.tla|1|AAElim does not apply.*there is no usable fact of the form

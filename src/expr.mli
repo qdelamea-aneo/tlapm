@@ -807,6 +807,8 @@ module Temporal_props: sig
         T.hyp Deque.dq -> T.expr -> T.time
     val check_time_change:
         T.hyp Deque.dq -> T.time -> T.time
+    val unset_time:
+        T.expr -> T.expr
 end
 
 

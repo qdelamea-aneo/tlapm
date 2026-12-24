@@ -532,6 +532,13 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
           let nm = Option.map (tweak iname) nm in
           let e = exprify_sequent sq @@ mu in
           let e = app_expr (resub_for body_len niargs iargs inst) e in
+          (* The times of the facts of the sequent were computed in the
+             instantiated module.  They do not survive the substitution of
+             the instance (a constant hypothesis holds always, the state
+             predicate that replaces it does not): forget them.
+             `normalize` computes them again in this module when it
+             anonymizes the theorem (`Expr.Temporal_props.unset_time`). *)
+          let e = Expr.Temporal_props.unset_time e in
           if niargs > 0 && !not_complained then begin
             Util.eprintf ~at:inst ~prefix:"Warning: "
               "%s@\n%s@\n(%s)"
@@ -871,7 +878,25 @@ let anon = object (self : 'self)
                 make_defs sofar mus
               end
         in
-        self#defns scx (make_defs [] submus @ dfs)
+        (* The bodies of these definitions carry the marks "constant"
+           (`Expr.Constness`) that they had in the instantiated module,
+           where they were computed before the substitution of the instance.
+           The time of a fact that mentions such a definition is computed
+           from this mark (`Expr.Temporal_props.compute_time`), so a stale
+           mark makes an assumption about the current state hold always.
+           Compute the marks again in the context of the instance, as
+           `normalize` does for an INSTANCE at the level of the module. *)
+        let const_visitor =
+          object inherit Expr.Constness.const_visitor end in
+        let rec constness cx = function
+          | [] -> []
+          | df :: dfs ->
+              let df = const_visitor#defn ((), cx) df in
+              let cx = Deque.snoc cx (Defn (df, User, Visible, Local) @@ df) in
+              df :: constness cx dfs
+        in
+        let idfs = constness (snd scx) (make_defs [] submus) in
+        self#defns scx (idfs @ dfs)
     | _ ->
         super#defns scx dfs
 end
