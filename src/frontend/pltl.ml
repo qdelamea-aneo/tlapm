@@ -221,8 +221,14 @@ let expand_domains =
           let sr = app_expr (compose (shift 1) s) r in
           let s = bumpn 1 s in
           let e2 = Apply ((Internal B.Mem) @@ nm, [Ix 1 @@ nm ; sr]) @@ r in
+          (* The time of the hypothesis `c \in S`.  It holds always if it
+             holds now when it is closed under suffixes as a formula: in
+             practice, when `c` and `S` are constant.  Closure under
+             suffixes of `S` alone means nothing here: `S` is a set, and
+             if `S` is a formula such as `[](x = 0)`, the truth of
+             `c \in S` is not that of `S`. *)
           let tm = match lc with
-            | Constant -> Expr.Temporal_props.compute_time cx sr
+            | Constant -> Expr.Temporal_props.compute_time cx e2
             | _ -> Now in
           let h2 = Fact (e2, rvis, tm) @@ e2 in
           let cx = Deque.snoc cx h2 in
