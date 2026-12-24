@@ -153,8 +153,11 @@ open V13
 
 let fptbl = ref (Hashtbl.create 500 : V13.tbl)
 
-let old_magic_numbers = [20101013; 20210223]
-let magic_number = 20241112
+let old_magic_numbers = [20101013; 20210223; 20241112]
+(* 20261224: the names of coalesced expressions, the treatment of nested
+   sequents and the fingerprints of declarations changed; results stored
+   by an earlier version must be proved again. *)
+let magic_number = 20261224
 
 let write_fp_table oc =
   output_value oc magic_number;
