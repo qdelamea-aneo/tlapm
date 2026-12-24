@@ -341,8 +341,11 @@ let declarations cx e =
 let may_refer_to cx e pos =
     (* Whether `e` may depend on the declaration at position `pos` of `cx`:
     the declaration occurs in `e`, or `e` uses a definition that is not
-    constant and that is declared after position `pos`. A definition
-    declared before position `pos` cannot mention that declaration.
+    constant, or a declared state, action or temporal operator, that is
+    declared after position `pos`. What is declared before position `pos`
+    does not depend on that declaration: a definition cannot mention it,
+    and a declared operator stands for the expressions that can be written
+    where it is declared.
     The body of the definition is not inspected: a result is
     stored under a fingerprint of the obligation, which has the level of a
     hidden definition but not its body. *)
@@ -354,6 +357,7 @@ let may_refer_to cx e pos =
                     Expr.Levels.compute_level (Deque.first_n cx p) body in
                 Expr.Levels.get_level body > 0
             | Some {core=Defn _} -> true
+            | Some {core=Fresh (_, _, kind, _)} -> kind <> Constant
             | _ -> false)
         (declarations cx e)
 
