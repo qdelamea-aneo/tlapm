@@ -658,100 +658,23 @@ let instantiated_actplus cx body =
     !found
 
 
-(* Whether the expression `e` depends on a parameter of an operator or of an
-instance, directly or through definitions. *)
-let depends_on_parameter cx e =
-    let found = ref false in
-    let visitor = object (self)
-        inherit [int] Expr.Visit.iter as super
-        method expr ((size, cx) as scx) e = match e.core with
-            | _ when !found -> ()
-            | Ix n when n <= Deque.size cx - size -> ()  (* bound in `e` *)
-            | Ix n -> begin
-                match Deque.nth ~backwards:true cx (n - 1) with
-                | Some {core = Fresh (_, _, Unknown, _)} -> found := true
-                | Some {core = Defn ({core =
-                        Operator (_, body) | Bpragma (_, body, _)},
-                        _, _, _)} ->
-                    let cx = Expr.T.cx_front cx n in
-                    self#expr (Deque.size cx, cx) body
-                | _ -> ()
-                end
-            | _ -> super#expr scx e
-    end in
-    visitor#expr (Deque.size cx, cx) e ;
-    !found
+(* A parameter of a parametrized `INSTANCE` that is substituted for a constant
+of a module that is not a constant module: `I(a) == INSTANCE M WITH c <- a`.
+TLA+ requires a constant-level argument in every `I(e)!D`, and SANY checks it.
+Nothing checks it for the TLAPM parser, so there `I(x)!D` exists for a
+variable `x`, and it means the formula obtained by substitution.
 
-
-(* `ENABLED A` and `A \cdot B` are rewritten before the substitution, and
-`c'` becomes `c` there for a constant `c`.  This is wrong if the definition is
-then applied to an argument that is not constant, as in `I(x)!D` after
-`I(a) == INSTANCE M WITH c <- a`.  SANY rejects such an application, but
-nothing does so for the TLAPM parser.  So find an occurrence of a constant
-replaced by an expression that depends on a parameter, in the scope of a prime
-(explicit, or of `UNCHANGED` or a subscript) within `ENABLED` or `\cdot`. *)
-type prime_scope = Outside | Unprimed | Primed
-
-let primed_parametric_constant cx body subst =
-    let found = ref None in
-    let base = Deque.size cx in
-    (* definitions already entered, with the scope *)
-    let entered = Hashtbl.create 17 in
-    let visitor = object (self)
-        inherit [prime_scope] Expr.Visit.iter as super
-        method expr ((scope, cx) as scx) e =
-            let visit scope e = self#expr (scope, cx) e in
-            let primed = if scope = Outside then Outside else Primed in
-            match e.core with
-            | _ when !found <> None -> ()
-            | Apply ({core = Internal (Builtin.ENABLED | Builtin.Cdot)}, es) ->
-                List.iter
-                    (visit (if scope = Primed then Primed else Unprimed)) es
-            | Fair (_, v, a) ->  (* contains `ENABLED <<a>>_v` *)
-                visit Unprimed a ;
-                visit Primed v
-            | Apply ({core = Opaque name}, es)
-              when Expr.T.is_action_wrapper_name name ->
-                (* already rewritten, by another `INSTANCE` *)
-                List.iter (visit Primed) es
-            | Apply ({core = Internal (Builtin.Prime | Builtin.StrongPrime
-                    | Builtin.UNCHANGED)}, [e]) ->
-                visit primed e
-            | Sub (_, a, v) | Tsub (_, a, v) ->
-                visit scope a ;
-                visit primed v
-            | Ix n -> begin
-                let position = Deque.size cx - n in
-                match Deque.nth ~backwards:true cx (n - 1) with
-                | Some {core = Fresh (nm, _, Constant, _)}
-                  when scope = Primed && position >= base
-                    && HintMap.mem nm subst ->
-                    found := Some (e, nm)
-                | Some {core = Defn ({core =
-                        Operator (_, body) | Bpragma (_, body, _)},
-                        _, _, _)}
-                  when position >= base
-                    && not (Hashtbl.mem entered (position, scope)) ->
-                    Hashtbl.add entered (position, scope) () ;
-                    self#expr (scope, Expr.T.cx_front cx n) body
-                | _ -> ()
-                end
-            | _ -> super#expr scx e
-    end in
-    let rec spin cx = function
-        | [] -> ()
-        | mu :: mus ->
-            begin match mu.core with
-            | Definition ({core =
-                    Operator (_, e) | Bpragma (_, e, _)}, _, _, _) ->
-                visitor#expr (Outside, cx) e
-            | _ -> ()
-            end ;
-            spin (Deque.append_list cx (hyps_of_modunit mu)) mus
-    in
-    let subst = HintMap.filter (fun _ e -> depends_on_parameter cx e) subst in
-    if not (HintMap.is_empty subst) then spin cx body ;
-    !found
+`ENABLED A` and `A \cdot B` are rewritten before the substitution
+(`lambdify_enabled_cdot`), and this rewriting gives `I(x)!D` the same
+meaning: `Expr.Action.lambdify_action_operators` keeps a constant of the
+module where it is written, with its prime (`ENABLED (c' # c)` becomes
+`\E r:  ENABLED (a' # a)`, not `a # a`), and likewise in the second argument
+of `\cdot`, where an unprimed constant is evaluated in the intermediate
+state. So no instance is refused because of the places where a constant
+occurs. (There used to be a syntactic search for primed occurrences of such a
+constant here, with an error if one was found; it missed the primes in the
+bodies of operators applied to the constant, and the second argument of
+`\cdot`.) *)
 
 
 let instantiate
@@ -788,17 +711,6 @@ let instantiate
     let body = List.map remove_pf body in
     let (_, body) = M_subst.app_modunits (shift cx_shift) body in
     check_substitution_levels instance cx body subst;
-    begin match primed_parametric_constant cx body subst with
-    | Some (e, nm) when !Params.parser_backend = Tlapm ->
-        Errors.err ~at:e
-            "Cannot instantiate module '%s': a parameter is substituted for \
-             the constant '%s', which occurs here in the scope of a prime \
-             within ENABLED, WF, SF or \\cdot. TLAPM does not support this, \
-             because the parameter could stand for a nonconstant expression."
-            instance.core.inst_mod nm.core ;
-        failwith "Module.Elab.instantiate"
-    | _ -> ()
-    end ;
     (* lambdify `ENABLED` and `\cdot` *)
     let body = lambdify_enabled_cdot cx body in
     begin match instantiated_actplus cx body with
