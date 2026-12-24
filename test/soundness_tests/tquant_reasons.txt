@@ -94,3 +94,10 @@ tquant_history_not_equal_other_stest.tla|1|EEHistory does not apply.*the action.
 tquant_history_self_update_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_two_updates_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_history_unprimed_update_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_eeintro_search_noninjective_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_occurring_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_inconsistent_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_constant_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_aaelim_search_noninjective_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaelim_search_occurring_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaelim_search_inconsistent_stest.tla|1|AAElim does not apply.*is not an instance of the body
