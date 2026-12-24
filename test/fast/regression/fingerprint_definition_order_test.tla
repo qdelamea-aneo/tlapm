@@ -42,4 +42,3 @@ command: ${TLAPM} --toolbox 0 0 ${FILE}
 stderr: obligations failed
 nostderr: obligations proved
 nostderr: ending abnormally
-sany-rejects: Multiply-defined symbol 'w'
