@@ -240,11 +240,19 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         | Lambda (vs, _) ->
             if List.length vs <> nargs then
               refuse "an operator is applied to the wrong number of arguments";
-            (* [Subst.normalize] reduces the beta-redex *)
-            begin
+            (* [Subst.normalize] reduces the beta-redex.  The result is
+               unfolded again: the substitution of the arguments can make
+               new conjunctions inside conjunctions, `[]` applied to
+               `[A]_v`, and applications of the arguments that were
+               passed for operator parameters; the second pass puts the
+               former in canonical form and checks the latter.  (The
+               result contains no definition and no redex, so that this
+               pass only rebuilds it.) *)
+            let r =
               try Subst.normalize op args @@ e
               with Failure msg -> refuse "cannot reduce an application (%s)" msg
-            end
+            in
+            self d r
         | Internal b ->
             check_builtin_arity b nargs;
             begin match b, args with
@@ -2157,6 +2165,25 @@ let%test_module "Expr.Tquant" = (module struct
     && eq (unf xy (app B.Diamond [noprops (Sub (Dia, a, y))]))
           (noprops (Tsub (Dia, a, y)))
     && level xy (unf xy (box (noprops (Sub (Box, a, y))))) = Some 3
+
+  (* W(P, a) == [](a = a) /\ P;  Always(P) == []P;  Ap(F(_), a) == F(a) *)
+  let%test "the result of a beta-reduction is in canonical form" =
+    let a = box (equal x (num 0)) and b = box (equal (num 1) y) in
+    let w = lambda ["P" ; "a"] (conj_ (box (equal (ix 1) (ix 1))) (ix 2)) in
+    let always = lambda ["P"] (box (ix 1)) in
+    let act = equal (prime x) x in
+    let ap = noprops (Lambda ([hint "F", Shape_op 1 ; hint "a", Shape_expr],
+                              noprops (Apply (ix 2, [ix 1])))) in
+    eq (unf xy (noprops (Apply (w, [conj_ a b ; x]))))
+       (noprops (List (And, [box (equal x x) ; a ; b])))
+    && eq (unf xy (noprops (Apply (always, [noprops (Sub (Box, act, y))]))))
+          (tsub act y)
+    (* Ap(LAMBDA c : c', x) is x'; Ap(TRUE, x) and Ap(x = 0, y) are refused *)
+    && eq (unf xy (noprops (Apply (ap, [lambda ["c"] (prime (ix 1)) ; x])))) (prime x)
+    && not (holds (fun () ->
+         ignore (unf xy (noprops (Apply (ap, [noprops (Internal B.TRUE) ; x]))))))
+    && not (holds (fun () ->
+         ignore (unf xy (noprops (Apply (ap, [equal x (num 0) ; y]))))))
 
   let%test "LET is unfolded" =
     (* LET n == x' IN n = 0 *)

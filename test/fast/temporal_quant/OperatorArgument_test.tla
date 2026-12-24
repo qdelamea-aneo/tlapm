@@ -32,9 +32,8 @@ THEOREM T3 == \EE t : (t = FALSE) /\ [][t' = ~t]_t /\ Always(<><<t' = ~t>>_t)
 BY EEClock
 
 (* a conjunction of the hypotheses of the fact as argument *)
-LEMMA L2 == ASSUME NEW VARIABLE h, Both([](h = 0), [](x = h)) PROVE [](x = 0)
-<1>1. h = 0 /\ x = h => x = 0  OBVIOUS
-<1> QED BY <1>1, PTL DEF Both
+LEMMA L2 == ASSUME NEW VARIABLE h PROVE Both([](h = 0), [](x = h)) => [](x = 0)
+BY L, PTL DEF Both
 THEOREM T4 == (\EE h : [](h = 0) /\ [](x = h)) => [](x = 0)
 BY L2, EEElim
 ====
