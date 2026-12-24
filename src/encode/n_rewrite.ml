@@ -180,12 +180,25 @@ let mk_prime s =
 let elim_flex_visitor = object (self : 'self)
   inherit [unit] Expr.Visit.map as super
 
+  (* The declaration of the primed variable for the symbol `s` *)
+  method private primed scx s =
+    let s = mk_prime (remove_prime s) in
+    Deque.find ~backwards:true (snd scx) (fun h -> hyp_name h = s)
+
   method expr scx oe =
     match oe.core with
     | Opaque s when is_prime s ->
-        let s = mk_prime (remove_prime s) in
-        let n, _ = Option.get (Deque.find ~backwards:true (snd scx) (fun h -> hyp_name h = s)) in
-        Ix (n + 1) %% []
+        begin match self#primed scx s with
+        | Some (n, _) -> Ix (n + 1) %% []
+        (* The symbol for `P'`, where `P` is a declared state operator and
+           not a variable, remains a symbol of its own. *)
+        | None -> oe
+        end
+    (* With arguments, the symbol would be a function of the values of the
+       arguments, which is not known for a declared operator. *)
+    | Apply ({ core = Opaque s }, _)
+      when is_prime s && Option.is_none (self#primed scx s) ->
+        error ~at:oe "Unsupported primed operator with arguments"
     | _ -> super#expr scx oe
 
   (* See the sequent method for elim_bounds_visitor *)
