@@ -216,6 +216,25 @@ class anon = object (self : 'self)
 
     method usable scx usables =
         let usdef dw = match dw.core with
+            | Dvar v when Expr.T.is_reserved_wrapper_name v ->
+                (* `EnabledWrapper` and `CdotWrapper` were the names of
+                 * tlapm's internal form of ENABLED and \cdot in an
+                 * instantiated module, with dummy definitions (FALSE) in the
+                 * module TLAPS; expanding one, under an INSTANCE prefix,
+                 * replaced ENABLED by FALSE.  The internal form is no longer
+                 * a definition (`Expr.T.enabled_wrapper_name`).  A name of
+                 * this form is still never expanded: the citation is
+                 * reported and ignored, like a name that is not a
+                 * definition. *)
+                Errors.err ~at:dw
+                    "%S cannot be used in a DEF clause: the names \
+                    EnabledWrapper and CdotWrapper (also after an INSTANCE \
+                    prefix) are reserved for tlapm's internal form of \
+                    ENABLED and of the composition of actions, which is \
+                    not a definition. The name is ignored. To reason about \
+                    ENABLED of an instantiated module use ExpandENABLED."
+                    v;
+                []
             | Dvar v ->
                 begin
                 let opaque = Opaque v @@ dw in

@@ -407,6 +407,13 @@ module T: sig
   val hyp_hint : hyp -> hint
   val hyp_name: hyp -> string
 
+  (* The operators that represent `ENABLED` and `\cdot` of an instantiated
+  module; see `e_t.ml`. *)
+  val enabled_wrapper_name: string
+  val cdot_wrapper_name: string
+  val is_action_wrapper_name: string -> bool
+  val is_reserved_wrapper_name: string -> bool
+
   val print_cx: ctx -> unit
   val find_hyp_named : ctx -> string -> int * hyp
   val cx_front : ctx -> int -> ctx

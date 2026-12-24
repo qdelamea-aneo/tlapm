@@ -1,7 +1,8 @@
 (* Checked proof rules for the temporal quantifiers `\EE` and `\AA`.
 
 A rule is requested with a pragma of the module `TLAPS` (`EEIntro`,
-`EEElim`, `AAIntro`, `AAElim`, `EEHistory`, `EEClock`, `EEProphecy`).
+`EEElim`, `AAIntro`, `AAElim`, `EEHistory`, `EEClock`, `EEPace`,
+`EEProphecy`).
 The function `check` below inspects ONE proof obligation (its whole
 context, including hidden hypotheses and definitions, and its goal) and
 either accepts it or refuses it with an explanation.  No backend prover is
@@ -106,8 +107,9 @@ let spend (top : top) (k : int) : unit =
   top.fuel <- top.fuel - k;
   if top.fuel < 0 then raise Too_large
 
-let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
-let cdot_wrapper = "CdotWrapper"  (* see `E_action.cdot_op_name` *)
+(* The operator that represents ENABLED of an instantiated module; it is
+   never the name of a definition (see `E_t.enabled_wrapper_name`). *)
+let enabled_wrapper = E_t.enabled_wrapper_name
 
 let unditto (bs : bounds) : bounds =
   let rec spin prev = function
@@ -197,12 +199,20 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         if p < 0 || p >= n then refuse "internal error: dangling index";
         match top.hyps.(p).core with
         | Fresh _ | Flex _ -> e
-        | Defn ({core = Operator (nm, _)}, _, _, _)
-              when nm.core = enabled_wrapper || nm.core = cdot_wrapper ->
-            (* The module TLAPS defines these two names (as FALSE) so that
-               the intermediate form of ENABLED and \cdot can be parsed;
-               that "definition" is not the meaning of the operator. *)
-            refuse "the internal operator %s cannot be unfolded" nm.core
+        | Defn ({core = Operator (nm, _) | Bpragma (nm, _, _)}, _, _, _)
+              when E_t.is_reserved_wrapper_name nm.core ->
+            (* Defence in depth.  `EnabledWrapper` and `CdotWrapper` were
+               the names of the intermediate form of ENABLED and \cdot of
+               an instantiated module, and the module TLAPS defined them
+               as FALSE.  That form is no longer bound to any definition
+               (`E_t.enabled_wrapper_name`), but a definition with such a
+               name, under any INSTANCE prefix (`R!EnabledWrapper`,
+               `R!I!CdotWrapper`), is never unfolded here: should the
+               wrapper ever be resolved to a definition again, its body
+               would not be the meaning of the operator. *)
+            refuse "the definition of %s cannot be unfolded: this name is \
+                    reserved for tlapm's internal form of ENABLED and of \
+                    the composition of actions" nm.core
         | Defn ({core = Operator _ | Bpragma _}, _, _, _) ->
             begin match Lazy.force top.bodies.(p) with
               | Some (b, cost) ->
@@ -682,6 +692,12 @@ let rec slevel (env : env) (e : expr) : int =
             refuse "application of %s, which is not a declared CONSTANT operator"
               (hyp_name (fst (lookup env m)))
       end
+  | Apply ({core = Opaque s}, _) when s = E_t.cdot_wrapper_name ->
+      (* the intermediate form of \cdot: an action whose LAMBDA binds the
+         intermediate state; the rules do not analyse it *)
+      refuse "it contains a composition of actions (the operator cdot) of \
+              an instantiated module, which the rules for temporal \
+              quantifiers do not support"
   | Apply _ -> refuse "application that cannot be analysed"
   | If (a, b, c) -> combine [lv a ; lv b ; lv c]
   | List (_, es) -> combine (List.map lv es)
@@ -1139,6 +1155,40 @@ let available (v : view) (antecedents : expr list) : expr list =
 let has_avail (av : expr list) (e : expr) : bool =
   is_true e || mem_eq e av
 
+(* [close_mp av]: the available facts [av] and what follows from them by
+   modus ponens: the conjuncts of C for every implication `A => C` among
+   them such that every conjunct of A is among them, repeatedly (a
+   conjunct of C can be an implication in turn: `A => (B => C)`).
+
+   Every element of the result is true of the current behavior if all
+   elements of [av] are: `A => C` and the conjuncts of A are true of it,
+   hence C.  Only what has been obtained before is used to fire an
+   implication (least fixpoint): `P => P` yields nothing.  The antecedent
+   of an implication is never split or assumed.
+
+   Used by the first form of EEIntro only, whose facts are needed for the
+   current behavior and nothing else. *)
+let close_mp (av : expr list) : expr list =
+  let implications es =
+    List.filter_map begin fun e ->
+      match e.core with
+      | Apply ({core = Internal B.Implies}, [a ; c]) -> Some (conj a, c)
+      | _ -> None
+    end es
+  in
+  let rec loop av pending =
+    let (fire, wait) =
+      List.partition (fun (ants, _) -> List.for_all (has_avail av) ants) pending in
+    match fire with
+    | [] -> av
+    | _ ->
+        (* each implication is fired once; the new ones are subformulas
+           of the fired ones: the loop terminates *)
+        let news = List.concat (List.map (fun (_, c) -> conj c) fire) in
+        loop (av @ news) (wait @ implications news)
+  in
+  loop av (implications av)
+
 (* CleanCtx (design section 2): every assumption of the context is
    invariant under stuttering and well formed; every domain of a
    declaration is a state-level expression. *)
@@ -1504,11 +1554,19 @@ let expect_tquant (v : view) (q : quantifier) (g : expr) : Util.hint list * expr
 
 (* R-EEI-var: goal `\EE x : F`; the conjuncts of F[v/x] are available facts
    for declared variables v, pairwise distinct, that do not occur in
-   `\EE x : F`.  Sound in any context (R1, Lemma C). *)
+   `\EE x : F`.  Sound in any context (R1, Lemma C).
+
+   The rule needs F[v/x] to be true of the current behavior sigma (the
+   behavior that has the values of v for x then satisfies F, because v
+   does not occur in `\EE x : F`).  The usable facts are true of sigma, and
+   the goal antecedents are assumed of sigma; so is everything that
+   follows from them by modus ponens ([close_mp]).  A usable fact
+   `A => F(v)` thus proves the goal `A => \EE x : F(x)`: no condition is put
+   on the antecedents in this form of the rule. *)
 let rule_eei_var (v : view) : string =
   let (ants, g0) = split_goal v.goal in
   let (xs, body) = expect_tquant v Exists g0 in
-  let av = available v ants in
+  let av = close_mp (available v ants) in
   let accept inst = List.for_all (has_avail av) (conj inst) in
   (* every conjunct of an accepted instance is an available fact (or
      TRUE, which mentions no variable) *)
@@ -1542,7 +1600,8 @@ let rule_eei_var (v : view) : string =
         | Some (ps, c :: _) ->
             refuse "no declared variables can replace the bound variables so \
                     that every conjunct of the body is a usable fact or a goal \
-                    antecedent; for instance, with %s the conjunct@ @[%s@]@ is not \
+                    antecedent (or the conclusion of a usable implication whose \
+                    antecedents are); for instance, with %s the conjunct@ @[%s@]@ is not \
                     among them.@ (A witness must be a declared VARIABLE that does not \
                     occur in the goal formula, even through definitions.)"
               (show_witness v xs ps) (show v.env0 c)
@@ -2022,6 +2081,25 @@ let rule_history (v : view) : string =
   check_wf v "the goal" g0;
   Format.asprintf "history variable %s" h.core
 
+(* The parts of the formulas of R-CLOCK and R-PACE, for the bound variable
+   t (index 1):  t = FALSE,  t' = ~t,  []<><<t' = ~t>>_t  *)
+let is_clock_init (c : expr) : bool =
+  let is_false e = match e.core with Internal B.FALSE -> true | _ -> false in
+  binary B.Eq c (is_var 1) is_false <> None
+
+let is_tick (a : expr) : bool =
+  let is_neg_var e = match e.core with
+    | Apply ({core = Internal B.Neg}, [a]) -> is_var 1 a
+    | _ -> false
+  in
+  binary B.Eq a (is_prime_of (is_var 1)) is_neg_var <> None
+
+let is_clock_fair (c : expr) : bool =
+  match c.core with
+  | Apply ({core = Internal (B.Box true)}, [{core = Tsub (Dia, a, s)}]) ->
+      is_tick a && is_var 1 s
+  | _ -> false
+
 (* R-CLOCK: goal
      \EE t : (t = FALSE) /\ [][t' = ~t]_t /\ []<><<t' = ~t>>_t
    (t := "the number of steps so far is odd".) *)
@@ -2032,27 +2110,127 @@ let rule_clock (v : view) : string =
     refuse "the goal@ @[%s@]@ is not of the form@ \\EE t : (t = FALSE) /\\ \
             [][t' = ~t]_t /\\ []<><<t' = ~t>>_t" (show v.env0 g0)
   in
-  let is_false e = match e.core with Internal B.FALSE -> true | _ -> false in
-  let is_neg_var e = match e.core with
-    | Apply ({core = Internal B.Neg}, [a]) -> is_var 1 a
-    | _ -> false
-  in
-  let is_tick a = binary B.Eq a (is_prime_of (is_var 1)) is_neg_var <> None in
-  let is_init c = binary B.Eq c (is_var 1) is_false <> None in
   let is_next c = match c.core with
     | Tsub (Box, a, s) -> is_tick a && is_var 1 s
     | _ -> false
   in
-  let is_fair c = match c.core with
-    | Apply ({core = Internal (B.Box true)}, [{core = Tsub (Dia, a, s)}]) ->
-        is_tick a && is_var 1 s
-    | _ -> false
-  in
   let cs = conj body in
   if List.length cs = 3
-     && List.exists is_init cs && List.exists is_next cs && List.exists is_fair cs
+     && List.exists is_clock_init cs && List.exists is_next cs
+     && List.exists is_clock_fair cs
   then Format.asprintf "clock variable %s" t.core
   else shape ()
+
+(* [a] says that one of the candidates [vs] does not change, in one of the
+   forms v' = v, v = v', UNCHANGED v ([vs] are given in the context without
+   the bound variable; [a] is in its scope) *)
+let unchanged_any (vs : expr list) (a : expr) : expr option =
+  let cand w =
+    first_some (fun v0 -> if eq (lift 1 v0) w then Some v0 else None) vs in
+  match a.core with
+  | Apply ({core = Internal B.Eq}, [l ; r]) ->
+      let test primed plain =
+        match primed.core with
+        | Apply ({core = Internal B.Prime}, [w]) when eq w plain -> cand plain
+        | _ -> None
+      in
+      begin match test l r with
+        | Some v0 -> Some v0
+        | None -> test r l
+      end
+  | Apply ({core = Internal B.UNCHANGED}, [w]) -> cand w
+  | _ -> None
+
+(* R-PACE: goal
+     \EE t : (t = FALSE) /\ [][t' = ~t /\ (t \/ v' = v)]_<<t, v>>
+                         /\ []<><<t' = ~t>>_t
+   v a state function (level at most 1) in which t does not occur.
+   No premise: the formula holds of every behavior.
+
+   Why.  `sigma |= \EE t : F` iff some rho that equals sigma up to
+   stuttering, with new values for t, satisfies F (see the head of this
+   file).  Let sigma = s0, s1, s2, ...  Take rho = s0, s0, s1, s1, s2, s2,
+   ...: every state twice, which only adds stuttering steps to sigma.  Let
+   t be FALSE in the first copy of each state and TRUE in the second:
+   t = FALSE, TRUE, FALSE, TRUE, ...  Then
+    - t = FALSE initially;
+    - every step satisfies t' = ~t (~FALSE = TRUE, ~TRUE = FALSE), and
+      changes t (TRUE # FALSE);
+    - a step from the first to the second copy of s_i starts with
+      t = FALSE and leaves every variable but t unchanged; v is a state
+      function without t, so its value depends on these variables only:
+      v' = v holds;
+    - a step from the second copy of s_i to the first copy of s_(i+1)
+      starts with t = TRUE: the disjunct t holds.
+   So every step satisfies the action t' = ~t /\ (t \/ v' = v), hence
+   [..]_w for any subscript w, and every step is a <<t' = ~t>>_t step:
+   []<><<t' = ~t>>_t holds.  The three conjuncts are invariant under
+   stuttering, as the semantics of \EE requires.
+
+   Unlike R-CLOCK (whose formula follows from this one, since [A]_<<t, v>>
+   implies [t' = ~t]_t), this rule is not valid for a reading of \EE that
+   cannot add steps: it expresses that a stuttering step can be put
+   before every step of the behavior.
+
+   What is checked is the exact shape: three conjuncts; the action is
+   the tick and the disjunction `t \/ U`, U saying that v does not change
+   for the rest v of the subscript, as [subscript_candidates] reads it
+   (the same reading as R-HIST); `lower` in [subscript_candidates]
+   guarantees that t does not occur in v, and v must have level <= 1.
+   Any other conjunct, in the formula or in the action, could constrain
+   the given behavior and is refused; so are variants that happen to be
+   valid (initial value TRUE, `~t \/ v' = v`, the subscript t alone,
+   UNCHANGED of another state function). *)
+let rule_pace (v : view) : string =
+  let (_, g0) = split_goal v.goal in
+  let (t, body) = expect_single v g0 "t" in
+  let envt = push v.env0 [flex_hyp t] in
+  let shape () =
+    refuse "the goal@ @[%s@]@ is not of the form@ \\EE t : (t = FALSE) /\\ \
+            [][t' = ~t /\\ (t \\/ v' = v)]_<<t, v>> /\\ []<><<t' = ~t>>_t@ \
+            (exactly these three conjuncts)" (show v.env0 g0)
+  in
+  let is_box c = match c.core with Tsub (Box, _, _) -> true | _ -> false in
+  let cs = conj body in
+  if List.length cs <> 3 then shape ();
+  let (act, sub) =
+    match List.filter is_clock_init cs, List.filter is_box cs,
+          List.filter is_clock_fair cs with
+    | [_], [{core = Tsub (Box, act, sub)}], [_] -> (act, sub)
+    | _ -> shape ()
+  in
+  let vs = match subscript_candidates sub with
+    | Some vs -> vs
+    | None ->
+        refuse "the subscript@ @[%s@]@ is not a tuple <<%s, v>> with v not \
+                mentioning %s" (show envt sub) t.core t.core
+  in
+  let bad_action () =
+    refuse "the action@ @[%s@]@ is not %s' = ~%s /\\ (%s \\/ v' = v), where v \
+            is the rest of the subscript <<%s, v>> and v' = v may be written \
+            UNCHANGED v;@ no other form and no other conjunct is accepted"
+      (show envt act) t.core t.core t.core t.core
+  in
+  (* [d] is `t \/ U` or `U \/ t`, U saying that a candidate does not change *)
+  let stutter d = match d.core with
+    | List (Or, [p ; q]) ->
+        if is_var 1 p then unchanged_any vs q
+        else if is_var 1 q then unchanged_any vs p
+        else None
+    | _ -> None
+  in
+  let v0 = match conj act with
+    | [a ; b] ->
+        begin match is_tick a, stutter b, is_tick b, stutter a with
+          | true, Some v0, _, _ -> v0
+          | _, _, true, Some v0 -> v0
+          | _ -> bad_action ()
+        end
+    | _ -> bad_action ()
+  in
+  level_at_most v.env0 "the state function v of the subscript," 1 v0;
+  check_wf v "the goal" g0;
+  Format.asprintf "pacing variable %s" t.core
 
 (* R-PROPH: guarded one-step prophecy.  With the available facts
      Pi # {}     and     [][C => \E i \in Pi : P]_v
@@ -2177,6 +2355,7 @@ let rule_function (r : Method.tquant_rule) : view -> string =
   | Method.AAElim -> rule_aae
   | Method.EEHistory -> rule_history
   | Method.EEClock -> rule_clock
+  | Method.EEPace -> rule_pace
   | Method.EEProphecy -> rule_prophecy
 
 (* Does the goal or a usable fact of the obligation contain the mark that
@@ -2410,20 +2589,25 @@ let%test_module "Expr.Tquant" = (module struct
          (noprops (Apply (ix 2, [prime (ix 1)]))) = Some 2
 
   (* The only `Opaque` operator with a level is the intermediate form of
-     ENABLED, `EnabledWrapper(LAMBDA v : A)`. *)
+     ENABLED, the operator `E_t.enabled_wrapper_name` applied to
+     `LAMBDA v : A`.  The names that this form had before (and that a
+     module may use for operators of its own) mean nothing. *)
   let%test "the ENABLED wrapper is a state-level expression" =
-    level xy (opaque "EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
-    && level xy (opaque "CdotWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
-    && level xy (opaque "EnabledWrapper"
+    let cdot = E_t.cdot_wrapper_name in
+    level xy (opaque enabled_wrapper [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
+    && level xy (opaque cdot [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
+    && level xy (opaque enabled_wrapper
                    [lambda ["x1"] (box (equal (ix 1) (ix 2)))]) = None
+    && level xy (opaque "EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
+    && level xy (opaque "R!EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
 
-  (* EnabledWrapper(LAMBDA x1 : x1 = x /\ y' # x) is the action y' # x *)
+  (* the wrapper of LAMBDA x1 : x1 = x /\ y' # x is the action y' # x *)
   let%test "a prime that is left in the ENABLED wrapper is not bound by it" =
     let body = conj_ (equal (ix 1) (ix 3)) (app B.Neq [prime (ix 2) ; ix 3]) in
-    level xy (opaque "EnabledWrapper" [lambda ["x1"] body]) = None
+    level xy (opaque enabled_wrapper [lambda ["x1"] body]) = None
     && level xy (app B.ENABLED [lambda ["x1"] body]) = None
     && level xy (app B.ENABLED [lambda ["x1"] (app B.ENABLED [body])]) = Some 1
-    && not (holds (fun () -> si xy (box (opaque "EnabledWrapper" [lambda ["x1"] body]))))
+    && not (holds (fun () -> si xy (box (opaque enabled_wrapper [lambda ["x1"] body]))))
 
   let%test "definitions of any visibility are unfolded" =
     (* VARIABLE x; Nxt(a) == a' (hidden); the expression Nxt(x) *)
@@ -2463,12 +2647,34 @@ let%test_module "Expr.Tquant" = (module struct
                           equal (ix 1) (num 0))) in
     eq (unf xy e) (equal (prime x) (num 0))
 
-  let%test "the definition of EnabledWrapper in TLAPS is not unfolded" =
-    let env = env_of [define "EnabledWrapper"
-                        (noprops (Lambda ([hint "Op", Shape_op 1],
-                                          noprops (Internal B.FALSE))))] in
-    not (holds (fun () ->
-      ignore (unf env (noprops (Apply (ix 1, [lambda ["a"] (ix 1)]))))))
+  (* EnabledWrapper(Op(_)) == FALSE, as the module TLAPS had it, alone or
+     copied by INSTANCE under a prefix; the same for CdotWrapper; and an
+     operator with another name, which is unfolded *)
+  let%test "a definition named as the old ENABLED wrapper is never unfolded" =
+    let dummy = noprops (Lambda ([hint "Op", Shape_op 1],
+                                 noprops (Internal B.FALSE))) in
+    let refused name =
+      let env = env_of [define name dummy] in
+      not (holds (fun () ->
+        ignore (unf env (noprops (Apply (ix 1, [lambda ["a"] (ix 1)]))))))
+    in
+    List.for_all refused
+      [ "EnabledWrapper" ; "CdotWrapper" ; "R!EnabledWrapper" ;
+        "R!I!EnabledWrapper" ; "T!M!CdotWrapper" ;
+        E_t.enabled_wrapper_name ; "R!" ^ E_t.cdot_wrapper_name ]
+    && not (refused "Wrapper") && not (refused "R!MyEnabledWrapper")
+    && not (refused "EnabledWrapper!Op")
+
+  let%test "reserved names of the ENABLED and \\cdot wrappers" =
+    E_t.is_reserved_wrapper_name "EnabledWrapper"
+    && E_t.is_reserved_wrapper_name "A!B!CdotWrapper"
+    && E_t.is_reserved_wrapper_name E_t.enabled_wrapper_name
+    && not (E_t.is_reserved_wrapper_name "EnabledWrapper2")
+    && not (E_t.is_reserved_wrapper_name "EnabledWrapper!x")
+    && not (E_t.is_reserved_wrapper_name "")
+    && E_t.is_action_wrapper_name E_t.cdot_wrapper_name
+    && not (E_t.is_action_wrapper_name "EnabledWrapper")
+    && not (E_t.is_action_wrapper_name ("R!" ^ E_t.enabled_wrapper_name))
 
   let%test "conjunctions have one form; = is symmetric; names are ignored" =
     let a = box (equal x (num 0)) and b = box (equal (num 1) y) in
@@ -2669,4 +2875,122 @@ let%test_module "Expr.Tquant" = (module struct
                 (ob (Bounded (noprops (SetEnum [bad]), Visible))) with
         | Accepted _ -> false
         | Refused _ -> true)
+
+  (* R-PACE.  VARIABLES x, y; under \EE t: t is [ix 1], x [ix 3], y [ix 2].
+     [pace ~act ~sub ()] is
+       \EE t : (t = init) /\ [][act tick]_sub /\ []<><<tick>>_fsub
+     with tick the action t' = ~t. *)
+  let t = ix 1 and x3 = ix 3 and y2 = ix 2
+  let tuple es = noprops (Tuple es)
+  let disj a b = app B.Disj [a ; b]
+  let pace ?(init = noprops (Internal B.FALSE)) ?(fsub = t) ?(more = [])
+      ~act ~sub () =
+    let tick = equal (prime t) (app B.Neg [t]) in
+    tquant Exists ["t"]
+      (noprops (List (And, [ equal t init ;
+                             tsub (act tick) sub ;
+                             box (noprops (Tsub (Dia, tick, fsub))) ] @ more)))
+  let pace_ok ?(cx = [variable "x" ; variable "y"]) g =
+    match check Method.EEPace { context = Dq.of_list cx ; active = g } with
+    | Accepted _ -> true
+    | Refused _ -> false
+  let stut v tick = conj_ tick (disj t (equal (prime v) v))
+
+  let%test "EEPace accepts its formula" =
+    (* [][t' = ~t /\ (t \/ x' = x)]_<<t, x>> *)
+    pace_ok (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ())
+    (* the conjuncts and the disjuncts in the other order, UNCHANGED, the
+       subscript <<x, y, t>> for v = <<x, y>> *)
+    && pace_ok (pace
+         ~act:(fun tick ->
+           conj_ (disj (app B.UNCHANGED [tuple [x3 ; y2]]) t) tick)
+         ~sub:(tuple [x3 ; y2 ; t]) ())
+    (* v is a state-level expression: <<x, ENABLED (y' # x)>> *)
+    && (let v = tuple [x3 ; app B.ENABLED [app B.Neq [prime y2 ; x3]]] in
+        pace_ok (pace ~act:(stut v) ~sub:(tuple [t ; v]) ()))
+    (* under an antecedent, which is ignored *)
+    && pace_ok (app B.Implies
+         [ box (equal (ix 2) (num 0)) ;
+           pace ~act:(stut x3) ~sub:(tuple [t ; x3]) () ])
+
+  let%test "EEPace: v is a state function without the bound variable" =
+    let refused v = not (pace_ok (pace ~act:(stut v) ~sub:(tuple [t ; v]) ())) in
+    (* v = <<x, t>>;  v = x' (an action);  v = [](x = 0);  an unknown
+       identifier;  a parameter of unknown level *)
+    refused (tuple [x3 ; t])
+    && refused (prime x3)
+    && refused (box (equal x3 (num 0)))
+    && refused (noprops (Opaque "foo"))
+    && not (pace_ok ~cx:[fresh ~k:Unknown "u" ; variable "y"]
+              (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ()))
+    (* a STATE parameter is a state function: its instances cannot mention
+       the bound variable *)
+    && pace_ok ~cx:[fresh ~k:State "u" ; variable "y"]
+         (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ())
+    && not (pace_ok ~cx:[fresh ~k:Action "u" ; variable "y"]
+              (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ()))
+
+  let%test "EEPace refuses every other shape" =
+    let sub = tuple [t ; x3] in
+    let refused g = not (pace_ok g) in
+    let tt = noprops (Internal B.TRUE) in
+    (* the initial value TRUE (a valid formula, not this rule) *)
+    refused (pace ~init:tt ~act:(stut x3) ~sub ())
+    (* a fourth conjunct *)
+    && refused (pace ~more:[box (equal x3 (num 0))] ~act:(stut x3) ~sub ())
+    (* fairness on x *)
+    && refused (pace ~fsub:x3 ~act:(stut x3) ~sub ())
+    (* the action: without the disjunct t; with t /\ ..; with x' # x; with
+       a third conjunct; with t' = t for the tick; ~t \/ x' = x *)
+    && refused (pace ~act:(fun tick -> conj_ tick (equal (prime x3) x3)) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (conj_ t (equal (prime x3) x3))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (disj t (app B.Neq [prime x3 ; x3]))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ (stut x3 tick) (equal (prime y2) y2)) ~sub ())
+    && refused (pace ~act:(fun _ ->
+         conj_ (equal (prime t) t) (disj t (equal (prime x3) x3))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (disj (app B.Neg [t]) (equal (prime x3) x3))) ~sub ())
+    (* the subscript: t alone; without t; another state function than the
+       one that stutters; one more component *)
+    && refused (pace ~act:(stut x3) ~sub:t ())
+    && refused (pace ~act:(stut x3) ~sub:(tuple [x3 ; y2]) ())
+    && refused (pace ~act:(stut y2) ~sub ())
+    && refused (pace ~act:(stut x3) ~sub:(tuple [t ; x3 ; y2]) ())
+    (* two bound variables *)
+    && refused (tquant Exists ["s" ; "t"]
+         (noprops (List (And, [ equal t (noprops (Internal B.FALSE)) ])))) 
+
+  (* R-EEI-var with usable implications: VARIABLES x, v; the goal
+     A => \EE h : [](h = x) with the fact A => [](v = x) *)
+  let%test "EEIntro uses a usable implication whose antecedents are available" =
+    (* all formulas are written in the context x, v; the k-th fact and the
+       goal are then shifted over the facts before them *)
+    let x = ix 2 and v = ix 1 in
+    let a = box (equal v (num 0)) and b = box (equal x (num 0)) in
+    let inst = box (equal v x) in
+    let goal = tquant Exists ["h"] (box (equal (ix 1) (ix 3))) in
+    let imp p q = app B.Implies [p ; q] in
+    let at k e = if k = 0 then e else Subst.app_expr (Subst.shift k) e in
+    let ok ?(goal_ants = []) facts =
+      let cx = [variable "x" ; variable "v"]
+               @ List.mapi (fun k e -> fact (at k e)) facts in
+      let g = at (List.length facts) (List.fold_right imp goal_ants goal) in
+      match check Method.EEIntro { context = Dq.of_list cx ; active = g } with
+      | Accepted _ -> true
+      | Refused _ -> false
+    in
+    ok [inst]
+    && ok ~goal_ants:[a] [imp a inst]
+    && ok ~goal_ants:[conj_ a b] [imp b (imp a inst)]
+    && ok [a ; imp a inst]
+    && ok ~goal_ants:[a] [imp a b ; imp b inst]
+    (* an antecedent is missing; the implication is circular; the
+       antecedent is itself an implication *)
+    && not (ok [imp a inst])
+    && not (ok ~goal_ants:[a] [imp (conj_ a b) inst])
+    && not (ok [imp inst inst])
+    && not (ok [a ; imp (imp a inst) inst])
 end)

@@ -44,10 +44,9 @@ declaration of the variable that each of them replaces. *)
 type fresh_set = (string, int) Hashtbl.t
 type bounds = (fresh_set * int) option
 let param_name = "r#"
-let enabled_op_name = "EnabledWrapper"
-    (* occurrences need to be renamed below if renamed here *)
-let cdot_op_name = "CdotWrapper"
-    (* occurrences need to be renamed below if renamed here *)
+(* Not the names of any definition: see `Expr.T.enabled_wrapper_name`. *)
+let enabled_op_name = E_t.enabled_wrapper_name
+let cdot_op_name = E_t.cdot_wrapper_name
 let enabled_cdot_to_op_name op =
     match op with
     | Internal ENABLED -> enabled_op_name
@@ -1133,17 +1132,11 @@ class replace_action_operators_with_quantifiers =
                 [{core=Lambda (signature, expr)}])
                     when _expand_cdot && (op_name = cdot_op_name) ->
             replace_with_quantifier op_name signature expr
-        | Apply ({core=Ix n},
-                [{core=Lambda (signature, expr)}])
-                    when _expand_enabled || _expand_cdot ->
-            let hyp = E_t.get_val_from_id cx n in
-            begin match hyp.core with
-            | Defn ({core=Operator (op_name, _)}, _, _, _)
-                    when (op_name.core = enabled_op_name) ||
-                         (op_name.core = cdot_op_name) ->
-                    replace_with_quantifier op_name.core signature expr
-            | _ -> super#expr scx e
-            end
+        (* There is no case for a DEFINED operator applied to a `LAMBDA`:
+        the wrappers are never bound to a definition (`Expr.Anon`), and a
+        definition that happens to have a similar name (the user's, or one
+        of an instantiated module, `R!EnabledWrapper`) is an ordinary
+        operator, not `ENABLED`. *)
         | Apply ({core=((Internal (ENABLED | Cdot)) as op)},
                 [{core=Lambda (signature, expr)}])
                     when to_expand op ->

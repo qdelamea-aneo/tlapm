@@ -106,3 +106,27 @@ tquant_eeelim_negated_implication_stest.tla|1|EEElim does not apply.*there is no
 tquant_history_partial_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_history_both_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_eeintro_search_budget_stest.tla|1|EEIntro does not apply.*the search for witness variables was given up after
+tquant_wrapper_nested_absurd_stest.tla|2|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
+tquant_wrapper_nested_minimal_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
+tquant_wrapper_three_levels_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
+tquant_wrapper_sf_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
+tquant_wrapper_eeintro_eq_stest.tla|1|EEIntro does not apply.*its conclusion.*is not the body.*EnabledWrapper.LAMBDA.*of the goal
+tquant_wrapper_eeelim_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*FALSE.*is neither a conjunct of the body
+tquant_wrapper_local_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*FALSE.*is neither a conjunct of the body
+tquant_wrapper_user_operator_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*TRUE.*is neither a conjunct of the body
+tquant_wrapper_eeelim_cdot_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it contains a composition of actions
+tquant_wrapper_history_cdot_stest.tla|1|EEHistory does not apply.*the new value.*cannot be analysed: it contains a composition of actions
+tquant_eeintro_implication_missing_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_eeintro_implication_circular_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_eeintro_implication_nested_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_pace_mentions_bound_stest.tla|1|EEPace does not apply.*the subscript.*is not a tuple <<t, v>> with v not mentioning t
+tquant_pace_mentions_bound_def_stest.tla|1|EEPace does not apply.*the subscript.*is not a tuple <<t, v>> with v not mentioning t
+tquant_pace_conjunction_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_always_stutter_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_must_change_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_extra_action_conjunct_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_other_equation_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_no_tick_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_extra_conjunct_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
+tquant_pace_fairness_other_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
+tquant_pace_eventually_stops_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts

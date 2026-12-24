@@ -11,6 +11,7 @@ type tquant_rule =
   | AAElim
   | EEHistory
   | EEClock
+  | EEPace
   | EEProphecy
 
 val tquant_rule_name: tquant_rule -> string
