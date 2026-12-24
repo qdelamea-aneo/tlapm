@@ -521,14 +521,18 @@ let parts (e : expr) : (hyp list * expr) list =
   | QuantTuply _ | ChooseTuply _ | SetStTuply _ | SetOfTuply _ | FcnTuply _ ->
       refuse "internal error: expression is not unfolded"
 
-(* Does one of the [k] innermost local hypotheses of the context of [e]
-   occur in [e]? *)
-let occurs_locals (k : int) (e : expr) : bool =
+(* Does one of the local hypotheses number [lo + 1] to [hi] of the context
+   of [e] (counted from the innermost one, which is number 1) occur in [e]? *)
+let occurs_range (lo : int) (hi : int) (e : expr) : bool =
   let rec go d e = match e.core with
-    | Ix m -> d < m && m <= d + k
+    | Ix m -> d + lo < m && m <= d + hi
     | _ -> List.exists (fun (bs, c) -> go (d + List.length bs) c) (parts e)
   in
   go 0 e
+
+(* Does one of the [k] innermost local hypotheses of the context of [e]
+   occur in [e]? *)
+let occurs_locals (k : int) (e : expr) : bool = occurs_range 0 k e
 
 (* [lower k e]: [e] moved out of the scope of its [k] innermost local
    hypotheses, if it does not mention them. *)
@@ -536,6 +540,15 @@ let lower (k : int) (e : expr) : expr option =
   if k = 0 then Some e
   else if occurs_locals k e then None
   else Some (Subst.app_expr (Subst.shift (- k)) e)
+
+(* [lower_under k j e]: [e] with the [j] local hypotheses that come just
+   outside its [k] innermost ones removed from its context, if it does not
+   mention them.  The [k] innermost ones stay. *)
+let lower_under (k : int) (j : int) (e : expr) : expr option =
+  if j = 0 then Some e
+  else if k = 0 then lower j e
+  else if occurs_range k (k + j) e then None
+  else Some (Subst.app_expr (Subst.bumpn k (Subst.shift (- j))) e)
 
 let lift (k : int) (e : expr) : expr =
   if k = 0 then e else Subst.app_expr (Subst.shift k) e
@@ -1169,12 +1182,31 @@ let check_si (v : view) (what : string) (e : expr) : unit =
 (* Sequent facts                                                            *)
 (****************************************************************************)
 
-(* A visible fact `ASSUME NEW VARIABLE x1, ..., xk, H1, ..., Hm PROVE C` in
-   normal form: the hypotheses are the conjuncts of the Hi, and those of A
-   when C is `A => C'`; the conclusion is C' (or C).  Everything lives in
-   the context of the obligation extended with x1 ... xk. *)
+(* A visible fact
+     ASSUME P1, ..., Pj, NEW VARIABLE x1, ..., xk, H1, ..., Hm PROVE C
+   in normal form: the hypotheses are the conjuncts of the Hi, and those of
+   A when C is `A => C'`; the conclusion is C' (or C).  They live in the
+   context of the obligation extended with x1 ... xk.
+
+   The leading hypotheses P1 ... Pj (j is usually 0) are what a lemma of an
+   instantiated module gets in front of its own hypotheses when that module
+   has an ASSUME.  They are in the scope of no xi, so they cannot mention
+   them; [lead] has their conjuncts, in the context of the obligation.
+   Meaning of the fact at a behavior s: if P1 ... Pj hold at s, then for
+   all values of the xi (behaviors that differ from s only by x1 ... xk)
+   the Hi imply C.  A rule uses the fact at some behavior t (the current
+   one, or the one where the eliminated variables have their values) and
+   must know that the Pi hold at t.  This is what it already has to know
+   of a side hypothesis, a hypothesis Hi that does not mention the xi: so
+   the Pi are accepted on the same condition, to be available (usable
+   facts or goal antecedents), and the conditions that the rule puts on
+   the assumptions of the context and on the antecedents are the ones
+   that make an available fact that does not mention the xi hold at t.
+   A leading hypothesis is not matched with anything else (a conjunct of
+   the quantified formula, for instance). *)
 type seqfact = {
   sfact : fact ;
+  lead : expr list ;
   xs : Util.hint list ;
   shyps : expr list ;
   concl : expr ;
@@ -1184,19 +1216,53 @@ let sequent_fact (f : fact) : (seqfact, string) result =
   match Lazy.force f.unf with
   | Error msg -> Error ("it cannot be analysed: " ^ msg)
   | Ok {core = Sequent sq} ->
+      (* the j-th hypothesis of the sequent is in the scope of the j - 1
+         hypotheses before it, facts included; a fact is never referred to *)
+      let dangling = Error "internal error: reference to a hypothesis" in
+      let rec leading j acc = function
+        | {core = Fact (h, _, _)} :: hs ->
+            begin match lower j h with
+              | Some h -> leading (j + 1) (List.rev_append (conj h) acc) hs
+              | None -> dangling
+            end
+        | hs -> Ok (j, List.rev acc, hs)
+      in
       let rec flexes acc = function
         | {core = Flex x} :: hs -> flexes (x :: acc) hs
         | hs -> (List.rev acc, hs)
       in
-      let (xs, rest) = flexes [] (Dq.to_list sq.context) in
-      if xs = [] then Error "it does not start with NEW VARIABLE declarations"
-      else begin
-        let rec hyps j acc = function
-          | [] -> Ok (j, List.rev acc)
+      let declares_variable hs =
+        List.exists (fun h -> match h.core with Flex _ -> true | _ -> false) hs in
+      begin match leading 0 [] (Dq.to_list sq.context) with
+      | Error msg -> Error msg
+      | Ok (j, lead, rest) ->
+      let (xs, rest) = flexes [] rest in
+      let k = List.length xs in
+      if xs = [] then begin
+        match rest with
+        | ({core = Fresh (nm, _, _, _)} :: _) when declares_variable rest ->
+            Error (Printf.sprintf
+              "it declares %s before the declaration of its variables \
+               (NEW VARIABLE); only hypotheses may come before them.  \
+               Restate it for the value of %s at hand as a step of the \
+               current proof, of the form ASSUME NEW VARIABLE x PROVE \
+               F => G, prove that step from this fact, and cite the step"
+              nm.core nm.core)
+        | _ -> Error "it does not declare variables (NEW VARIABLE) first"
+      end else begin
+        (* a hypothesis after the variables: out of the scope of the [l]
+           facts before it, then of the [j] leading hypotheses *)
+        let settle l h =
+          match lower l h with
+          | None -> None
+          | Some h -> lower_under k j h
+        in
+        let rec hyps l acc = function
+          | [] -> Ok (l, List.rev acc)
           | {core = Fact (h, _, _)} :: hs ->
-              begin match lower j h with
-                | Some h -> hyps (j + 1) (List.rev_append (conj h) acc) hs
-                | None -> Error "internal error: reference to a hypothesis"
+              begin match settle l h with
+                | Some h -> hyps (l + 1) (List.rev_append (conj h) acc) hs
+                | None -> dangling
               end
           | _ ->
               Error "it declares something else than variables (NEW VARIABLE) \
@@ -1205,12 +1271,14 @@ let sequent_fact (f : fact) : (seqfact, string) result =
         match hyps 0 [] rest with
         | Error msg -> Error msg
         | Ok (m, hs) ->
-            begin match lower m sq.active with
-              | None -> Error "internal error: reference to a hypothesis"
+            begin match settle m sq.active with
+              | None -> dangling
               | Some c ->
                   let (ants, c) = split_goal c in
-                  Ok { sfact = f ; xs = xs ; shyps = hs @ ants ; concl = c }
+                  Ok { sfact = f ; lead = lead ; xs = xs ;
+                       shyps = hs @ ants ; concl = c }
             end
+      end
       end
   | Ok _ -> Error "it is not an ASSUME / PROVE"
 
@@ -1245,6 +1313,17 @@ let side_hyp (av : expr list) (k : int) (h : expr) : bool =
   match lower k h with
   | Some h -> has_avail av h
   | None -> false
+
+(* a leading hypothesis of S (see [seqfact]) that is not available *)
+let missing_lead (av : expr list) (sf : seqfact) : expr option =
+  List.find_opt (fun h -> not (has_avail av h)) sf.lead
+
+let lead_reason (shown : string) : string =
+  Format.asprintf
+    "its hypothesis@ @[%s@],@ which comes before the declaration of its \
+     variables, is not a usable fact (or goal antecedent): cite the fact \
+     that provides it (for a lemma of an instantiated module, the \
+     assumption of that module)" shown
 
 let first_some (f : 'a -> 'b option) (xs : 'a list) : 'b option =
   List.fold_left (fun acc x -> match acc with Some _ -> acc | None -> f x) None xs
@@ -1424,6 +1503,8 @@ let rule_eei_eq (v : view) : string =
     else if not (eq sf.concl fc) then
       fail "its conclusion@ @[%s@]@ is not the body@ @[%s@]@ of the goal"
         (show envs sf.concl) (show envs fc)
+    else if missing_lead av sf <> None then
+      fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
     else begin
       let eqs = ref [] in
       let bad = List.filter begin fun h ->
@@ -1528,6 +1609,8 @@ let rule_eee (v : view) : string =
       | Some c when not (eq c g0) ->
           fail "the conclusion@ @[%s@]@ of the fact is not the goal@ @[%s@]"
             (show v.env0 c) (show v.env0 g0)
+      | Some _ when missing_lead av sf <> None ->
+          fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
       | Some _ ->
           let fs = conj body in
           let bad = List.filter (fun h -> not (mem_eq h fs || side_hyp av k h)) sf.shyps in
@@ -1587,6 +1670,8 @@ let rule_aai (v : view) : string =
     else if not (eq sf.concl fc) then
       fail "its conclusion@ @[%s@]@ is not the body@ @[%s@]@ of the goal"
         (show envs sf.concl) (show envs fc)
+    else if missing_lead av sf <> None then
+      fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
     else match List.filter (fun h -> not (mem_eq h fa || side_hyp av k h)) sf.shyps with
       | h :: _ ->
           fail "its hypothesis@ @[%s@]@ is neither an antecedent of the body of \
@@ -2294,6 +2379,49 @@ let%test_module "Expr.Tquant" = (module struct
          { sq with context =
              Dq.cons (noprops (FreshTuply ([hint "c" ; hint "d"], Unbounded)))
                sq.context }
+
+  (* VARIABLES y, z; the assumption A == [](z = 0); the proved fact
+       S == ASSUME [](z = 0), NEW VARIABLE h, [](h = z) PROVE [](z = 0)
+     whose first hypothesis comes before the declaration of its variable.
+     Inside S the hypothesis [](h = z) is in the scope of the leading
+     hypothesis and of h: z is [ix 4] there, and [ix 5] in the conclusion. *)
+  let lead_obligation ?(vis = Visible) goal =
+    let s = sequent [ fact (box (equal (ix 2) (num 0))) ; variable "h" ;
+                      fact (box (equal (ix 1) (ix 4))) ]
+              (box (equal (ix 5) (num 0))) in
+    { context = Dq.of_list [ variable "y" ; variable "z" ;
+                             fact ~vis (box (equal (ix 1) (num 0))) ;
+                             mark_derived (fact s) ] ;
+      active = goal }
+  let implies a b = app B.Implies [a ; b]
+  let accepted r sq = match check r sq with
+    | Accepted _ -> true
+    | Refused _ -> false
+
+  let%test "a hypothesis before the variables of the fact must be usable" =
+    (* (\EE x : [](x = z)) => [](z = 0), then the same about y, which the
+       fact does not say (and which is false for z = 0, y = 1) *)
+    let about i = implies (tquant Exists ["x"] (box (equal (ix 1) (ix (i + 1)))))
+                    (box (equal (ix i) (num 0))) in
+    accepted Method.EEElim (lead_obligation (about 3))
+    && not (accepted Method.EEElim (lead_obligation (about 4)))
+    && not (accepted Method.EEElim (lead_obligation ~vis:Hidden (about 3)))
+    (* the leading hypothesis as an antecedent of the goal *)
+    && accepted Method.EEElim
+         (lead_obligation ~vis:Hidden
+            (implies (conj_ (box (equal (ix 3) (num 0)))
+                        (tquant Exists ["x"] (box (equal (ix 1) (ix 4)))))
+               (box (equal (ix 3) (num 0)))))
+
+  let%test "a constant declared before the variables of the fact is refused" =
+    (* VARIABLE z; S == ASSUME NEW n, NEW VARIABLE h, [](h = h) PROVE [](h = h) *)
+    let s = sequent [ fresh "n" ; variable "h" ; fact (box (equal (ix 1) (ix 1))) ]
+              (box (equal (ix 2) (ix 2))) in
+    let sq = { context = Dq.of_list [ variable "z" ; mark_derived (fact s) ] ;
+               active = tquant Forall ["h"]
+                          (implies (box (equal (ix 1) (ix 1)))
+                             (box (equal (ix 1) (ix 1)))) } in
+    not (accepted Method.AAIntro sq)
 
   let contains (msg : string) (sub : string) : bool =
     let n = String.length msg and k = String.length sub in
