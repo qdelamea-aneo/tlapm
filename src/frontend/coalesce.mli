@@ -22,7 +22,8 @@ val rename_with_loc: ctx -> expr -> expr
 
 (* `may_refer_to cx e pos` tells whether the expression `e` may depend on the
 declaration at position `pos` of the context `cx`, counted from the front:
-the declaration occurs in `e`, or `e` uses a definition that is not constant.
+the declaration occurs in `e`, or `e` uses a definition that is not constant
+and that is declared after position `pos`.
 *)
 val may_refer_to: ctx -> expr -> int -> bool
 

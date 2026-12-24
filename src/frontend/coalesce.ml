@@ -341,12 +341,14 @@ let declarations cx e =
 let may_refer_to cx e pos =
     (* Whether `e` may depend on the declaration at position `pos` of `cx`:
     the declaration occurs in `e`, or `e` uses a definition that is not
-    constant. The body of the definition is not inspected: a result is
+    constant and that is declared after position `pos`. A definition
+    declared before position `pos` cannot mention that declaration.
+    The body of the definition is not inspected: a result is
     stored under a fingerprint of the obligation, which has the level of a
     hidden definition but not its body. *)
     List.exists (fun p ->
         p = pos
-        || match Deque.nth cx p with
+        || p > pos && match Deque.nth cx p with
             | Some {core=Defn ({core=Operator (_, body)}, _, _, _)} ->
                 let body =
                     Expr.Levels.compute_level (Deque.first_n cx p) body in
