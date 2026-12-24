@@ -935,6 +935,8 @@ module SubstOp: sig
     val get_substitutive_arg:
         'a Property.wrapped -> int -> bool
 
+    val is_leibniz:
+        ctx -> expr -> bool
     val compute_subst:
         ctx -> expr -> expr
 end

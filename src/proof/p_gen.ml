@@ -129,6 +129,31 @@ let assumed_facts offset sq =
   scan offset sq.context ;
   List (Refs, !exprs)
 
+(* The time of the cited fact `Ix n`, in a scope whose time is `time_flag`.
+
+   A name (of a theorem, a step, an axiom) denotes a fact that holds at the
+   recorded time only if this fact is in the context, just after the
+   definition of the name.  Without it, the name is only an abbreviation: that
+   of a theorem inside its own proof, or of an assumption of an instantiated
+   module (`M_elab.localize_axioms`).  The formula is then proved at the point
+   of citation, possibly from assumptions about the current state, so it gets
+   the time of the scope, or `Always` if it is closed under suffixes. *)
+let cited_time cx n time_flag =
+  let hyp n = Deque.nth ~backwards:true cx (n - 1) in
+  match hyp n with
+  | Some {core = Fact (_, _, tm)} -> tm
+  | Some {core = Defn (df, wd, _, _)} ->
+      begin match (if n > 1 then hyp (n - 1) else None) with
+      | Some {core = Fact ({core = Ix 1}, _, tm)} -> tm
+      | _ ->
+          begin match time_flag, wd, df.core with
+          | Now, Proof _, Operator (_, e) ->
+              Expr.Temporal_props.compute_time (Expr.T.cx_front cx n) e
+          | _ -> time_flag
+          end
+      end
+  | _ -> time_flag
+
 (* The following is the core of the PM. Understand it, and you've
    understood pretty much everything about the proof language. *)
 
@@ -317,9 +342,7 @@ and gen_step (sq, inits, time_flag) stp =
         let tm = match f.core with
         | Ix n ->
             assert (n <= Deque.size sq.context && n > 0);
-            begin match Deque.nth ~backwards:true sq.context (n - 1) with
-            | Some {core = (Fact (_,_,tm) | Defn (_,Proof tm,_,_))} -> tm
-            | e -> time_flag (* other names are proved in the current scope *) end
+            cited_time sq.context n time_flag
         | _ -> time_flag (* the rest are expressions which get the current scope *) in
         let stp = assign stp Props.obs [fob] in
         (* A cited fact is proved from the context (obligation `fob`), so
