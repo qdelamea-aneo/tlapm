@@ -835,10 +835,11 @@ let level_at_most (env : env) (what : string) (k : int) (e : expr) : unit =
    invariant under stuttering.  What it does, clause by clause:
 
    1. [e] is an ASSUME / PROVE.  It is accepted iff it declares only
-      constants, each domain is a state-level expression, and its
-      assumptions and its conclusion are accepted in turn.  A declared
-      variable and a STATE, ACTION or TEMPORAL parameter are refused here
-      whatever the level of the sequent.
+      constants (one identifier per declaration), each domain is a
+      state-level expression, and its assumptions and its conclusion are
+      accepted in turn.  A declared variable, a STATE, ACTION or TEMPORAL
+      parameter, a parameter of unknown level and a tuple declaration are
+      refused here whatever the level of the sequent.
    2. [e] is anything else, of level at most 1 (`slevel`): accepted.  Its
       value depends on the first state of the behavior only.
    3. [e] has level 2: refused.
