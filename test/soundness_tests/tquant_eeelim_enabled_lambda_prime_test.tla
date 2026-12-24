@@ -1,9 +1,9 @@
----- MODULE tquant_eeelim_enabled_lambda_prime_stest ----
+---- MODULE tquant_eeelim_enabled_lambda_prime_test ----
 (* An assumption that is an action in the disguise of an ENABLED formula.
 
    The module M below has D == ENABLED (x' = x /\ c # x).  The instance
-   with c <- y', x <- y (accepted by tlapm's parser, rejected by SANY)
-   turns it into the intermediate form of ENABLED with the bound variable
+   with c <- y', x <- y is not legal and is rejected (this is what the
+   test checks; issue 213).  If it were accepted, it would turn D into the intermediate form of ENABLED with the bound variable
    as the parameter of a LAMBDA, in whose body the prime of y' remains:
    I!D is the ACTION ~(y' = y) (lemma DL), not a state predicate.  The
    assumption []I!D of the theorem A1 is therefore not invariant under
@@ -13,7 +13,10 @@
    step).  [](~(y' = y)) holds.  \EE u : E(u) holds: the behavior with
    y = 0, 0, 1, 1, 2, 2, ... differs from the first one by stuttering
    steps only, and u can be chosen to change exactly at its steps that
-   leave y unchanged (u = 0, 1, 1, 0, 0, 1, 1, ...). *)
+   leave y unchanged (u = 0, 1, 1, 0, 0, 1, 1, ...).
+
+   The refusal by EEElim of such an ENABLED formula is tested by a unit
+   test in src/expr/e_tquant.ml. *)
 EXTENDS TLAPS
 
 ---- MODULE M ----
@@ -39,4 +42,6 @@ THEOREM A2 == [](~(y' = y)) => ~(\EE u : E(u))
 <1>1. [](~(y' = y)) => []I!D  BY DL, PTL
 <1> QED BY <1>1, A1, PTL
 ====
+result: 3
+stderr: Level error in instantiating module 'M': .* substituted for 'c' is 2
 sany-rejects: Level error in instantiating module 'M':
