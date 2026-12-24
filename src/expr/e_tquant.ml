@@ -87,8 +87,24 @@ let refuse fmt = Format.kasprintf (fun s -> raise (Refuse s)) fmt
    made of the `p` hypotheses that precede it. *)
 type top = {
   hyps : hyp array ;
-  bodies : expr option Lazy.t array ;
+  bodies : (expr * int) option Lazy.t array ;  (* with the cost, see [spend] *)
+  mutable fuel : int ;
 }
+
+(* Unfolding can produce a formula whose size is exponential in the size
+   of the module (D1 == <<D0, D0>>, D2 == <<D1, D1>>, ...).  The number of
+   nodes that [unfold] may visit or copy for one obligation is bounded, so
+   that such an obligation is refused quickly, for a stated reason, and
+   with the same verdict on every run (and not when tlapm's wall-clock
+   watchdog happens to fire).  The exception is not [Refuse]: no handler
+   below may take it for the failure of one alternative and go on. *)
+exception Too_large
+
+let max_unfold_nodes = 3_000_000
+
+let spend (top : top) (k : int) : unit =
+  top.fuel <- top.fuel - k;
+  if top.fuel < 0 then raise Too_large
 
 let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
 let cdot_wrapper = "CdotWrapper"  (* see `E_action.cdot_op_name` *)
@@ -172,6 +188,7 @@ let mk_junction (b : bullet) (es : expr list) (at : expr) : expr =
    no `Parens`, no beta-redex. *)
 let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
   let self = unfold top n in
+  spend top 1;
   match e.core with
   | Ix m ->
       if m <= d then e
@@ -188,7 +205,10 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
             refuse "the internal operator %s cannot be unfolded" nm.core
         | Defn ({core = Operator _ | Bpragma _}, _, _, _) ->
             begin match Lazy.force top.bodies.(p) with
-              | Some b -> Subst.app_expr (Subst.shift m) b
+              | Some (b, cost) ->
+                  (* the body is copied: [cost] is at least its size *)
+                  spend top cost;
+                  Subst.app_expr (Subst.shift m) b
               | None -> refuse "internal error: definition without a body"
             end
         | Defn ({core = Recursive (nm, _)}, _, _, _) ->
@@ -367,10 +387,17 @@ let make_top (cx : hyp Dq.dq) : top =
     bodies = Array.mapi begin fun p h ->
       lazy begin match h.core with
         | Defn ({core = Operator (_, b) | Bpragma (_, b, _)}, _, _, _) ->
-            Some (unfold (Lazy.force top) p 0 b)
+            (* Every node of the unfolded body has been visited by
+               [unfold] or paid for as part of a copy, so that the fuel
+               spent is at least the size of the body. *)
+            let top = Lazy.force top in
+            let before = top.fuel in
+            let b = unfold top p 0 b in
+            Some (b, before - top.fuel)
         | _ -> None
       end
     end hyps ;
+    fuel = max_unfold_nodes ;
   } in
   Lazy.force top
 
@@ -408,7 +435,9 @@ let show (env : env) (e : expr) : string =
   try
     let s = Format.asprintf "@[<hov2>%a@]" (Fmt.pp_print_expr (cx_of env, Ctx.dot)) e in
     if String.length s > 1500 then String.sub s 0 1500 ^ " ..." else s
-  with _ -> "<formula that cannot be printed>"
+  with
+  | (Util.Internal_timeout | Stack_overflow | Out_of_memory) as e -> raise e
+  | _ -> "<formula that cannot be printed>"
 
 (* the hypothesis that the index [m] denotes, with its position in the
    obligation's context if it is not local *)
@@ -1921,8 +1950,24 @@ let check (r : Method.tquant_rule) (sq : sequent) : verdict =
   | Refuse msg ->
       Refused (Format.asprintf "@[<v0>The rule %s does not apply:@,@[<hov0>%s@]@]"
                  name msg)
+  | Too_large ->
+      Refused (Printf.sprintf
+        "The rule %s does not apply: the formulas of the obligation are too \
+         large after expanding all definitions (more than %d nodes).  The \
+         rules for temporal quantifiers expand every definition, also the \
+         ones that are not cited." name max_unfold_nodes)
   | Stack_overflow ->
-      Refused (Printf.sprintf "The rule %s does not apply: formula too large" name)
+      Refused (Printf.sprintf
+        "The rule %s does not apply: a formula of the obligation is too \
+         deeply nested after expanding all definitions" name)
+  | Util.Internal_timeout ->
+      (* tlapm's watchdog (a signal) has interrupted the check: the
+         obligation is NOT proved.  Nothing in this module catches this
+         exception before this point. *)
+      Refused (Printf.sprintf
+        "The rule %s does not apply: the check did not finish within \
+         tlapm's internal time limit; the formulas of the obligation are \
+         probably too large after expanding all definitions" name)
   | e ->
       Refused (Printf.sprintf
         "The rule %s does not apply: internal error (%s)" name (Printexc.to_string e))
@@ -2222,6 +2267,43 @@ let%test_module "Expr.Tquant" = (module struct
          { sq with context =
              Dq.cons (noprops (FreshTuply ([hint "c" ; hint "d"], Unbounded)))
                sq.context }
+
+  let contains (msg : string) (sub : string) : bool =
+    let n = String.length msg and k = String.length sub in
+    let rec go i = i + k <= n && (String.sub msg i k = sub || go (i + 1)) in
+    go 0
+
+  (* VARIABLE x; D0 == <<x, x>>, D1 == <<D0, D0>>, ..., D39; the goal
+     \EE t : t = D39 (for EEClock) has about 2^40 nodes after unfolding *)
+  let%test "a formula that is too large after unfolding is refused" =
+    let pair = noprops (Tuple [ix 1 ; ix 1]) in
+    let defs = List.init 40 (fun i -> define (Printf.sprintf "D%d" i) pair) in
+    let sq = { context = Dq.of_list (variable "x" :: defs) ;
+               active = tquant Exists ["t"] (equal (ix 1) (ix 2)) } in
+    let t0 = Sys.time () in
+    (match check Method.EEClock sq with
+     | Refused msg -> contains msg "too large after expanding all definitions"
+     | Accepted _ -> false)
+    && Sys.time () -. t0 < 5.
+
+  (* VARIABLE x; the goal \EE h : (h = 0) /\ [][h' = <<...<<h', 0>>..., 0>>]_<<h, x>>
+     with 60000 nested tuples: SafePos takes time quadratic in the depth
+     (and would refuse at the end, because of the prime).  The check is
+     interrupted by the watchdog of tlapm, as in `Backend.Prep`: the
+     result must be a refusal. *)
+  let%test "a check interrupted by the internal timeout is a refusal" =
+    let rec chain k e =
+      if k = 0 then e else chain (k - 1) (noprops (Tuple [e ; num 0])) in
+    let g = chain 60000 (prime (ix 1)) in
+    let body =
+      conj_ (equal (ix 1) (num 0))
+        (tsub (equal (prime (ix 1)) g) (noprops (Tuple [ix 1 ; ix 2]))) in
+    let sq = { context = Dq.of_list [variable "x"] ;
+               active = tquant Exists ["h"] body } in
+    match Util.run_with_timeout 0.3 (fun () -> check Method.EEHistory sq) () with
+    | Some (Accepted _) -> false
+    | Some (Refused msg) -> contains msg "internal time limit"
+    | None -> true  (* a second alarm, after [check] had answered *)
 
   (* VARIABLE x; NEW c \in {\EE q : q' # q}; the fact
      ASSUME NEW VARIABLE a, [](a = 0) PROVE [](a = 0); goal \EE a : [](a = 0).
