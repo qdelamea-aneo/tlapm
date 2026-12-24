@@ -7,4 +7,5 @@ THEOREM L2 == ASSUME ASSUME c = 1 PROVE d = 1, c = 1 PROVE d = 1  OBVIOUS
 THEOREM L3 == (c = 1) => (c = 1) OBVIOUS
 P == c = 1
 Q(z) == z = c
+R == d = 1
 ====
