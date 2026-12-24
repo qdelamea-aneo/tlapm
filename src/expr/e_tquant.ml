@@ -1832,6 +1832,24 @@ let changes (vs : expr list) (a : expr) : expr option =
       end
   | _ -> None
 
+(* [a] says that one of the candidates [vs] changes, in one of the forms
+   v' # v, ~(v' = v) (the definition of #), ~UNCHANGED v (UNCHANGED v is
+   v' = v); either orientation of the equation.  Nothing else: UNCHANGED v
+   or ~(v' # v), for instance, say the contrary. *)
+let changes_any (vs : expr list) (a : expr) : expr option =
+  match changes vs a with
+  | Some v0 -> Some v0
+  | None ->
+      begin match a.core with
+        | Apply ({core = Internal B.Neg},
+                 [{core = Apply ({core = Internal B.Eq}, [l ; r])} as b]) ->
+            changes vs (Apply (Internal B.Neq @@ b, [l ; r]) @@ b)
+        | Apply ({core = Internal B.Neg},
+                 [{core = Apply ({core = Internal B.UNCHANGED}, [w])}]) ->
+            first_some (fun v0 -> if eq (lift 1 v0) w then Some v0 else None) vs
+        | _ -> None
+      end
+
 let expect_single (v : view) (g0 : expr) (what : string) : Util.hint * expr =
   match g0.core with
   | Tquant (Exists, [h], body) -> (h, body)
@@ -1839,17 +1857,33 @@ let expect_single (v : view) (g0 : expr) (what : string) : Util.hint * expr =
       refuse "the goal@ @[%s@]@ is not of the form \\EE %s : ..." (show v.env0 g0) what
 
 (* R-HIST: goal
-     \EE h : (h = f) /\ [][v' # v /\ h' = g]_<<h, v>>
+     \EE h : (h = f) /\ [][h' = g]_<<h, v>>
+   or
+     \EE h : (h = f) /\ [][C /\ h' = g]_<<h, v>>
+   where C says that v changes (v' # v, ~(v' = v) or ~UNCHANGED v);
    f, v state functions without h; g an action in which h occurs only at
    positions where it denotes its current value (`safepos`).
-   (h is defined by recursion on the steps that change v.) *)
+
+   Why the formula holds for every behavior s0, s1, ...: define the
+   values of h by recursion on the steps.  h0 is the value of f in s0.
+   In the first form, h(n+1) is the value of g for the step from
+   (sn, h = hn) to s(n+1); it is well defined because g does not depend
+   on the new value of h (`safepos`, and g is an action: it looks at no
+   later state).  Every step then satisfies h' = g, hence [h' = g]_w for
+   any subscript w.  In the second form, h(n+1) is that value if v
+   changes in the step and hn otherwise: a step that changes v satisfies
+   C /\ h' = g, another one leaves <<h, v>> unchanged.  Whether v changes
+   is determined by the behavior, since v does not mention h.
+   The recursion needs nothing else; any other conjunct in the action
+   (a condition on the other variables, a second update, UNCHANGED v)
+   could make the formula false and is refused. *)
 let rule_history (v : view) : string =
   let (_, g0) = split_goal v.goal in
   let (h, body) = expect_single v g0 "h" in
   let envh = push v.env0 [flex_hyp h] in
   let shape () =
     refuse "the goal@ @[%s@]@ is not of the form@ \\EE h : (h = f) /\\ [][v' # v /\\ \
-            h' = g]_<<h, v>>" (show v.env0 g0)
+            h' = g]_<<h, v>>@ (or [][h' = g]_<<h, v>>)" (show v.env0 g0)
   in
   let (init, next) = match conj body with
     | [a ; b] ->
@@ -1880,20 +1914,27 @@ let rule_history (v : view) : string =
         refuse "the subscript@ @[%s@]@ is not a tuple <<%s, v>> with v not \
                 mentioning %s" (show envh sub) h.core h.core
   in
+  let upd c = binary B.Eq c (is_prime_of (is_var 1)) (fun _ -> true) in
+  let bad_action () =
+    refuse "the action@ @[%s@]@ is neither %s' = g nor C /\\ %s' = g, where C \
+            is v' # v, ~(v' = v) or ~UNCHANGED v for the rest v of the \
+            subscript <<%s, v>>;@ no other conjunct is accepted"
+      (show envh act) h.core h.core h.core
+  in
+  (* exactly: the update alone, or the update and "v changes" *)
   let (v0, g) = match conj act with
+    | [a] ->
+        begin match upd a with
+          | Some (_, g) -> (List.hd vs, g)
+          | None -> bad_action ()
+        end
     | [a ; b] ->
-        let upd c = binary B.Eq c (is_prime_of (is_var 1)) (fun _ -> true) in
-        begin match changes vs a, upd b, changes vs b, upd a with
+        begin match changes_any vs a, upd b, changes_any vs b, upd a with
           | Some v0, Some (_, g), _, _ -> (v0, g)
           | _, _, Some v0, Some (_, g) -> (v0, g)
-          | _ ->
-              refuse "the action@ @[%s@]@ is not of the form v' # v /\\ %s' = g, \
-                      with v the rest of the subscript <<%s, v>>"
-                (show envh act) h.core h.core
+          | _ -> bad_action ()
         end
-    | _ ->
-        refuse "the action@ @[%s@]@ is not of the form v' # v /\\ %s' = g"
-          (show envh act) h.core
+    | _ -> bad_action ()
   in
   level_at_most v.env0 "the initial value" 1 f;
   level_at_most v.env0 "the subscript" 1 v0;
