@@ -698,7 +698,8 @@ let primed_parametric_constant cx body subst =
             | Fair (_, v, a) ->  (* contains `ENABLED <<a>>_v` *)
                 visit Unprimed a ;
                 visit Primed v
-            | Apply ({core = Opaque ("EnabledWrapper" | "CdotWrapper")}, es) ->
+            | Apply ({core = Opaque name}, es)
+              when Expr.T.is_action_wrapper_name name ->
                 (* already rewritten, by another `INSTANCE` *)
                 List.iter (visit Primed) es
             | Apply ({core = Internal (Builtin.Prime | Builtin.StrongPrime

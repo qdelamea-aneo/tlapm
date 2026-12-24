@@ -742,10 +742,11 @@ EEClock == TRUE  (*{ by (prover:"eeclock") }*)
 \* (*{ by (prover:"eeprophecy") }*)
 EEProphecy == TRUE  (*{ by (prover:"eeprophecy") }*)
 
-(* The operators EnabledWrapper and CdotWrapper occur in an intermediate  *)
-(* representation within TLAPM.                                           *)
-EnabledWrapper(Op(_)) == FALSE
-CdotWrapper(Op(_)) == FALSE
+(* Earlier versions of this module defined two operators EnabledWrapper   *)
+(* and CdotWrapper (both as FALSE), which named TLAPM's intermediate      *)
+(* representation of ENABLED and \cdot in instantiated modules.  That     *)
+(* representation is no longer a definition of any module, and the two    *)
+(* names must not be cited in DEF.                                        *)
 
 (***************************************************************************)
 (* The following may be used in a `BY ONLY ThmName` for unit testing the   *)

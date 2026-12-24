@@ -443,10 +443,10 @@ class virtual ['s] level_computation = object (self : 'self)
             (* `ENABLED` and `\cdot` of an instantiated module (see
             `E_action.enabled_op_name` and `E_action.cdot_op_name`) keep
             their level. *)
-            let level = match name with
-                | "EnabledWrapper" -> 1
-                | "CdotWrapper" -> 2
-                | _ -> 0 in
+            let level =
+                if name = E_t.enabled_wrapper_name then 1
+                else if name = E_t.cdot_wrapper_name then 2
+                else 0 in
             let level_info = make_level_info_arity level arity in
             let op = assign op exprlevel level_info in
             apply_operator op args

@@ -172,6 +172,15 @@ class anon_sg = object (self: 'self)
       end
     | Bang (b, sels) ->
         self#expr scx (Bang (Apply (b, []) @@ b, sels) @@ e)
+    | Apply ({core = Opaque name} as op, args)
+            when is_action_wrapper_name name ->
+        (* The representation of `ENABLED` and `\cdot` of an instantiated
+        module (`Expr.T.enabled_wrapper_name`).  It stands for no declaration
+        or definition, whatever the context contains: only its arguments are
+        anonymized.  (It used to be bound here to the dummy definition
+        `EnabledWrapper(Op(_)) == FALSE` of the module `TLAPS`, which could
+        then be expanded.) *)
+        Apply (op, List.map (self#expr scx) args) @@ e
     | Apply ({core = Opaque name}, args) ->
       begin
         if List.mem name (fst scx) then

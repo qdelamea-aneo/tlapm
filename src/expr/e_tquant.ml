@@ -106,8 +106,9 @@ let spend (top : top) (k : int) : unit =
   top.fuel <- top.fuel - k;
   if top.fuel < 0 then raise Too_large
 
-let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
-let cdot_wrapper = "CdotWrapper"  (* see `E_action.cdot_op_name` *)
+(* The operator that represents ENABLED of an instantiated module; it is
+   never the name of a definition (see `E_t.enabled_wrapper_name`). *)
+let enabled_wrapper = E_t.enabled_wrapper_name
 
 let unditto (bs : bounds) : bounds =
   let rec spin prev = function
@@ -197,12 +198,6 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         if p < 0 || p >= n then refuse "internal error: dangling index";
         match top.hyps.(p).core with
         | Fresh _ | Flex _ -> e
-        | Defn ({core = Operator (nm, _)}, _, _, _)
-              when nm.core = enabled_wrapper || nm.core = cdot_wrapper ->
-            (* The module TLAPS defines these two names (as FALSE) so that
-               the intermediate form of ENABLED and \cdot can be parsed;
-               that "definition" is not the meaning of the operator. *)
-            refuse "the internal operator %s cannot be unfolded" nm.core
         | Defn ({core = Operator _ | Bpragma _}, _, _, _) ->
             begin match Lazy.force top.bodies.(p) with
               | Some (b, cost) ->
@@ -2410,20 +2405,25 @@ let%test_module "Expr.Tquant" = (module struct
          (noprops (Apply (ix 2, [prime (ix 1)]))) = Some 2
 
   (* The only `Opaque` operator with a level is the intermediate form of
-     ENABLED, `EnabledWrapper(LAMBDA v : A)`. *)
+     ENABLED, the operator `E_t.enabled_wrapper_name` applied to
+     `LAMBDA v : A`.  The names that this form had before (and that a
+     module may use for operators of its own) mean nothing. *)
   let%test "the ENABLED wrapper is a state-level expression" =
-    level xy (opaque "EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
-    && level xy (opaque "CdotWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
-    && level xy (opaque "EnabledWrapper"
+    let cdot = E_t.cdot_wrapper_name in
+    level xy (opaque enabled_wrapper [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
+    && level xy (opaque cdot [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
+    && level xy (opaque enabled_wrapper
                    [lambda ["x1"] (box (equal (ix 1) (ix 2)))]) = None
+    && level xy (opaque "EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
+    && level xy (opaque "R!EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
 
-  (* EnabledWrapper(LAMBDA x1 : x1 = x /\ y' # x) is the action y' # x *)
+  (* the wrapper of LAMBDA x1 : x1 = x /\ y' # x is the action y' # x *)
   let%test "a prime that is left in the ENABLED wrapper is not bound by it" =
     let body = conj_ (equal (ix 1) (ix 3)) (app B.Neq [prime (ix 2) ; ix 3]) in
-    level xy (opaque "EnabledWrapper" [lambda ["x1"] body]) = None
+    level xy (opaque enabled_wrapper [lambda ["x1"] body]) = None
     && level xy (app B.ENABLED [lambda ["x1"] body]) = None
     && level xy (app B.ENABLED [lambda ["x1"] (app B.ENABLED [body])]) = Some 1
-    && not (holds (fun () -> si xy (box (opaque "EnabledWrapper" [lambda ["x1"] body]))))
+    && not (holds (fun () -> si xy (box (opaque enabled_wrapper [lambda ["x1"] body]))))
 
   let%test "definitions of any visibility are unfolded" =
     (* VARIABLE x; Nxt(a) == a' (hidden); the expression Nxt(x) *)
@@ -2462,13 +2462,6 @@ let%test_module "Expr.Tquant" = (module struct
     let e = noprops (Let ([noprops (Operator (hint "n", prime x))],
                           equal (ix 1) (num 0))) in
     eq (unf xy e) (equal (prime x) (num 0))
-
-  let%test "the definition of EnabledWrapper in TLAPS is not unfolded" =
-    let env = env_of [define "EnabledWrapper"
-                        (noprops (Lambda ([hint "Op", Shape_op 1],
-                                          noprops (Internal B.FALSE))))] in
-    not (holds (fun () ->
-      ignore (unf env (noprops (Apply (ix 1, [lambda ["a"] (ix 1)]))))))
 
   let%test "conjunctions have one form; = is symmetric; names are ignored" =
     let a = box (equal x (num 0)) and b = box (equal (num 1) y) in

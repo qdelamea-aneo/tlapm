@@ -448,6 +448,13 @@ val hyp_hint :
 val hyp_name:
     hyp_ Property.wrapped -> string
 
+(* The operators that represent `ENABLED` and `\cdot` of an instantiated
+module; see the comment in the implementation. *)
+val enabled_wrapper_name: string
+val cdot_wrapper_name: string
+val is_action_wrapper_name: string -> bool
+val is_reserved_wrapper_name: string -> bool
+
 val print_cx: ctx -> unit
 
 val find_hyp_named:
