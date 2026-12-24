@@ -12,4 +12,5 @@ val has_substitutive: 'a Property.wrapped -> bool
 val get_substitutive: 'a Property.wrapped -> substitutive_args
 val get_substitutive_arg: 'a Property.wrapped -> int -> bool
 
+val is_leibniz: ctx -> expr -> bool
 val compute_subst: ctx -> expr -> expr

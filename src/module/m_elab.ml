@@ -209,6 +209,88 @@ let anonymize_substitution anon cx subst =
     HintMap.map (anon#expr ([], cx)) subst
 
 
+let is_constant_module cx body =
+    (* Whether the module with the given `body` is a constant module
+    (Specifying Systems, Section 17.8): it declares no variables, and all its
+    definitions and theorems are constant.  Proofs do not matter, because
+    they are not instantiated. *)
+    let level = Expr.Levels.get_level in
+    let compute = Expr.Levels.compute_level in
+    let rec spin cx = function
+        | [] -> true
+        | mu :: mus ->
+            (* The definitions enter the context with their level, so that it
+            is not computed again at each occurrence. *)
+            let (constant, hyps) = match mu.core with
+                | Variables _ -> (false, [])
+                | Definition ({core = Operator (nm, e)} as df, wd, vis, ex) ->
+                    let e = compute cx e in
+                    let df = Operator (nm, e) @@ df in
+                    (level e = 0, [Defn (df, wd, vis, ex) @@ mu])
+                | Definition ({core = Bpragma (_, e, _)}, _, _, _) ->
+                    (level (compute cx e) = 0, hyps_of_modunit mu)
+                | Theorem (_, sq, _, _, _, _) ->
+                    let e = exprify_sequent sq @@ mu in
+                    (level (compute cx e) = 0, hyps_of_modunit mu)
+                | _ -> (true, hyps_of_modunit mu) in
+            constant && spin (Deque.append_list cx hyps) mus
+    in
+    spin cx body
+
+
+let level_name = function
+    | 0 -> "constant"
+    | 1 -> "state function"
+    | 2 -> "action"
+    | _ -> "temporal formula"
+
+
+let check_substitution_levels
+        (inst: Expr.T.instance wrapped)
+        cx body subst =
+    (* Raise an error if the substitution `subst`, in the context `cx`, is not
+    allowed for the module `inst.core.inst_mod` with the given `body`.
+
+    A theorem of a constant module holds for all values of its parameters, so
+    any expression can replace a constant.  A theorem of another module can
+    depend on the level of the parameters, for example `c' = c` for a
+    constant `c`.  Then a constant can be replaced only by a constant, and a
+    variable only by a state function.
+
+    In both cases an operator must be Leibniz.  Otherwise its instances for
+    all constants do not determine its instance for a state function. *)
+    let module_name = inst.core.inst_mod in
+    let constant_module = lazy (is_constant_module cx body) in
+    let check nm shp max_level =
+        let e = HintMap.find nm subst in
+        let level = Expr.Levels.get_level (Expr.Levels.compute_level cx e) in
+        if level > max_level && not (Lazy.force constant_module) then begin
+            Errors.err ~at:e
+                "Level error in instantiating module '%s': \
+                 the level of the expression or operator substituted for \
+                 '%s' is %d (%s), but it must be at most %d (%s), because \
+                 '%s' is not a constant module."
+                module_name nm.core
+                level (level_name level)
+                max_level (level_name max_level)
+                module_name ;
+            failwith "Module.Elab.check_substitution_levels"
+        end ;
+        match shp with
+        | Shape_op _ when not (Expr.SubstOp.is_leibniz cx e) ->
+            Errors.err ~at:e
+                "Error in instantiating module '%s': \
+                 A non-Leibniz operator substituted for '%s'."
+                module_name nm.core ;
+            failwith "Module.Elab.check_substitution_levels"
+        | _ -> ()
+    in
+    List.iter (fun mu -> match mu.core with
+        | Constants cs -> List.iter (fun (nm, shp) -> check nm shp 0) cs
+        | Variables vs -> List.iter (fun nm -> check nm Shape_expr 1) vs
+        | _ -> ()) body
+
+
 let remove_pf mu =
     (* Erase proofs from module `mu`. *)
     match mu.core with
@@ -564,6 +646,101 @@ let instantiated_actplus cx body =
     !found
 
 
+(* Whether the expression `e` depends on a parameter of an operator or of an
+instance, directly or through definitions. *)
+let depends_on_parameter cx e =
+    let found = ref false in
+    let visitor = object (self)
+        inherit [int] Expr.Visit.iter as super
+        method expr ((size, cx) as scx) e = match e.core with
+            | _ when !found -> ()
+            | Ix n when n <= Deque.size cx - size -> ()  (* bound in `e` *)
+            | Ix n -> begin
+                match Deque.nth ~backwards:true cx (n - 1) with
+                | Some {core = Fresh (_, _, Unknown, _)} -> found := true
+                | Some {core = Defn ({core =
+                        Operator (_, body) | Bpragma (_, body, _)},
+                        _, _, _)} ->
+                    let cx = Expr.T.cx_front cx n in
+                    self#expr (Deque.size cx, cx) body
+                | _ -> ()
+                end
+            | _ -> super#expr scx e
+    end in
+    visitor#expr (Deque.size cx, cx) e ;
+    !found
+
+
+(* `ENABLED A` and `A \cdot B` are rewritten before the substitution, and
+`c'` becomes `c` there for a constant `c`.  This is wrong if the definition is
+then applied to an argument that is not constant, as in `I(x)!D` after
+`I(a) == INSTANCE M WITH c <- a`.  SANY rejects such an application, but
+nothing does so for the TLAPM parser.  So find an occurrence of a constant
+replaced by an expression that depends on a parameter, in the scope of a prime
+(explicit, or of `UNCHANGED` or a subscript) within `ENABLED` or `\cdot`. *)
+type prime_scope = Outside | Unprimed | Primed
+
+let primed_parametric_constant cx body subst =
+    let found = ref None in
+    let base = Deque.size cx in
+    (* definitions already entered, with the scope *)
+    let entered = Hashtbl.create 17 in
+    let visitor = object (self)
+        inherit [prime_scope] Expr.Visit.iter as super
+        method expr ((scope, cx) as scx) e =
+            let visit scope e = self#expr (scope, cx) e in
+            let primed = if scope = Outside then Outside else Primed in
+            match e.core with
+            | _ when !found <> None -> ()
+            | Apply ({core = Internal (Builtin.ENABLED | Builtin.Cdot)}, es) ->
+                List.iter
+                    (visit (if scope = Primed then Primed else Unprimed)) es
+            | Fair (_, v, a) ->  (* contains `ENABLED <<a>>_v` *)
+                visit Unprimed a ;
+                visit Primed v
+            | Apply ({core = Opaque ("EnabledWrapper" | "CdotWrapper")}, es) ->
+                (* already rewritten, by another `INSTANCE` *)
+                List.iter (visit Primed) es
+            | Apply ({core = Internal (Builtin.Prime | Builtin.StrongPrime
+                    | Builtin.UNCHANGED)}, [e]) ->
+                visit primed e
+            | Sub (_, a, v) | Tsub (_, a, v) ->
+                visit scope a ;
+                visit primed v
+            | Ix n -> begin
+                let position = Deque.size cx - n in
+                match Deque.nth ~backwards:true cx (n - 1) with
+                | Some {core = Fresh (nm, _, Constant, _)}
+                  when scope = Primed && position >= base
+                    && HintMap.mem nm subst ->
+                    found := Some (e, nm)
+                | Some {core = Defn ({core =
+                        Operator (_, body) | Bpragma (_, body, _)},
+                        _, _, _)}
+                  when position >= base
+                    && not (Hashtbl.mem entered (position, scope)) ->
+                    Hashtbl.add entered (position, scope) () ;
+                    self#expr (scope, Expr.T.cx_front cx n) body
+                | _ -> ()
+                end
+            | _ -> super#expr scx e
+    end in
+    let rec spin cx = function
+        | [] -> ()
+        | mu :: mus ->
+            begin match mu.core with
+            | Definition ({core =
+                    Operator (_, e) | Bpragma (_, e, _)}, _, _, _) ->
+                visitor#expr (Outside, cx) e
+            | _ -> ()
+            end ;
+            spin (Deque.append_list cx (hyps_of_modunit mu)) mus
+    in
+    let subst = HintMap.filter (fun _ e -> depends_on_parameter cx e) subst in
+    if not (HintMap.is_empty subst) then spin cx body ;
+    !found
+
+
 let instantiate
         anon
         (mcx: M_t.modctx)
@@ -597,6 +774,18 @@ let instantiate
 
     let body = List.map remove_pf body in
     let (_, body) = M_subst.app_modunits (shift cx_shift) body in
+    check_substitution_levels instance cx body subst;
+    begin match primed_parametric_constant cx body subst with
+    | Some (e, nm) when !Params.parser_backend = Tlapm ->
+        Errors.err ~at:e
+            "Cannot instantiate module '%s': a parameter is substituted for \
+             the constant '%s', which occurs here in the scope of a prime \
+             within ENABLED, WF, SF or \\cdot. TLAPM does not support this, \
+             because the parameter could stand for a nonconstant expression."
+            instance.core.inst_mod nm.core ;
+        failwith "Module.Elab.instantiate"
+    | _ -> ()
+    end ;
     (* lambdify `ENABLED` and `\cdot` *)
     let body = lambdify_enabled_cdot cx body in
     begin match instantiated_actplus cx body with

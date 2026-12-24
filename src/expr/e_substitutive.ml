@@ -158,6 +158,20 @@ let make_array cx e =
     visitor#compute cx e
 
 
+(* Whether the operator `op` can be applied to a nonconstant argument and still
+denote a function of the value of the argument.  `LAMBDA a:  a'` is not. *)
+let rec is_leibniz cx op =
+    match op.core with
+    | Lambda _ -> Array.for_all Fun.id (make_array cx op)
+    | Ix n ->
+        begin match (E_t.get_val_from_id cx n).core with
+        | Defn ({core = Operator (_, e) | Bpragma (_, e, _)}, _, _, _) ->
+            is_leibniz (E_t.cx_front cx n) e
+        | _ -> true
+        end
+    | _ -> true
+
+
 let shape_to_arity shp =
     match shp with
     | Shape_expr -> assert false
