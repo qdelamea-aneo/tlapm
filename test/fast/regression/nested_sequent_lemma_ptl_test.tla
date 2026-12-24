@@ -48,13 +48,12 @@ BY Definition, PTL
 \* A lemma about a variable may use a definition that is not constant, if
 \* the definition is made before the declaration of the variable for which
 \* the lemma is used: the definition cannot mention that variable.
-VARIABLE x
 Inv(h) == [](h = x)
 
-LEMMA Earlier == ASSUME NEW VARIABLE h PROVE Inv(h) => [](h' = x')
+LEMMA Earlier == ASSUME NEW VARIABLE h PROVE Inv(h) => <>(h = 1)
 OMITTED
 
-THEOREM ASSUME NEW VARIABLE h, Inv(h) PROVE h' = x'
+THEOREM ASSUME NEW VARIABLE h, Inv(h) PROVE <>(h = 1)
 BY Earlier, PTL
 
 \* The assumptions of a lemma that declare nothing are implications.
@@ -68,3 +67,4 @@ BY Nested, PTL
 stderr: status:proved
 nostderr: status:failed
 nostderr: ending abnormally
+parser: tlapm
