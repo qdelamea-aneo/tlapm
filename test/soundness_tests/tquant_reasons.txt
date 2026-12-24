@@ -119,3 +119,14 @@ tquant_wrapper_history_cdot_stest.tla|1|EEHistory does not apply.*the new value.
 tquant_eeintro_implication_missing_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
 tquant_eeintro_implication_circular_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
 tquant_eeintro_implication_nested_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_pace_mentions_bound_stest.tla|1|EEPace does not apply.*the subscript.*is not a tuple <<t, v>> with v not mentioning t
+tquant_pace_mentions_bound_def_stest.tla|1|EEPace does not apply.*the subscript.*is not a tuple <<t, v>> with v not mentioning t
+tquant_pace_conjunction_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_always_stutter_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_must_change_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_extra_action_conjunct_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_other_equation_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_no_tick_stest.tla|1|EEPace does not apply.*the action.*is not t' = ~t.*no other conjunct is accepted
+tquant_pace_extra_conjunct_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
+tquant_pace_fairness_other_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
+tquant_pace_eventually_stops_stest.tla|1|EEPace does not apply.*the goal.*is not of the form.*exactly these three conjuncts
