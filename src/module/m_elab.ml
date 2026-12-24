@@ -309,7 +309,7 @@ let lambdify_expr cx expr =
     let autouse = true in
     let used_identifiers = Expr.Visit.collect_identifiers
         cx expr in
-    let expr = Expr.Action.lambdify cx expr
+    let expr = Expr.Action.lambdify ~instantiation:true cx expr
             ~lambdify_enabled:lambdify_enabled
             ~lambdify_cdot:lambdify_cdot
             ~autouse:autouse
@@ -353,15 +353,25 @@ let lambdify_enabled_cdot cx mus =
     let visitor = object (self: 'self)
         inherit M_visit.map as super
 
+        (* The context keeps the units as they are written, not their
+        lambdified forms: a definition that a later unit has to expand
+        within `ENABLED` or `\cdot` (or because it is applied to an
+        argument that mentions variables, see
+        `Expr.Action.auto_expansion_of_defs`) must be expanded to its
+        original body. In the lambdified body the primed variables of
+        the module are constants already, and nothing relates them to
+        the variables of the unit that is being rewritten. *)
         method definition cx df wd visibility e =
-            let df = lambdify_definition cx df in
-            super#definition cx df wd visibility e
+            let lambdified = lambdify_definition cx df in
+            let (cx, _) = super#definition cx df wd visibility e in
+            (cx, Definition (lambdified, wd, visibility, e))
 
         method theorem cx name sq naxs prf prf_orig summ =
             (* Lambdify `ENABLED` and `\cdot` to ensure
             soundness of instantiation, and of wrapping within
             defined operators.
             *)
+            let original = sq in
             let sq = begin
                 try
                     lambdify_sequent cx sq
@@ -380,7 +390,9 @@ let lambdify_enabled_cdot cx mus =
             (* Proofs are not instantiated, so mappings relevant to
             `ENABLED` and `\cdot` are not applied within proofs.
             *)
-            super#theorem cx name sq naxs prf prf_orig summ
+            let (cx, _) =
+                super#theorem cx name original naxs prf prf_orig summ in
+            (cx, Theorem (name, sq, naxs, prf, prf_orig, summ))
     end
     in
     let (cx, mus) = visitor#module_units cx mus in

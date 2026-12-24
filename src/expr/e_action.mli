@@ -15,6 +15,7 @@ val expand_definition:
 val var_to_fresh: int -> string -> string
 val invert_renaming: ctx -> expr -> expr
 val expand_definitions:
+    ?instantiation:bool ->
     ctx -> expr ->
     expand_enabled:bool ->
     expand_cdot:bool ->
@@ -25,7 +26,9 @@ val implication_to_enabled: ctx -> expr -> expr
 val enabled_axioms: ctx -> expr -> expr
 val enabled_rewrites: ctx -> expr -> expr
 val enabled_rules: ctx -> expr -> expr
+val normalize_wrappers: ctx -> expr -> expr
 val lambdify:
+    ?instantiation:bool ->
     ctx -> expr ->
     lambdify_enabled:bool ->
     lambdify_cdot:bool ->
