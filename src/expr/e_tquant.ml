@@ -832,13 +832,46 @@ let level_at_most (env : env) (what : string) (k : int) (e : expr) : unit =
 (****************************************************************************)
 
 (* [si env e] returns iff the unfolded formula [e] is recognised as
-   invariant under stuttering. *)
+   invariant under stuttering.  What it does, clause by clause:
+
+   1. [e] is an ASSUME / PROVE.  It is accepted iff it declares only
+      constants, each domain is a state-level expression, and its
+      assumptions and its conclusion are accepted in turn.  A declared
+      variable and a STATE, ACTION or TEMPORAL parameter are refused here
+      whatever the level of the sequent.
+   2. [e] is anything else, of level at most 1 (`slevel`): accepted.  Its
+      value depends on the first state of the behavior only.
+   3. [e] has level 2: refused.
+   4. [e] has level 3: accepted iff it is built by a Boolean connective, IF
+      (with a state-level condition), CASE, [], <>, ~>, a rigid quantifier
+      (with state-level domains) or a temporal quantifier from operands
+      that are accepted in turn, or it is [][A]_v, WF or SF, which `slevel`
+      has checked.  A TEMPORAL parameter and every other operator applied
+      to a temporal formula are refused.
+
+   Clause 1 is reached for a sequent that is [e] itself or an assumption
+   or the conclusion of such a sequent, and for an operand of a formula of
+   level 3 (clause 4).  It is NOT reached for a sequent that occurs in a
+   formula of level at most 1 which is not itself a sequent, such as
+   `S /\ TRUE` with S == ASSUME NEW VARIABLE z PROVE z = z (the default
+   parser accepts the name of an ASSUME / PROVE as a formula): `slevel`
+   gives a sequent the maximum of the levels of its domains, assumptions
+   and conclusion, and clause 2 accepts the formula.  This is sound: a
+   sequent all of whose parts have level at most 1 says, of the first
+   state, that the conclusion follows from the assumptions for all values
+   of what it declares; it is a state predicate, also if it declares a
+   variable.  So clause 1 is stricter than invariance under stuttering
+   requires for a sequent of level at most 1 (it refuses S itself, and
+   accepts `S /\ TRUE`).  The restriction of clause 1 is needed for a
+   sequent of level 3. *)
 let rec si (env : env) (e : expr) : unit =
   match e.core with
   | Sequent sq ->
-      (* A nested ASSUME / PROVE may only declare constants: a declared
-         variable is quantified over the variants of the SAME length of the
-         behavior, which is not invariant under stuttering. *)
+      (* A nested ASSUME / PROVE may only declare constants: in a temporal
+         sequent, a declared variable is quantified over the variants of
+         the SAME length of the behavior, which is not invariant under
+         stuttering.  (See clause 1 above for the sequents of lower
+         level.) *)
       let rec spin env = function
         | [] -> si env sq.active
         | h :: hs ->
@@ -1851,17 +1884,43 @@ let rule_aai (v : view) : string =
       refuse "%s" (join_reasons
         (List.filter_map (function Error s -> Some s | Ok _ -> None) results @ notes))
 
-(* R-AAE: goal G; an available fact `\AA x : F` with G equal to F[v/x], v
-   as in R-EEI-var. *)
+(* R-AAE: goal G; an available fact `\AA x : F` (or `B => \AA x : F` with B
+   available) with G equal to F[v/x], v as in R-EEI-var.
+
+   The fact `B => \AA x : F`.  Let s be the current behavior, and (ants, g0)
+   the reading of the goal that is used: the goal is true of s if g0 is,
+   whenever all of ants are (`splittings`).  So assume ants of s.  Every
+   available fact is then true of s: it is a conjunct of a usable fact of
+   the obligation, or one of ants.  The fact is read with `split_goal` as
+   B1, ..., Bn => Q, with Q the formula `\AA x : F`: it is true of s iff Q is
+   whenever B1, ..., Bn are.  Each Bi is required to be TRUE or equal to an
+   available fact, hence true of s.  So `\AA x : F` is true of s, and from
+   there on the rule is the one for an available fact `\AA x : F`.
+   Nothing is asked of the context or of the antecedents (no invariance
+   under stuttering): all of this is about the one behavior s, as for the
+   first form of EEIntro, and unlike EEElim and AAIntro, which carry the
+   available facts to another behavior.
+
+   Only an implication is read in this way, and only from the left: the
+   antecedents of the fact are never assumed, an `\AA` that is an
+   antecedent of the fact is not a candidate (`split_goal` returns it among
+   B1, ..., Bn), and the conclusion of one usable implication does not make
+   the antecedent of another one available (no closure under modus ponens,
+   unlike the first form of EEIntro).  The variables of the instance are
+   chosen outside `\AA x : F`; they may occur in B. *)
 let rule_aae (v : view) : string =
   let attempt (ants, g0) : (string, string) result =
     let av = available v ants in
     let qs = List.filter_map begin fun a ->
-      match a.core with
-      | Tquant (Forall, xs, body) -> Some (a, xs, body)
+      match split_goal a with
+      | (bs, ({core = Tquant (Forall, xs, body)} as q))
+            when List.for_all (has_avail av) bs ->
+          Some (q, xs, body)
       | _ -> None
     end av in
-    if qs = [] then Error "there is no usable fact of the form \\AA x : F"
+    if qs = [] then
+      Error "there is no usable fact of the form \\AA x : F, \
+             or B => \\AA x : F with B usable"
     else begin
       let try_q (a, xs, body) =
         try
@@ -2993,4 +3052,43 @@ let%test_module "Expr.Tquant" = (module struct
     && not (ok ~goal_ants:[a] [imp (conj_ a b) inst])
     && not (ok [imp inst inst])
     && not (ok [a ; imp (imp a inst) inst])
+
+  (* R-AAE with usable implications: VARIABLES x, v; the goal [](v = x),
+     an instance of \AA h : [](h = x) *)
+  let%test "AAElim uses a usable implication whose antecedents are available" =
+    let x = ix 2 and v = ix 1 in
+    let a = box (equal v (num 0)) and b = box (equal x (num 0)) in
+    let inst = box (equal v x) in
+    let all = tquant Forall ["h"] (box (equal (ix 1) (ix 3))) in
+    let imp p q = app B.Implies [p ; q] in
+    let neg p = app B.Neg [p] in
+    let at k e = if k = 0 then e else Subst.app_expr (Subst.shift k) e in
+    let ok ?(goal_ants = []) facts =
+      let cx = [variable "x" ; variable "v"]
+               @ List.mapi (fun k e -> fact (at k e)) facts in
+      let g = at (List.length facts) (List.fold_right imp goal_ants inst) in
+      match check Method.AAElim { context = Dq.of_list cx ; active = g } with
+      | Accepted _ -> true
+      | Refused _ -> false
+    in
+    ok [all]
+    (* the antecedent of the fact is an antecedent of the goal, a usable
+       fact, two antecedents, the implication is a goal antecedent; the
+       variable of the instance occurs in the antecedent a *)
+    && ok ~goal_ants:[a] [imp a all]
+    && ok [a ; imp a all]
+    && ok ~goal_ants:[conj_ a b] [imp b (imp a all)]
+    && ok ~goal_ants:[b] [a ; imp (conj_ a b) all]
+    && ok ~goal_ants:[imp a all ; a] []
+    (* an antecedent is missing; one of two is missing; the antecedent is
+       only the conclusion of another implication; \AA is the antecedent;
+       the implication is an antecedent; \AA is negated *)
+    && not (ok [imp a all])
+    && not (ok ~goal_ants:[a] [imp (conj_ a b) all])
+    && not (ok ~goal_ants:[a] [imp b (imp a all)])
+    && not (ok ~goal_ants:[a] [imp a b ; imp b all])
+    && not (ok [imp all a])
+    && not (ok [a ; imp (imp a all) a])
+    && not (ok [a ; imp a (neg all)])
+    && not (ok [neg (imp a all)])
 end)
