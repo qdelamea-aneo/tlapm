@@ -101,3 +101,9 @@ tquant_eeintro_search_constant_stest.tla|1|EEIntro does not apply.*no declared v
 tquant_aaelim_search_noninjective_stest.tla|1|AAElim does not apply.*is not an instance of the body
 tquant_aaelim_search_occurring_stest.tla|1|AAElim does not apply.*is not an instance of the body
 tquant_aaelim_search_inconsistent_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_eeelim_lead_partial_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeelim_lead_two_shift_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
+tquant_eeelim_negated_implication_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_history_partial_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_both_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_eeintro_search_budget_stest.tla|1|EEIntro does not apply.*the search for witness variables was given up after
