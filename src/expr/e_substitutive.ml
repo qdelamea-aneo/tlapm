@@ -72,11 +72,15 @@ class compute_substitutivity_array = object (self: 'self)
         | Apply ({core=Ix n} as op, args) ->
             let hyp = E_t.get_val_from_id cx n in
             begin match hyp.core with
-            | Defn ({core = Operator _} as op, _, _, _) ->
+            | Defn ({core = Operator (_, op_expr)} as op, _, _, _) ->
                 let n_args = List.length args in
+                (* A `LET` that has not been expanded has no information yet. *)
+                let substitutive =
+                    if has_substitutive op then get_substitutive op
+                    else self#compute (E_t.cx_front cx n) op_expr in
                 List.iteri
                     (fun i arg ->
-                        let scope = scope && get_substitutive_arg op (n_args - 1 - i) in
+                        let scope = scope && Array.get substitutive (n_args - 1 - i) in
                         let s = (scope, index, r) in
                         self#expr (s, cx) arg)
                     args
@@ -88,9 +92,19 @@ class compute_substitutivity_array = object (self: 'self)
             | _ -> super#expr scx e
             end
         | Tquant (_, ls, _) ->
+            (* `\EE` and `\AA` range over behaviors with added stuttering
+            steps, so an action-level argument denotes something else in
+            their scope than outside. State-level arguments keep their value
+            (the first state is the same), but this information does not
+            depend on the level of the argument. *)
             let index = index + (List.length ls) in
-            let s = (scope, index, r) in
+            let s = (false, index, r) in
             super#expr (s, cx) e
+        | Sequent _ ->
+            (* A theorem with assumptions, in a parametrized instance of its
+            module, is a definition with a sequent as body. A sequent is not
+            an operator of its parameters, so none is substitutive in it. *)
+            super#expr ((false, index, r), cx) e
         | Choose (v, optdom, expr) ->
             let bound = match optdom with
                 | None -> Unbounded
@@ -134,10 +148,8 @@ class compute_substitutivity_array = object (self: 'self)
         assert false  (* unused method *)
 
     method hyp scx h =
-        assert false  (* sequents do not occur in expressions *)
-
-    method hyps scx hs =
-        assert false  (* sequents do not occur in expressions *)
+        let ((scope, index, r), cx) = super#hyp scx h in
+        ((scope, index + 1, r), cx)
 end
 
 
@@ -248,6 +260,13 @@ class substitutive_op_visitor = object (self: 'self)
             let expr = self#expr scx expr in
             let ar = make_array (snd scx) expr in
             let op = Operator (name, expr) @@ op in
+            let op = assign op substitutive_arg ar in
+            let h = Defn (op, wd, visibility, e) @@ h in
+            (E_visit.adj scx h, h)
+        | Defn ({core=Bpragma (name, expr, args)} as op, wd, visibility, e) ->
+            let expr = self#expr scx expr in
+            let ar = make_array (snd scx) expr in
+            let op = Bpragma (name, expr, args) @@ op in
             let op = assign op substitutive_arg ar in
             let h = Defn (op, wd, visibility, e) @@ h in
             (E_visit.adj scx h, h)

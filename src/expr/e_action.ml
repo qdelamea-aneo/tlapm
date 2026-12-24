@@ -39,7 +39,10 @@ module StringSet = Util.Coll.Ss
 
 type set = (string, unit) Hashtbl.t
 let temp_bound = "_"
-type bounds = (set * int) option
+(* Names of fresh constants, with the position in the context of the
+declaration of the variable that each of them replaces. *)
+type fresh_set = (string, int) Hashtbl.t
+type bounds = (fresh_set * int) option
 let param_name = "r#"
 let enabled_op_name = "EnabledWrapper"
     (* occurrences need to be renamed below if renamed here *)
@@ -490,10 +493,14 @@ let flex_to_fresh_opaque
         (nesting: int)
         (cx: T.ctx)
         (e: expr)
-        (h: set):
+        (h: fresh_set):
             expr =
     (* Return fresh constant as `Opaque`, if `e` references a variable.
     Store the name of the fresh constant in `h`.
+
+    Different variables can have the same name, for example a variable bound
+    by `\EE` in an expanded definition, and a variable in an argument of the
+    defined operator. The position of the declaration tells them apart.
     *)
     assert (nesting >= 1);
     let n = match e.core with
@@ -504,8 +511,12 @@ let flex_to_fresh_opaque
     match hyp.core with
         | Flex name ->
             let fresh = var_to_fresh nesting name.core in
-            if not (Hashtbl.mem h fresh) then
-                Hashtbl.add h fresh ();
+            let position = Deque.size cx - n in
+            let fresh = match Hashtbl.find_opt h fresh with
+                | Some other when other <> position ->
+                    fresh ^ "#" ^ (string_of_int position)
+                | _ -> fresh in
+            Hashtbl.replace h fresh position;
             let expr = Opaque fresh @@ e in  (* could use `noprops` *)
             assign expr variable_name name.core
         | Fact _ -> assert false
@@ -770,15 +781,20 @@ let normalize_lambda_signature signature_ used_identifiers =
     let names = List.init n (fun i -> param_name ^ string_of_int i) in
     *)
     let mk_id name i = name ^ "_" ^ (string_of_int i) in
+    let taken: set = Hashtbl.create 16 in  (* names in this signature *)
     let map_id (p, _) =
         let (name, depth) = match (String.split_on_char '#' p.core) with
-            | [name; depth] -> (name, depth)
+            | [name; depth]
+            | [name; depth; _] -> (name, depth)
             | _ -> assert false in
-        let f i = List.mem (mk_id name i) used_identifiers in
+        let f i =
+            let id = mk_id name i in
+            List.mem id used_identifiers || Hashtbl.mem taken id in
         let i = ref (int_of_string depth) in
         while (f !i) do
             i := !i + 1
         done;
+        Hashtbl.replace taken (mk_id name !i) ();
         mk_id name !i in
     let names = List.map map_id signature_ in
     let params = List.map (fun (p, _) -> p.core) signature_ in
@@ -986,7 +1002,7 @@ class lambdify_action_operators =
                 let scope = (a, b) in
                 [self#expr (scope, cx) arg] in
         let expand arg1 arg2 op =
-            let h: set = Hashtbl.create 16 in
+            let h: fresh_set = Hashtbl.create 16 in
                 (* same set used for both arguments of `\cdot`,
                 so that no need to compute a union of two sets
                 that would result from recursing for the two arguments
@@ -1270,7 +1286,7 @@ class expansion_of_action_operators =
                 let scope = (a, b) in
                 [self#expr (scope, cx) arg] in
         let expand arg1 arg2 =
-            let h: set = Hashtbl.create 16 in
+            let h: fresh_set = Hashtbl.create 16 in
                 (* same set used for both arguments of `\cdot`,
                 so that no need to compute a union of two sets
                 that would result from recursing for the two arguments
