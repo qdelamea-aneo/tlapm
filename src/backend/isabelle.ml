@@ -554,8 +554,11 @@ and pp_print_sequent_inner cx ff sq = match Deque.front sq.context with
   | Some (h, hs) -> begin
       match h.core with
         | Flex nm ->
+            (* Bind the symbol that the front-end puts for the primed
+               variable (see `Coalesce.coalesce_primed_var`). *)
+            let primed = pickle (nm.core ^ "#prime") in
             let (ncx, nm) = adj cx nm in
-            fprintf ff "(\\<And> %s %s'." nm nm ;
+            fprintf ff "(\\<And> %s %s." nm primed ;
             let ret = pp_print_sequent_inner ncx ff { sq with context = hs } in
             fprintf ff ")" ;
             ret
