@@ -110,6 +110,45 @@ let is_true e = match e.core with
   | Internal B.TRUE -> true
   | _ -> false
 
+(* The number of arguments of a builtin operator, 0 for a builtin constant
+   (`TRUE`, `Nat`, ...); [None] for the operators of the module TLC, which
+   are not supported.  An application of a builtin to another number of
+   arguments is not a TLA+ expression (tlapm's own parser lets some of
+   them through: it does not check the arity of operator arguments). *)
+let builtin_arity (b : B.builtin) : int option =
+  match b with
+  | B.TRUE | B.FALSE | B.STRING | B.BOOLEAN
+  | B.Nat | B.Int | B.Real | B.Infinity -> Some 0
+  | B.Neg | B.SUBSET | B.UNION | B.DOMAIN | B.Uminus
+  | B.Seq | B.Len | B.Head | B.Tail
+  | B.Prime | B.StrongPrime | B.ENABLED | B.UNCHANGED
+  | B.Box _ | B.Diamond | B.Unprimable | B.Irregular -> Some 1
+  | B.Implies | B.Equiv | B.Conj | B.Disj | B.Eq | B.Neq
+  | B.Subseteq | B.Mem | B.Notmem | B.Setminus | B.Cap | B.Cup
+  | B.Plus | B.Minus | B.Times | B.Ratio | B.Quotient | B.Remainder
+  | B.Exp | B.Lteq | B.Lt | B.Gteq | B.Gt | B.Divides | B.Range
+  | B.BSeq | B.Cat | B.Append | B.SelectSeq
+  | B.Leadsto | B.Cdot | B.Actplus -> Some 2
+  | B.SubSeq -> Some 3
+  | B.OneArg | B.Extend | B.Print | B.PrintT | B.Assert
+  | B.JavaTime | B.TLCGet | B.TLCSet | B.Permutations
+  | B.SortSeq | B.RandomElement | B.Any | B.ToString -> None
+
+(* [check_builtin_arity b n]: the builtin [b] may be applied to [n] > 0
+   arguments *)
+let check_builtin_arity (b : B.builtin) (n : int) : unit =
+  match builtin_arity b with
+  | Some k when k = n -> ()
+  | Some 0 ->
+      refuse "the constant %s is applied to %d argument(s): this is not a \
+              TLA+ expression (an operator argument has the wrong arity)"
+        (B.builtin_to_string b) n
+  | Some k ->
+      refuse "the builtin operator %s is applied to %d argument(s) instead \
+              of %d: this is not a TLA+ expression (an operator argument \
+              has the wrong arity)" (B.builtin_to_string b) n k
+  | None -> ()  (* not supported: [slevel] refuses it *)
+
 (* Conjunctions and disjunctions are put in one canonical form: a flat
    `List (And, _)` (resp. `List (Or, _)`) with at least two elements.
    This identifies bulleted lists, infix operators and their nestings. *)
@@ -167,30 +206,65 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
   | Apply (op, args) ->
       let op = self d op in
       let args = List.map (self d) args in
+      let nargs = List.length args in
+      (* The head of an application must be an operator with [nargs]
+         parameters: a LAMBDA (a definition, after unfolding), a builtin
+         operator, a declared operator.  Anything else is not a TLA+
+         expression and is refused. *)
       begin match op.core with
-        | Lambda (vs, _) when List.length vs <> List.length args ->
-            refuse "an operator is applied to the wrong number of arguments"
-        | Internal B.Conj -> mk_junction And args e
-        | Internal B.Disj -> mk_junction Or args e
-        (* `[][A]_v` is `[]` applied to `[A]_v`, and likewise for
-           `<><<A>>_v`: the two parsers represent it differently (`Tsub`
-           or an application); one form is used here. *)
-        | Internal (B.Box true) ->
-            begin match args with
-              | [{core = Sub (Box, a, v)}] -> Tsub (Box, a, v) @@ e
-              | _ -> Apply (op, args) @@ e
+        | _ when nargs = 0 ->
+            begin match op.core with
+              | Lambda _ -> refuse "an operator is applied to no arguments"
+              | _ -> op
             end
-        | Internal B.Diamond ->
-            begin match args with
-              | [{core = Sub (Dia, a, v)}] -> Tsub (Dia, a, v) @@ e
-              | _ -> Apply (op, args) @@ e
-            end
-        | _ ->
+        | Lambda (vs, _) ->
+            if List.length vs <> nargs then
+              refuse "an operator is applied to the wrong number of arguments";
             (* [Subst.normalize] reduces the beta-redex *)
             begin
               try Subst.normalize op args @@ e
               with Failure msg -> refuse "cannot reduce an application (%s)" msg
             end
+        | Internal b ->
+            check_builtin_arity b nargs;
+            begin match b, args with
+              | B.Conj, _ -> mk_junction And args e
+              | B.Disj, _ -> mk_junction Or args e
+              (* `[][A]_v` is `[]` applied to `[A]_v`, and likewise for
+                 `<><<A>>_v`: the two parsers represent it differently
+                 (`Tsub` or an application); one form is used here. *)
+              | B.Box true, [{core = Sub (Box, a, v)}] -> Tsub (Box, a, v) @@ e
+              | B.Diamond, [{core = Sub (Dia, a, v)}] -> Tsub (Dia, a, v) @@ e
+              | _ -> Apply (op, args) @@ e
+            end
+        | Opaque _ ->
+            (* [slevel] knows the only form with a meaning, the
+               intermediate form of ENABLED *)
+            Apply (op, args) @@ e
+        | Ix m when m <= d ->
+            (* a parameter of an enclosing LAMBDA (inside the body of a
+               definition, before it is applied), or a bound identifier:
+               [slevel] refuses the latter *)
+            Apply (op, args) @@ e
+        | Ix m ->
+            let p = n - (m - d) in
+            if p < 0 || p >= n then refuse "internal error: dangling index";
+            begin match top.hyps.(p).core with
+              | Fresh (_, Shape_op k, _, _) when k = nargs ->
+                  Apply (op, args) @@ e
+              | Fresh (nm, Shape_op k, _, _) ->
+                  refuse "the operator %s, declared with %d parameter(s), is \
+                          applied to %d argument(s)" nm.core k nargs
+              | _ ->
+                  refuse "%s is not an operator, but it is applied to %d \
+                          argument(s): this is not a TLA+ expression (an \
+                          operator argument has the wrong arity)"
+                    (hyp_name top.hyps.(p)) nargs
+            end
+        | _ ->
+            refuse "an expression that is not an operator is applied to %d \
+                    argument(s): this is not a TLA+ expression (an operator \
+                    argument has the wrong arity)" nargs
       end
   | Let ([], b) -> self d b
   | Let (df :: dfs, b) ->
@@ -497,10 +571,11 @@ let combine (ls : int list) : int =
     refuse "an action-level expression occurs next to a temporal formula";
   m
 
-let const_operator (env : env) (m : int) : string option =
-  (* is the index [m] a declared CONSTANT operator (with parameters)? *)
+let const_operator (env : env) (m : int) : (string * int) option =
+  (* is the index [m] a declared CONSTANT operator (with parameters)?
+     Its name and its number of parameters. *)
   match (fst (lookup env m)).core with
-  | Fresh (nm, Shape_op _, Constant, _) -> Some nm.core
+  | Fresh (nm, Shape_op k, Constant, _) -> Some (nm.core, k)
   | _ -> None
 
 (* [slevel env e]: the level (0 constant, 1 state, 2 action, 3 temporal) of
@@ -545,7 +620,10 @@ let rec slevel (env : env) (e : expr) : int =
   | Apply ({core = Internal b}, args) -> slevel_builtin env b args
   | Apply ({core = Ix m}, args) ->
       begin match const_operator env m with
-        | Some nm ->
+        | Some (nm, k) ->
+            if k <> List.length args then
+              refuse "the operator %s, declared with %d parameter(s), is \
+                      applied to %d argument(s)" nm k (List.length args);
             let ls = List.map lv args in
             if List.mem 3 ls then
               refuse "the constant operator %s is applied to a temporal formula" nm;
@@ -657,7 +735,13 @@ and slevel_builtin env (b : B.builtin) (args : expr list) : int =
         refuse "a WITNESS step has introduced a witness that is not a constant";
       0
   | _, _ ->
-      if is_const_builtin b then combine (List.map lv args)
+      if is_const_builtin b then begin
+        (* a builtin constant applied to arguments, or a builtin operator
+           applied to the wrong number of arguments, is not an expression *)
+        if args = [] then refuse "a builtin operator is applied to no arguments";
+        check_builtin_arity b (List.length args);
+        combine (List.map lv args)
+      end
       else refuse "the builtin operator %s is not supported" (B.builtin_to_string b)
 
 let level_at_most (env : env) (what : string) (k : int) (e : expr) : unit =
@@ -777,9 +861,14 @@ let rec safepos (env : env) (i : int) (e : expr) : bool =
   else match e.core with
     | Ix _ -> true
     | Apply ({core = Internal b}, args) ->
-        is_const_builtin b && List.for_all (safepos env i) args
+        is_const_builtin b
+        && builtin_arity b = Some (List.length args) && args <> []
+        && List.for_all (safepos env i) args
     | Apply ({core = Ix m}, args) ->
-        const_operator env m <> None && List.for_all (safepos env i) args
+        begin match const_operator env m with
+          | Some (_, k) -> k = List.length args && List.for_all (safepos env i) args
+          | None -> false
+        end
     | If _ | List _ | SetEnum _ | Product _ | Tuple _ | FcnApp _ | Arrow _
     | Rect _ | Record _ | Except _ | Dot _ | Case _
     | Quant _ | Choose _ | SetSt _ | SetOf _ | Fcn _ ->
@@ -1941,6 +2030,30 @@ let%test_module "Expr.Tquant" = (module struct
     && level (env_of [fresh ~k:Action ~shp:(Shape_op 1) "A" ; variable "x"])
          (noprops (Apply (ix 2, [ix 1]))) = None
     && level xy (app B.Actplus [x ; y]) = None
+
+  (* TRUE(x), =(x, 0, y), Op(x, x) for a declared Op(_), x(y), (x = 0)(y) *)
+  let%test "ill-formed applications have no level and are not unfolded" =
+    let tt = noprops (Internal B.TRUE) in
+    let ops = env_of [fresh ~shp:(Shape_op 1) "Op" ; variable "x"] in
+    let refused env e = not (holds (fun () -> ignore (unf env e))) in
+    level xy (noprops (Apply (tt, [x]))) = None
+    && level xy (app B.Eq [x ; num 0 ; y]) = None
+    && level xy (app B.Neg [x ; y]) = None
+    && level xy (app B.Eq [x ; y]) = Some 1
+    && level ops (noprops (Apply (ix 2, [ix 1 ; ix 1]))) = None
+    && level ops (noprops (Apply (ix 2, [ix 1]))) = Some 1
+    && refused xy (noprops (Apply (tt, [x])))
+    && refused xy (app B.Eq [x ; num 0 ; y])
+    && refused xy (noprops (Apply (x, [y])))
+    && refused xy (noprops (Apply (equal x (num 0), [y])))
+    && refused ops (noprops (Apply (ix 2, [ix 1 ; ix 1])))
+    && not (refused ops (noprops (Apply (ix 2, [ix 1]))))
+
+  let%test "an ill-formed application is not a safe position" =
+    let env = { xy with loc = [variable "h"] } in
+    not (safepos env 1 (noprops (Apply (noprops (Internal B.TRUE), [ix 1]))))
+    && not (safepos env 1 (app B.Eq [ix 1 ; num 0 ; ix 2]))
+    && safepos env 1 (app B.Eq [ix 1 ; num 0])
 
   let%test "parameters have the level of their kind" =
     level (env_of [fresh "c"]) (ix 1) = Some 0
