@@ -1028,11 +1028,38 @@ let conj (e : expr) : expr list =
   | List (And, es) -> es
   | _ -> [e]
 
-(* a goal `A => G` is the goal `G` with the conjuncts of `A` as antecedents *)
+(* The readings of a formula as "antecedents => conclusion", from the
+   formula itself (no antecedent) to the complete splitting:
+     A => G   is the conclusion G under the conjuncts of A, and G is split
+              in turn, so that A => (B => C) has the antecedents A, B and
+              the conclusion C;
+     ~F       is F => FALSE.
+   Only the right-hand side of an implication is split, never A.
+
+   These are identities of TLA+, also for operands that are not Boolean,
+   in the semantics that tlapm uses (Isabelle/TLA+: `~F` and `F => FALSE`
+   are both IF F THEN FALSE ELSE TRUE; `A => (B => C)` and `A /\ B => C`
+   are both TRUE unless A and B are true, and then are "C is true").  So a
+   formula is true at a behavior iff its conclusion is true whenever all
+   its antecedents are, for each of these readings.  Every condition that
+   a rule puts on "the antecedents" applies to all the antecedents of the
+   reading that it uses. *)
+let splittings (g : expr) : (expr list * expr) list =
+  let rec spin ants g =
+    (List.rev ants, g) ::
+    begin match g.core with
+      | Apply ({core = Internal B.Implies}, [a ; b]) ->
+          spin (List.rev_append (conj a) ants) b
+      | Apply ({core = Internal B.Neg}, [a]) ->
+          spin (List.rev_append (conj a) ants) (Internal B.FALSE @@ g)
+      | _ -> []
+    end
+  in
+  spin [] g
+
+(* the complete splitting *)
 let split_goal (g : expr) : expr list * expr =
-  match g.core with
-  | Apply ({core = Internal B.Implies}, [a ; b]) -> (conj a, b)
-  | _ -> ([], g)
+  List.nth (splittings g) (List.length (splittings g) - 1)
 
 
 (****************************************************************************)
@@ -1509,7 +1536,11 @@ let rule_eei_eq (v : view) : string =
       let eqs = ref [] in
       let bad = List.filter begin fun h ->
         match boxed_equation k h with
-        | Some (i, t) -> eqs := (i, t) :: !eqs; false
+        | Some (i, t) ->
+            (* the same hypothesis stated twice counts once *)
+            if not (List.exists (fun (j, u) -> j = i && eq t u) !eqs) then
+              eqs := (i, t) :: !eqs;
+            false
         | None -> not (mem_eq h fa || side_hyp av k h)
       end sf.shyps in
       match bad with
@@ -1577,12 +1608,12 @@ let rule_eeintro (v : view) : string =
 let rule_eee (v : view) : string =
   let (ants, g0) = split_goal v.goal in
   let av = available v ants in
+  (* an available fact \EE x : F, or B1 => (... => \EE x : F) all of whose
+     antecedents are available *)
   let es = List.filter_map begin fun a ->
-    match a.core with
-    | Tquant (Exists, xs, body) -> Some (a, xs, body)
-    | Apply ({core = Internal B.Implies},
-             [b ; {core = Tquant (Exists, xs, body)} as q])
-          when List.for_all (has_avail av) (conj b) ->
+    match split_goal a with
+    | (bs, ({core = Tquant (Exists, xs, body)} as q))
+          when List.for_all (has_avail av) bs ->
         Some (q, xs, body)
     | _ -> None
   end av in
@@ -1730,14 +1761,16 @@ let rule_aae (v : view) : string =
             (List.filter_map (function Error s -> Some s | Ok _ -> None) results))
     end
   in
-  let (ants, g0) = split_goal v.goal in
-  match attempt (ants, g0) with
-  | Ok how -> how
-  | Error why ->
-      if ants = [] then refuse "%s" why
-      else begin match attempt ([], v.goal) with
-        | Ok how -> how
-        | Error _ -> refuse "%s" why
+  (* The instance may itself be an implication or a negation: every
+     reading of the goal is tried, the complete splitting first.  If the
+     conclusion of one reading is an instance, the goal holds. *)
+  let results = List.rev_map attempt (splittings v.goal) in
+  match first_some (function Ok how -> Some how | Error _ -> None) results with
+  | Some how -> how
+  | None ->
+      begin match results with
+        | Error why :: _ -> refuse "%s" why
+        | _ -> refuse "internal error: no reading of the goal"
       end
 
 (* [is_var i e]: [e] is the bound variable with index [i] *)
