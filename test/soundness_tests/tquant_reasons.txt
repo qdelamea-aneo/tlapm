@@ -54,7 +54,7 @@ tquant_history_operator_param_stest.tla|1|EEHistory does not apply.*application 
 tquant_history_primed_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_subscript_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_unchanged_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
-tquant_history_wrong_subscript_stest.tla|1|EEHistory does not apply.*is not of the form v' # v
+tquant_history_wrong_subscript_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_no_rule_match_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
 tquant_prophecy_guard_mentions_p_stest.tla|1|EEProphecy does not apply.*the guard.*mentions the variable p
 tquant_prophecy_no_premise_stest.tla|1|EEProphecy does not apply.*is not among the usable facts and goal antecedents
@@ -86,3 +86,11 @@ tquant_eeelim_curried_extra_hyp_stest.tla|1|EEElim does not apply.*the hypothesi
 tquant_eeelim_curried_fact_premise_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
 tquant_aaelim_consequent_stest.tla|1|AAElim does not apply.*is not an instance of the body
 tquant_aaintro_negated_other_hyp_stest.tla|1|AAIntro does not apply.*its hypothesis.*is neither an antecedent of the body
+tquant_history_extra_conjunct_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_unchanged_positive_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_double_negation_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_changes_other_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_not_equal_other_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_self_update_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
+tquant_history_two_updates_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_unprimed_update_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
