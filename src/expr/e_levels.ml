@@ -440,7 +440,14 @@ class virtual ['s] level_computation = object (self : 'self)
         | Apply ({core=Opaque name} as op, args) ->
             (* case of opaque operator with arity <_, ... > . *)
             let arity = List.length args in
-            let level_info = make_level_info_arity 0 arity in
+            (* `ENABLED` and `\cdot` of an instantiated module (see
+            `E_action.enabled_op_name` and `E_action.cdot_op_name`) keep
+            their level. *)
+            let level = match name with
+                | "EnabledWrapper" -> 1
+                | "CdotWrapper" -> 2
+                | _ -> 0 in
+            let level_info = make_level_info_arity level arity in
             let op = assign op exprlevel level_info in
             apply_operator op args
         | Opaque name ->
@@ -492,7 +499,16 @@ class virtual ['s] level_computation = object (self : 'self)
             let vs_list = List.map (fun (v, shp) -> v.core) vs in
             let vs_set = StringSet.of_list vs_list in
             (* combine level arg info *)
-            let level_args = StringSet.diff e_level_args vs_set in
+            (* The arguments are identified by name.  After instantiation, a
+            parameter can have the name of an operator declared outside, on
+            which the level of `e` can depend. Such a name is kept. *)
+            let shadows v = Dq.find ~backwards:true cx (fun h ->
+                match h.core with
+                | Fresh (nm, _, _, _) -> nm.core = v
+                | _ -> false) <> None in
+            let level_args = StringSet.filter
+                (fun v -> not (StringSet.mem v vs_set) || shadows v)
+                e_level_args in
             (* weights *)
             let level_weights = List.map
                 (fun v -> StringSet.mem v e_level_args)
