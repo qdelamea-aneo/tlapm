@@ -87,8 +87,24 @@ let refuse fmt = Format.kasprintf (fun s -> raise (Refuse s)) fmt
    made of the `p` hypotheses that precede it. *)
 type top = {
   hyps : hyp array ;
-  bodies : expr option Lazy.t array ;
+  bodies : (expr * int) option Lazy.t array ;  (* with the cost, see [spend] *)
+  mutable fuel : int ;
 }
+
+(* Unfolding can produce a formula whose size is exponential in the size
+   of the module (D1 == <<D0, D0>>, D2 == <<D1, D1>>, ...).  The number of
+   nodes that [unfold] may visit or copy for one obligation is bounded, so
+   that such an obligation is refused quickly, for a stated reason, and
+   with the same verdict on every run (and not when tlapm's wall-clock
+   watchdog happens to fire).  The exception is not [Refuse]: no handler
+   below may take it for the failure of one alternative and go on. *)
+exception Too_large
+
+let max_unfold_nodes = 3_000_000
+
+let spend (top : top) (k : int) : unit =
+  top.fuel <- top.fuel - k;
+  if top.fuel < 0 then raise Too_large
 
 let enabled_wrapper = "EnabledWrapper"  (* see `E_action.enabled_op_name` *)
 let cdot_wrapper = "CdotWrapper"  (* see `E_action.cdot_op_name` *)
@@ -109,6 +125,45 @@ let unditto (bs : bounds) : bounds =
 let is_true e = match e.core with
   | Internal B.TRUE -> true
   | _ -> false
+
+(* The number of arguments of a builtin operator, 0 for a builtin constant
+   (`TRUE`, `Nat`, ...); [None] for the operators of the module TLC, which
+   are not supported.  An application of a builtin to another number of
+   arguments is not a TLA+ expression (tlapm's own parser lets some of
+   them through: it does not check the arity of operator arguments). *)
+let builtin_arity (b : B.builtin) : int option =
+  match b with
+  | B.TRUE | B.FALSE | B.STRING | B.BOOLEAN
+  | B.Nat | B.Int | B.Real | B.Infinity -> Some 0
+  | B.Neg | B.SUBSET | B.UNION | B.DOMAIN | B.Uminus
+  | B.Seq | B.Len | B.Head | B.Tail
+  | B.Prime | B.StrongPrime | B.ENABLED | B.UNCHANGED
+  | B.Box _ | B.Diamond | B.Unprimable | B.Irregular -> Some 1
+  | B.Implies | B.Equiv | B.Conj | B.Disj | B.Eq | B.Neq
+  | B.Subseteq | B.Mem | B.Notmem | B.Setminus | B.Cap | B.Cup
+  | B.Plus | B.Minus | B.Times | B.Ratio | B.Quotient | B.Remainder
+  | B.Exp | B.Lteq | B.Lt | B.Gteq | B.Gt | B.Divides | B.Range
+  | B.BSeq | B.Cat | B.Append | B.SelectSeq
+  | B.Leadsto | B.Cdot | B.Actplus -> Some 2
+  | B.SubSeq -> Some 3
+  | B.OneArg | B.Extend | B.Print | B.PrintT | B.Assert
+  | B.JavaTime | B.TLCGet | B.TLCSet | B.Permutations
+  | B.SortSeq | B.RandomElement | B.Any | B.ToString -> None
+
+(* [check_builtin_arity b n]: the builtin [b] may be applied to [n] > 0
+   arguments *)
+let check_builtin_arity (b : B.builtin) (n : int) : unit =
+  match builtin_arity b with
+  | Some k when k = n -> ()
+  | Some 0 ->
+      refuse "the constant %s is applied to %d argument(s): this is not a \
+              TLA+ expression (an operator argument has the wrong arity)"
+        (B.builtin_to_string b) n
+  | Some k ->
+      refuse "the builtin operator %s is applied to %d argument(s) instead \
+              of %d: this is not a TLA+ expression (an operator argument \
+              has the wrong arity)" (B.builtin_to_string b) n k
+  | None -> ()  (* not supported: [slevel] refuses it *)
 
 (* Conjunctions and disjunctions are put in one canonical form: a flat
    `List (And, _)` (resp. `List (Or, _)`) with at least two elements.
@@ -133,6 +188,7 @@ let mk_junction (b : bullet) (es : expr list) (at : expr) : expr =
    no `Parens`, no beta-redex. *)
 let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
   let self = unfold top n in
+  spend top 1;
   match e.core with
   | Ix m ->
       if m <= d then e
@@ -149,7 +205,10 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
             refuse "the internal operator %s cannot be unfolded" nm.core
         | Defn ({core = Operator _ | Bpragma _}, _, _, _) ->
             begin match Lazy.force top.bodies.(p) with
-              | Some b -> Subst.app_expr (Subst.shift m) b
+              | Some (b, cost) ->
+                  (* the body is copied: [cost] is at least its size *)
+                  spend top cost;
+                  Subst.app_expr (Subst.shift m) b
               | None -> refuse "internal error: definition without a body"
             end
         | Defn ({core = Recursive (nm, _)}, _, _, _) ->
@@ -167,30 +226,73 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
   | Apply (op, args) ->
       let op = self d op in
       let args = List.map (self d) args in
+      let nargs = List.length args in
+      (* The head of an application must be an operator with [nargs]
+         parameters: a LAMBDA (a definition, after unfolding), a builtin
+         operator, a declared operator.  Anything else is not a TLA+
+         expression and is refused. *)
       begin match op.core with
-        | Lambda (vs, _) when List.length vs <> List.length args ->
-            refuse "an operator is applied to the wrong number of arguments"
-        | Internal B.Conj -> mk_junction And args e
-        | Internal B.Disj -> mk_junction Or args e
-        (* `[][A]_v` is `[]` applied to `[A]_v`, and likewise for
-           `<><<A>>_v`: the two parsers represent it differently (`Tsub`
-           or an application); one form is used here. *)
-        | Internal (B.Box true) ->
-            begin match args with
-              | [{core = Sub (Box, a, v)}] -> Tsub (Box, a, v) @@ e
-              | _ -> Apply (op, args) @@ e
+        | _ when nargs = 0 ->
+            begin match op.core with
+              | Lambda _ -> refuse "an operator is applied to no arguments"
+              | _ -> op
             end
-        | Internal B.Diamond ->
-            begin match args with
-              | [{core = Sub (Dia, a, v)}] -> Tsub (Dia, a, v) @@ e
-              | _ -> Apply (op, args) @@ e
-            end
-        | _ ->
-            (* [Subst.normalize] reduces the beta-redex *)
-            begin
+        | Lambda (vs, _) ->
+            if List.length vs <> nargs then
+              refuse "an operator is applied to the wrong number of arguments";
+            (* [Subst.normalize] reduces the beta-redex.  The result is
+               unfolded again: the substitution of the arguments can make
+               new conjunctions inside conjunctions, `[]` applied to
+               `[A]_v`, and applications of the arguments that were
+               passed for operator parameters; the second pass puts the
+               former in canonical form and checks the latter.  (The
+               result contains no definition and no redex, so that this
+               pass only rebuilds it.) *)
+            let r =
               try Subst.normalize op args @@ e
               with Failure msg -> refuse "cannot reduce an application (%s)" msg
+            in
+            self d r
+        | Internal b ->
+            check_builtin_arity b nargs;
+            begin match b, args with
+              | B.Conj, _ -> mk_junction And args e
+              | B.Disj, _ -> mk_junction Or args e
+              (* `[][A]_v` is `[]` applied to `[A]_v`, and likewise for
+                 `<><<A>>_v`: the two parsers represent it differently
+                 (`Tsub` or an application); one form is used here. *)
+              | B.Box true, [{core = Sub (Box, a, v)}] -> Tsub (Box, a, v) @@ e
+              | B.Diamond, [{core = Sub (Dia, a, v)}] -> Tsub (Dia, a, v) @@ e
+              | _ -> Apply (op, args) @@ e
             end
+        | Opaque _ ->
+            (* [slevel] knows the only form with a meaning, the
+               intermediate form of ENABLED *)
+            Apply (op, args) @@ e
+        | Ix m when m <= d ->
+            (* a parameter of an enclosing LAMBDA (inside the body of a
+               definition, before it is applied), or a bound identifier:
+               [slevel] refuses the latter *)
+            Apply (op, args) @@ e
+        | Ix m ->
+            let p = n - (m - d) in
+            if p < 0 || p >= n then refuse "internal error: dangling index";
+            begin match top.hyps.(p).core with
+              | Fresh (_, Shape_op k, _, _) when k = nargs ->
+                  Apply (op, args) @@ e
+              | Fresh (nm, Shape_op k, _, _) ->
+                  refuse "the operator %s, declared with %d parameter(s), is \
+                          applied to %d argument(s)" nm.core k nargs
+              | _ ->
+                  refuse "%s is not an operator, but it is applied to %d \
+                          argument(s): this is not a TLA+ expression (an \
+                          operator argument has the wrong arity)"
+                    (hyp_name top.hyps.(p)) nargs
+            end
+        | _ ->
+            refuse "an expression that is not an operator is applied to %d \
+                    argument(s): this is not a TLA+ expression (an operator \
+                    argument has the wrong arity)" nargs
       end
   | Let ([], b) -> self d b
   | Let (df :: dfs, b) ->
@@ -293,10 +395,17 @@ let make_top (cx : hyp Dq.dq) : top =
     bodies = Array.mapi begin fun p h ->
       lazy begin match h.core with
         | Defn ({core = Operator (_, b) | Bpragma (_, b, _)}, _, _, _) ->
-            Some (unfold (Lazy.force top) p 0 b)
+            (* Every node of the unfolded body has been visited by
+               [unfold] or paid for as part of a copy, so that the fuel
+               spent is at least the size of the body. *)
+            let top = Lazy.force top in
+            let before = top.fuel in
+            let b = unfold top p 0 b in
+            Some (b, before - top.fuel)
         | _ -> None
       end
     end hyps ;
+    fuel = max_unfold_nodes ;
   } in
   Lazy.force top
 
@@ -334,7 +443,9 @@ let show (env : env) (e : expr) : string =
   try
     let s = Format.asprintf "@[<hov2>%a@]" (Fmt.pp_print_expr (cx_of env, Ctx.dot)) e in
     if String.length s > 1500 then String.sub s 0 1500 ^ " ..." else s
-  with _ -> "<formula that cannot be printed>"
+  with
+  | (Util.Internal_timeout | Stack_overflow | Out_of_memory) as e -> raise e
+  | _ -> "<formula that cannot be printed>"
 
 (* the hypothesis that the index [m] denotes, with its position in the
    obligation's context if it is not local *)
@@ -410,14 +521,18 @@ let parts (e : expr) : (hyp list * expr) list =
   | QuantTuply _ | ChooseTuply _ | SetStTuply _ | SetOfTuply _ | FcnTuply _ ->
       refuse "internal error: expression is not unfolded"
 
-(* Does one of the [k] innermost local hypotheses of the context of [e]
-   occur in [e]? *)
-let occurs_locals (k : int) (e : expr) : bool =
+(* Does one of the local hypotheses number [lo + 1] to [hi] of the context
+   of [e] (counted from the innermost one, which is number 1) occur in [e]? *)
+let occurs_range (lo : int) (hi : int) (e : expr) : bool =
   let rec go d e = match e.core with
-    | Ix m -> d < m && m <= d + k
+    | Ix m -> d + lo < m && m <= d + hi
     | _ -> List.exists (fun (bs, c) -> go (d + List.length bs) c) (parts e)
   in
   go 0 e
+
+(* Does one of the [k] innermost local hypotheses of the context of [e]
+   occur in [e]? *)
+let occurs_locals (k : int) (e : expr) : bool = occurs_range 0 k e
 
 (* [lower k e]: [e] moved out of the scope of its [k] innermost local
    hypotheses, if it does not mention them. *)
@@ -425,6 +540,15 @@ let lower (k : int) (e : expr) : expr option =
   if k = 0 then Some e
   else if occurs_locals k e then None
   else Some (Subst.app_expr (Subst.shift (- k)) e)
+
+(* [lower_under k j e]: [e] with the [j] local hypotheses that come just
+   outside its [k] innermost ones removed from its context, if it does not
+   mention them.  The [k] innermost ones stay. *)
+let lower_under (k : int) (j : int) (e : expr) : expr option =
+  if j = 0 then Some e
+  else if k = 0 then lower j e
+  else if occurs_range k (k + j) e then None
+  else Some (Subst.app_expr (Subst.bumpn k (Subst.shift (- j))) e)
 
 let lift (k : int) (e : expr) : expr =
   if k = 0 then e else Subst.app_expr (Subst.shift k) e
@@ -497,10 +621,11 @@ let combine (ls : int list) : int =
     refuse "an action-level expression occurs next to a temporal formula";
   m
 
-let const_operator (env : env) (m : int) : string option =
-  (* is the index [m] a declared CONSTANT operator (with parameters)? *)
+let const_operator (env : env) (m : int) : (string * int) option =
+  (* is the index [m] a declared CONSTANT operator (with parameters)?
+     Its name and its number of parameters. *)
   match (fst (lookup env m)).core with
-  | Fresh (nm, Shape_op _, Constant, _) -> Some nm.core
+  | Fresh (nm, Shape_op k, Constant, _) -> Some (nm.core, k)
   | _ -> None
 
 (* [slevel env e]: the level (0 constant, 1 state, 2 action, 3 temporal) of
@@ -545,7 +670,10 @@ let rec slevel (env : env) (e : expr) : int =
   | Apply ({core = Internal b}, args) -> slevel_builtin env b args
   | Apply ({core = Ix m}, args) ->
       begin match const_operator env m with
-        | Some nm ->
+        | Some (nm, k) ->
+            if k <> List.length args then
+              refuse "the operator %s, declared with %d parameter(s), is \
+                      applied to %d argument(s)" nm k (List.length args);
             let ls = List.map lv args in
             if List.mem 3 ls then
               refuse "the constant operator %s is applied to a temporal formula" nm;
@@ -610,12 +738,22 @@ and sub_levels env a v =
 
 (* `ENABLED` after "lambdification" (done when a module is instantiated):
    the primed variables of the action have become the parameters of a
-   LAMBDA. *)
+   LAMBDA, so that no prime is left in a body that comes from a legal
+   module.  The expression is then a state predicate: its value depends on
+   the current state only.  A body of level 2 still contains a prime (of an
+   expression that was substituted for a constant of the instantiated
+   module, for instance): that prime is not bound by the ENABLED, the
+   expression is an action, and it is refused. *)
 and slevel_enabled_lambda env vs b =
   if List.exists (fun (_, shp) -> shp <> Shape_expr) vs then
     refuse "unsupported form of ENABLED";
   let env = push env (List.map (fun (v, _) -> rigid_hyp v) vs) in
-  if slevel env b > 2 then refuse "ENABLED is applied to a temporal formula";
+  let l = slevel env b in
+  if l > 2 then refuse "ENABLED is applied to a temporal formula";
+  if l > 1 then
+    refuse "an ENABLED formula of an instantiated module contains a prime \
+            that the ENABLED does not bind (an action-level expression was \
+            substituted for a constant or a variable of the module)";
   1
 
 and slevel_builtin env (b : B.builtin) (args : expr list) : int =
@@ -647,7 +785,13 @@ and slevel_builtin env (b : B.builtin) (args : expr list) : int =
         refuse "a WITNESS step has introduced a witness that is not a constant";
       0
   | _, _ ->
-      if is_const_builtin b then combine (List.map lv args)
+      if is_const_builtin b then begin
+        (* a builtin constant applied to arguments, or a builtin operator
+           applied to the wrong number of arguments, is not an expression *)
+        if args = [] then refuse "a builtin operator is applied to no arguments";
+        check_builtin_arity b (List.length args);
+        combine (List.map lv args)
+      end
       else refuse "the builtin operator %s is not supported" (B.builtin_to_string b)
 
 let level_at_most (env : env) (what : string) (k : int) (e : expr) : unit =
@@ -767,9 +911,14 @@ let rec safepos (env : env) (i : int) (e : expr) : bool =
   else match e.core with
     | Ix _ -> true
     | Apply ({core = Internal b}, args) ->
-        is_const_builtin b && List.for_all (safepos env i) args
+        is_const_builtin b
+        && builtin_arity b = Some (List.length args) && args <> []
+        && List.for_all (safepos env i) args
     | Apply ({core = Ix m}, args) ->
-        const_operator env m <> None && List.for_all (safepos env i) args
+        begin match const_operator env m with
+          | Some (_, k) -> k = List.length args && List.for_all (safepos env i) args
+          | None -> false
+        end
     | If _ | List _ | SetEnum _ | Product _ | Tuple _ | FcnApp _ | Arrow _
     | Rect _ | Record _ | Except _ | Dot _ | Case _
     | Quant _ | Choose _ | SetSt _ | SetOf _ | Fcn _ ->
@@ -879,11 +1028,38 @@ let conj (e : expr) : expr list =
   | List (And, es) -> es
   | _ -> [e]
 
-(* a goal `A => G` is the goal `G` with the conjuncts of `A` as antecedents *)
+(* The readings of a formula as "antecedents => conclusion", from the
+   formula itself (no antecedent) to the complete splitting:
+     A => G   is the conclusion G under the conjuncts of A, and G is split
+              in turn, so that A => (B => C) has the antecedents A, B and
+              the conclusion C;
+     ~F       is F => FALSE.
+   Only the right-hand side of an implication is split, never A.
+
+   These are identities of TLA+, also for operands that are not Boolean,
+   in the semantics that tlapm uses (Isabelle/TLA+: `~F` and `F => FALSE`
+   are both IF F THEN FALSE ELSE TRUE; `A => (B => C)` and `A /\ B => C`
+   are both TRUE unless A and B are true, and then are "C is true").  So a
+   formula is true at a behavior iff its conclusion is true whenever all
+   its antecedents are, for each of these readings.  Every condition that
+   a rule puts on "the antecedents" applies to all the antecedents of the
+   reading that it uses. *)
+let splittings (g : expr) : (expr list * expr) list =
+  let rec spin ants g =
+    (List.rev ants, g) ::
+    begin match g.core with
+      | Apply ({core = Internal B.Implies}, [a ; b]) ->
+          spin (List.rev_append (conj a) ants) b
+      | Apply ({core = Internal B.Neg}, [a]) ->
+          spin (List.rev_append (conj a) ants) (Internal B.FALSE @@ g)
+      | _ -> []
+    end
+  in
+  spin [] g
+
+(* the complete splitting *)
 let split_goal (g : expr) : expr list * expr =
-  match g.core with
-  | Apply ({core = Internal B.Implies}, [a ; b]) -> (conj a, b)
-  | _ -> ([], g)
+  List.nth (splittings g) (List.length (splittings g) - 1)
 
 
 (****************************************************************************)
@@ -906,9 +1082,23 @@ type view = {
   facts : fact list ;
 }
 
+(* A tuple declaration (PICK <<c, d>> \in S, TAKE, NEW with a tuple)
+   declares several identifiers in one hypothesis, and its domain is an
+   assumption that this module does not inspect.  No rule is applied to an
+   obligation that has one in its context. *)
+let refuse_tuply (h : hyp) =
+  match h.core with
+  | FreshTuply (nms, _) ->
+      refuse "the context contains the tuple declaration <<%s>> (from PICK, \
+              TAKE or NEW with a tuple), which the rules for temporal \
+              quantifiers do not support"
+        (String.concat ", " (List.map (fun (nm : Util.hint) -> nm.core) nms))
+  | _ -> ()
+
 let make_view (sq : sequent) : view =
   let top = make_top sq.context in
   let size = Array.length top.hyps in
+  Array.iter refuse_tuply top.hyps;
   let facts = ref [] in
   Array.iteri begin fun p h ->
     match h.core with
@@ -978,21 +1168,28 @@ let check_assumptions ~(need_si : bool) (v : view) : unit =
       end
     end
   end v.facts;
-  if need_si then
-    Array.iteri begin fun p h ->
-      match h.core with
-      | Fresh (nm, _, _, Bounded (dom, _)) ->
-          let env = { top = v.vtop ; n = p ; loc = [] } in
-          begin
-            try
-              let dom = unfold v.vtop p 0 dom in
-              if slevel env dom > 1 then refuse "it is not a state-level expression"
-            with Refuse msg ->
-              refuse "the domain@ @[%s@]@ of the declaration of %s in the context \
-                      cannot be accepted: %s" (show env dom) nm.core msg
-          end
-      | _ -> ()
-    end v.vtop.hyps
+  (* Every kind of hypothesis is either inspected or refused: a `Fact` is
+     inspected above; the domain of a bounded declaration is an assumption
+     too (`c \in S`); a tuple declaration is refused; a declaration without
+     domain and a definition assert nothing (a definition is inspected
+     where it is used, by unfolding). *)
+  Array.iteri begin fun p h ->
+    match h.core with
+    | Fresh (nm, _, _, Bounded (dom, _)) ->
+        let env = { top = v.vtop ; n = p ; loc = [] } in
+        begin
+          try
+            let dom = unfold v.vtop p 0 dom in
+            wf env dom;
+            if need_si && slevel env dom > 1 then
+              refuse "it is not a state-level expression"
+          with Refuse msg ->
+            refuse "the domain@ @[%s@]@ of the declaration of %s in the context \
+                    cannot be accepted: %s" (show env dom) nm.core msg
+        end
+    | FreshTuply _ -> refuse_tuply h
+    | Fresh (_, _, _, Unbounded) | Flex _ | Defn _ | Fact _ -> ()
+  end v.vtop.hyps
 
 let clean_ctx (v : view) : unit = check_assumptions ~need_si:true v
 let wf_ctx (v : view) : unit = check_assumptions ~need_si:false v
@@ -1012,12 +1209,31 @@ let check_si (v : view) (what : string) (e : expr) : unit =
 (* Sequent facts                                                            *)
 (****************************************************************************)
 
-(* A visible fact `ASSUME NEW VARIABLE x1, ..., xk, H1, ..., Hm PROVE C` in
-   normal form: the hypotheses are the conjuncts of the Hi, and those of A
-   when C is `A => C'`; the conclusion is C' (or C).  Everything lives in
-   the context of the obligation extended with x1 ... xk. *)
+(* A visible fact
+     ASSUME P1, ..., Pj, NEW VARIABLE x1, ..., xk, H1, ..., Hm PROVE C
+   in normal form: the hypotheses are the conjuncts of the Hi, and those of
+   A when C is `A => C'`; the conclusion is C' (or C).  They live in the
+   context of the obligation extended with x1 ... xk.
+
+   The leading hypotheses P1 ... Pj (j is usually 0) are what a lemma of an
+   instantiated module gets in front of its own hypotheses when that module
+   has an ASSUME.  They are in the scope of no xi, so they cannot mention
+   them; [lead] has their conjuncts, in the context of the obligation.
+   Meaning of the fact at a behavior s: if P1 ... Pj hold at s, then for
+   all values of the xi (behaviors that differ from s only by x1 ... xk)
+   the Hi imply C.  A rule uses the fact at some behavior t (the current
+   one, or the one where the eliminated variables have their values) and
+   must know that the Pi hold at t.  This is what it already has to know
+   of a side hypothesis, a hypothesis Hi that does not mention the xi: so
+   the Pi are accepted on the same condition, to be available (usable
+   facts or goal antecedents), and the conditions that the rule puts on
+   the assumptions of the context and on the antecedents are the ones
+   that make an available fact that does not mention the xi hold at t.
+   A leading hypothesis is not matched with anything else (a conjunct of
+   the quantified formula, for instance). *)
 type seqfact = {
   sfact : fact ;
+  lead : expr list ;
   xs : Util.hint list ;
   shyps : expr list ;
   concl : expr ;
@@ -1027,19 +1243,53 @@ let sequent_fact (f : fact) : (seqfact, string) result =
   match Lazy.force f.unf with
   | Error msg -> Error ("it cannot be analysed: " ^ msg)
   | Ok {core = Sequent sq} ->
+      (* the j-th hypothesis of the sequent is in the scope of the j - 1
+         hypotheses before it, facts included; a fact is never referred to *)
+      let dangling = Error "internal error: reference to a hypothesis" in
+      let rec leading j acc = function
+        | {core = Fact (h, _, _)} :: hs ->
+            begin match lower j h with
+              | Some h -> leading (j + 1) (List.rev_append (conj h) acc) hs
+              | None -> dangling
+            end
+        | hs -> Ok (j, List.rev acc, hs)
+      in
       let rec flexes acc = function
         | {core = Flex x} :: hs -> flexes (x :: acc) hs
         | hs -> (List.rev acc, hs)
       in
-      let (xs, rest) = flexes [] (Dq.to_list sq.context) in
-      if xs = [] then Error "it does not start with NEW VARIABLE declarations"
-      else begin
-        let rec hyps j acc = function
-          | [] -> Ok (j, List.rev acc)
+      let declares_variable hs =
+        List.exists (fun h -> match h.core with Flex _ -> true | _ -> false) hs in
+      begin match leading 0 [] (Dq.to_list sq.context) with
+      | Error msg -> Error msg
+      | Ok (j, lead, rest) ->
+      let (xs, rest) = flexes [] rest in
+      let k = List.length xs in
+      if xs = [] then begin
+        match rest with
+        | ({core = Fresh (nm, _, _, _)} :: _) when declares_variable rest ->
+            Error (Printf.sprintf
+              "it declares %s before the declaration of its variables \
+               (NEW VARIABLE); only hypotheses may come before them.  \
+               Restate it for the value of %s at hand as a step of the \
+               current proof, of the form ASSUME NEW VARIABLE x PROVE \
+               F => G, prove that step from this fact, and cite the step"
+              nm.core nm.core)
+        | _ -> Error "it does not declare variables (NEW VARIABLE) first"
+      end else begin
+        (* a hypothesis after the variables: out of the scope of the [l]
+           facts before it, then of the [j] leading hypotheses *)
+        let settle l h =
+          match lower l h with
+          | None -> None
+          | Some h -> lower_under k j h
+        in
+        let rec hyps l acc = function
+          | [] -> Ok (l, List.rev acc)
           | {core = Fact (h, _, _)} :: hs ->
-              begin match lower j h with
-                | Some h -> hyps (j + 1) (List.rev_append (conj h) acc) hs
-                | None -> Error "internal error: reference to a hypothesis"
+              begin match settle l h with
+                | Some h -> hyps (l + 1) (List.rev_append (conj h) acc) hs
+                | None -> dangling
               end
           | _ ->
               Error "it declares something else than variables (NEW VARIABLE) \
@@ -1048,12 +1298,14 @@ let sequent_fact (f : fact) : (seqfact, string) result =
         match hyps 0 [] rest with
         | Error msg -> Error msg
         | Ok (m, hs) ->
-            begin match lower m sq.active with
-              | None -> Error "internal error: reference to a hypothesis"
+            begin match settle m sq.active with
+              | None -> dangling
               | Some c ->
                   let (ants, c) = split_goal c in
-                  Ok { sfact = f ; xs = xs ; shyps = hs @ ants ; concl = c }
+                  Ok { sfact = f ; lead = lead ; xs = xs ;
+                       shyps = hs @ ants ; concl = c }
             end
+      end
       end
   | Ok _ -> Error "it is not an ASSUME / PROVE"
 
@@ -1088,6 +1340,17 @@ let side_hyp (av : expr list) (k : int) (h : expr) : bool =
   match lower k h with
   | Some h -> has_avail av h
   | None -> false
+
+(* a leading hypothesis of S (see [seqfact]) that is not available *)
+let missing_lead (av : expr list) (sf : seqfact) : expr option =
+  List.find_opt (fun h -> not (has_avail av h)) sf.lead
+
+let lead_reason (shown : string) : string =
+  Format.asprintf
+    "its hypothesis@ @[%s@],@ which comes before the declaration of its \
+     variables, is not a usable fact (or goal antecedent): cite the fact \
+     that provides it (for a lemma of an instantiated module, the \
+     assumption of that module)" shown
 
 let first_some (f : 'a -> 'b option) (xs : 'a list) : 'b option =
   List.fold_left (fun acc x -> match acc with Some _ -> acc | None -> f x) None xs
@@ -1144,23 +1407,84 @@ let show_witness (v : view) (xs : Util.hint list) (ps : int list) : string =
     (List.map2 (fun x p -> x.core ^ " <- " ^ var_name v p) xs ps)
 
 (* Searches declared variables [ps] such that [accept (body[ps/xs])].
-   The variables are pairwise distinct and do not occur in [quant]
-   (the quantified formula, unfolded). *)
+   The variables are pairwise distinct and do not occur in [quant] (the
+   quantified formula, unfolded).
+
+   The verdict on a list [ps] is, as it has always been, the test
+   [accept] applied to the instance of the WHOLE body, computed by
+   substitution; and before that test [ps] is checked again to be made of
+   pairwise distinct variables that do not occur in [quant].  The rest of
+   this function only chooses which lists to try, and in which order: it
+   cannot make a list acceptable.  It prunes with two necessary
+   conditions for [accept]:
+   - [targets]: formulas of the context of the obligation such that every
+     declared variable that occurs in an accepted instance occurs in one of
+     them.  A bound variable that occurs in the body can therefore only be
+     replaced by a variable that occurs in a target.
+   - [pieces]: subformulas of the body, each with a test that its instance
+     passes whenever the instance of the body is accepted.  The bound
+     variables are chosen one by one, and a piece is tested as soon as all
+     the bound variables that it mentions are chosen.
+   At most [max_witness_candidates] tests are made. *)
 let find_witness (v : view) (quant : expr) (xs : Util.hint list) (body : expr)
+      ~(targets : expr list) ~(pieces : (expr * (expr -> bool)) list)
       (accept : expr -> bool) : int list option =
   let k = List.length xs in
   let cands = fresh_variables v quant in
-  let nc = List.length cands in
-  let count =
-    let rec f i acc = if i = k then acc else
-        if acc > max_witness_candidates then acc else f (i + 1) (acc * (nc - i)) in
-    f 0 1
+  let in_targets =
+    List.fold_left (fun acc t -> IntSet.union acc (tops v.env0 t))
+      IntSet.empty targets in
+  (* the bound variable number [j] (0 for the first one of the quantifier)
+     has the index [k - j] in the body *)
+  let mentions e j = occurs (k - j) e in
+  let cands_for =
+    Array.init k begin fun j ->
+      if mentions body j then List.filter (fun p -> IntSet.mem p in_targets) cands
+      else cands
+    end in
+  (* a piece is tested when its last bound variable is chosen *)
+  let pieces = List.filter_map begin fun (c, test) ->
+    let js = List.filter (mentions c) (List.init k (fun j -> j)) in
+    match List.rev js with
+    | [] -> None
+    | last :: _ -> Some (last, c, test)
+  end pieces in
+  let tests = ref 0 in
+  let tick () =
+    incr tests;
+    if !tests > max_witness_candidates then
+      refuse "the search for witness variables was given up after %d attempts \
+              (%d declared variables for %d bound variables)"
+        max_witness_candidates (List.length cands) k
   in
-  if count > max_witness_candidates then
-    refuse "too many candidate witnesses (%d variables for %d bound variables)" nc k;
-  first_some begin fun ps ->
-    if accept (instantiate v body ps) then Some ps else None
-  end (injections k cands)
+  let admissible ps =
+    List.length ps = k
+    && List.for_all (fun p -> List.mem p cands) ps
+    && List.for_all (fun p -> List.length (List.filter (fun q -> q = p) ps) = 1) ps
+  in
+  let rec search j chosen (* innermost choice first *) =
+    if j = k then begin
+      let ps = List.rev chosen in
+      tick ();
+      if admissible ps && accept (instantiate v body ps) then Some ps else None
+    end else
+      first_some begin fun p ->
+        if List.mem p chosen then None
+        else begin
+          let chosen = p :: chosen in
+          (* the variables that are not chosen yet do not occur in the
+             pieces tested here: any variable can stand for them *)
+          let ps = List.rev chosen @ List.init (k - j - 1) (fun _ -> p) in
+          let ok =
+            List.for_all begin fun (last, c, test) ->
+              last <> j || (tick (); test (instantiate v c ps))
+            end pieces
+          in
+          if ok then search (j + 1) chosen else None
+        end
+      end cands_for.(j)
+  in
+  search 0 []
 
 
 (****************************************************************************)
@@ -1186,7 +1510,10 @@ let rule_eei_var (v : view) : string =
   let (xs, body) = expect_tquant v Exists g0 in
   let av = available v ants in
   let accept inst = List.for_all (has_avail av) (conj inst) in
-  match find_witness v g0 xs body accept with
+  (* every conjunct of an accepted instance is an available fact (or
+     TRUE, which mentions no variable) *)
+  let pieces = List.map (fun c -> (c, has_avail av)) (conj body) in
+  match find_witness v g0 xs body ~targets:av ~pieces accept with
   | Some ps ->
       param_free (env_xs v xs) body;
       check_wf v "the goal" g0;
@@ -1198,8 +1525,11 @@ let rule_eei_var (v : view) : string =
       let missing ps =
         List.filter (fun c -> not (has_avail av c)) (conj (instantiate v body ps))
       in
+      let rec count i acc =
+        if i = k || acc > max_witness_candidates then acc
+        else count (i + 1) (acc * (List.length cands - i)) in
       let best =
-        if List.length cands > 8 then None
+        if count 0 1 > max_witness_candidates then None
         else
           List.fold_left begin fun acc ps ->
             let m = missing ps in
@@ -1267,11 +1597,17 @@ let rule_eei_eq (v : view) : string =
     else if not (eq sf.concl fc) then
       fail "its conclusion@ @[%s@]@ is not the body@ @[%s@]@ of the goal"
         (show envs sf.concl) (show envs fc)
+    else if missing_lead av sf <> None then
+      fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
     else begin
       let eqs = ref [] in
       let bad = List.filter begin fun h ->
         match boxed_equation k h with
-        | Some (i, t) -> eqs := (i, t) :: !eqs; false
+        | Some (i, t) ->
+            (* the same hypothesis stated twice counts once *)
+            if not (List.exists (fun (j, u) -> j = i && eq t u) !eqs) then
+              eqs := (i, t) :: !eqs;
+            false
         | None -> not (mem_eq h fa || side_hyp av k h)
       end sf.shyps in
       match bad with
@@ -1339,12 +1675,12 @@ let rule_eeintro (v : view) : string =
 let rule_eee (v : view) : string =
   let (ants, g0) = split_goal v.goal in
   let av = available v ants in
+  (* an available fact \EE x : F, or B1 => (... => \EE x : F) all of whose
+     antecedents are available *)
   let es = List.filter_map begin fun a ->
-    match a.core with
-    | Tquant (Exists, xs, body) -> Some (a, xs, body)
-    | Apply ({core = Internal B.Implies},
-             [b ; {core = Tquant (Exists, xs, body)} as q])
-          when List.for_all (has_avail av) (conj b) ->
+    match split_goal a with
+    | (bs, ({core = Tquant (Exists, xs, body)} as q))
+          when List.for_all (has_avail av) bs ->
         Some (q, xs, body)
     | _ -> None
   end av in
@@ -1371,6 +1707,8 @@ let rule_eee (v : view) : string =
       | Some c when not (eq c g0) ->
           fail "the conclusion@ @[%s@]@ of the fact is not the goal@ @[%s@]"
             (show v.env0 c) (show v.env0 g0)
+      | Some _ when missing_lead av sf <> None ->
+          fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
       | Some _ ->
           let fs = conj body in
           let bad = List.filter (fun h -> not (mem_eq h fs || side_hyp av k h)) sf.shyps in
@@ -1430,6 +1768,8 @@ let rule_aai (v : view) : string =
     else if not (eq sf.concl fc) then
       fail "its conclusion@ @[%s@]@ is not the body@ @[%s@]@ of the goal"
         (show envs sf.concl) (show envs fc)
+    else if missing_lead av sf <> None then
+      fail "%s" (lead_reason (show v.env0 (Option.get (missing_lead av sf))))
     else match List.filter (fun h -> not (mem_eq h fa || side_hyp av k h)) sf.shyps with
       | h :: _ ->
           fail "its hypothesis@ @[%s@]@ is neither an antecedent of the body of \
@@ -1466,7 +1806,15 @@ let rule_aae (v : view) : string =
     else begin
       let try_q (a, xs, body) =
         try
-          match find_witness v a xs body (fun inst -> eq inst g0) with
+          (* an instance equal to the goal mentions the same variables;
+             if both are conjunctions, their conjuncts are equal one by one *)
+          let pieces = match body.core, g0.core with
+            | List (And, cs), List (And, gs) when List.length cs = List.length gs ->
+                List.map2 (fun c g -> (c, fun inst -> eq inst g)) cs gs
+            | _ -> []
+          in
+          match find_witness v a xs body ~targets:[g0] ~pieces
+                  (fun inst -> eq inst g0) with
           | Some ps ->
               param_free (env_xs v xs) body;
               check_wf v "the fact" a;
@@ -1488,14 +1836,16 @@ let rule_aae (v : view) : string =
             (List.filter_map (function Error s -> Some s | Ok _ -> None) results))
     end
   in
-  let (ants, g0) = split_goal v.goal in
-  match attempt (ants, g0) with
-  | Ok how -> how
-  | Error why ->
-      if ants = [] then refuse "%s" why
-      else begin match attempt ([], v.goal) with
-        | Ok how -> how
-        | Error _ -> refuse "%s" why
+  (* The instance may itself be an implication or a negation: every
+     reading of the goal is tried, the complete splitting first.  If the
+     conclusion of one reading is an instance, the goal holds. *)
+  let results = List.rev_map attempt (splittings v.goal) in
+  match first_some (function Ok how -> Some how | Error _ -> None) results with
+  | Some how -> how
+  | None ->
+      begin match results with
+        | Error why :: _ -> refuse "%s" why
+        | _ -> refuse "internal error: no reading of the goal"
       end
 
 (* [is_var i e]: [e] is the bound variable with index [i] *)
@@ -1557,6 +1907,24 @@ let changes (vs : expr list) (a : expr) : expr option =
       end
   | _ -> None
 
+(* [a] says that one of the candidates [vs] changes, in one of the forms
+   v' # v, ~(v' = v) (the definition of #), ~UNCHANGED v (UNCHANGED v is
+   v' = v); either orientation of the equation.  Nothing else: UNCHANGED v
+   or ~(v' # v), for instance, say the contrary. *)
+let changes_any (vs : expr list) (a : expr) : expr option =
+  match changes vs a with
+  | Some v0 -> Some v0
+  | None ->
+      begin match a.core with
+        | Apply ({core = Internal B.Neg},
+                 [{core = Apply ({core = Internal B.Eq}, [l ; r])} as b]) ->
+            changes vs (Apply (Internal B.Neq @@ b, [l ; r]) @@ b)
+        | Apply ({core = Internal B.Neg},
+                 [{core = Apply ({core = Internal B.UNCHANGED}, [w])}]) ->
+            first_some (fun v0 -> if eq (lift 1 v0) w then Some v0 else None) vs
+        | _ -> None
+      end
+
 let expect_single (v : view) (g0 : expr) (what : string) : Util.hint * expr =
   match g0.core with
   | Tquant (Exists, [h], body) -> (h, body)
@@ -1564,17 +1932,33 @@ let expect_single (v : view) (g0 : expr) (what : string) : Util.hint * expr =
       refuse "the goal@ @[%s@]@ is not of the form \\EE %s : ..." (show v.env0 g0) what
 
 (* R-HIST: goal
-     \EE h : (h = f) /\ [][v' # v /\ h' = g]_<<h, v>>
+     \EE h : (h = f) /\ [][h' = g]_<<h, v>>
+   or
+     \EE h : (h = f) /\ [][C /\ h' = g]_<<h, v>>
+   where C says that v changes (v' # v, ~(v' = v) or ~UNCHANGED v);
    f, v state functions without h; g an action in which h occurs only at
    positions where it denotes its current value (`safepos`).
-   (h is defined by recursion on the steps that change v.) *)
+
+   Why the formula holds for every behavior s0, s1, ...: define the
+   values of h by recursion on the steps.  h0 is the value of f in s0.
+   In the first form, h(n+1) is the value of g for the step from
+   (sn, h = hn) to s(n+1); it is well defined because g does not depend
+   on the new value of h (`safepos`, and g is an action: it looks at no
+   later state).  Every step then satisfies h' = g, hence [h' = g]_w for
+   any subscript w.  In the second form, h(n+1) is that value if v
+   changes in the step and hn otherwise: a step that changes v satisfies
+   C /\ h' = g, another one leaves <<h, v>> unchanged.  Whether v changes
+   is determined by the behavior, since v does not mention h.
+   The recursion needs nothing else; any other conjunct in the action
+   (a condition on the other variables, a second update, UNCHANGED v)
+   could make the formula false and is refused. *)
 let rule_history (v : view) : string =
   let (_, g0) = split_goal v.goal in
   let (h, body) = expect_single v g0 "h" in
   let envh = push v.env0 [flex_hyp h] in
   let shape () =
     refuse "the goal@ @[%s@]@ is not of the form@ \\EE h : (h = f) /\\ [][v' # v /\\ \
-            h' = g]_<<h, v>>" (show v.env0 g0)
+            h' = g]_<<h, v>>@ (or [][h' = g]_<<h, v>>)" (show v.env0 g0)
   in
   let (init, next) = match conj body with
     | [a ; b] ->
@@ -1605,20 +1989,27 @@ let rule_history (v : view) : string =
         refuse "the subscript@ @[%s@]@ is not a tuple <<%s, v>> with v not \
                 mentioning %s" (show envh sub) h.core h.core
   in
+  let upd c = binary B.Eq c (is_prime_of (is_var 1)) (fun _ -> true) in
+  let bad_action () =
+    refuse "the action@ @[%s@]@ is neither %s' = g nor C /\\ %s' = g, where C \
+            is v' # v, ~(v' = v) or ~UNCHANGED v for the rest v of the \
+            subscript <<%s, v>>;@ no other conjunct is accepted"
+      (show envh act) h.core h.core h.core
+  in
+  (* exactly: the update alone, or the update and "v changes" *)
   let (v0, g) = match conj act with
+    | [a] ->
+        begin match upd a with
+          | Some (_, g) -> (List.hd vs, g)
+          | None -> bad_action ()
+        end
     | [a ; b] ->
-        let upd c = binary B.Eq c (is_prime_of (is_var 1)) (fun _ -> true) in
-        begin match changes vs a, upd b, changes vs b, upd a with
+        begin match changes_any vs a, upd b, changes_any vs b, upd a with
           | Some v0, Some (_, g), _, _ -> (v0, g)
           | _, _, Some v0, Some (_, g) -> (v0, g)
-          | _ ->
-              refuse "the action@ @[%s@]@ is not of the form v' # v /\\ %s' = g, \
-                      with v the rest of the subscript <<%s, v>>"
-                (show envh act) h.core h.core
+          | _ -> bad_action ()
         end
-    | _ ->
-        refuse "the action@ @[%s@]@ is not of the form v' # v /\\ %s' = g"
-          (show envh act) h.core
+    | _ -> bad_action ()
   in
   level_at_most v.env0 "the initial value" 1 f;
   level_at_most v.env0 "the subscript" 1 v0;
@@ -1788,6 +2179,43 @@ let rule_function (r : Method.tquant_rule) : view -> string =
   | Method.EEClock -> rule_clock
   | Method.EEProphecy -> rule_prophecy
 
+(* Does the goal or a usable fact of the obligation contain the mark that
+   a WITNESS step leaves on its witness (`Unprimable`)?  The mark is not
+   printed, and a marked term is another term than the unmarked one. *)
+let has_witness_mark (sq : sequent) : bool =
+  let found = ref false in
+  let visitor = object
+    inherit [unit] E_visit.iter as super
+    method! expr scx e =
+      match e.core with
+      | Internal B.Unprimable -> found := true
+      | _ -> super#expr scx e
+  end in
+  begin
+    try
+      visitor#expr ((), sq.context) sq.active;
+      let cx = ref Dq.empty in
+      Dq.iter begin fun _ h ->
+        begin match h.core with
+          | Fact (e, Visible, _) -> visitor#expr ((), !cx) e
+          | _ -> ()
+        end;
+        cx := Dq.snoc !cx h
+      end sq.context
+    with
+    | (Util.Internal_timeout | Stack_overflow | Out_of_memory) as e -> raise e
+    | _ -> ()
+  end;
+  !found
+
+let witness_note =
+  "Note: the obligation contains a term introduced by a WITNESS step.  \
+   tlapm marks such a term, and the mark is not printed: a formula with \
+   the marked term and the same formula without the mark look alike in \
+   this message, but they are different formulas for the rules.  The \
+   rules accept a marked term only if it is a constant; otherwise state \
+   the instance as a step instead of using WITNESS."
+
 (* [check rule sq] decides whether the rule [rule] proves the obligation
    [sq].  The obligation is expected after `Backend.Prep.expand_defs` and
    `Expr.Elab.normalize`, but this is not relied upon.  Never raises. *)
@@ -1799,10 +2227,27 @@ let check (r : Method.tquant_rule) (sq : sequent) : verdict =
     Accepted (Format.asprintf "@[<hov2>%s: %s@]" name how)
   with
   | Refuse msg ->
-      Refused (Format.asprintf "@[<v0>The rule %s does not apply:@,@[<hov0>%s@]@]"
-                 name msg)
+      let note = if has_witness_mark sq then "\n" ^ witness_note else "" in
+      Refused (Format.asprintf "@[<v0>The rule %s does not apply:@,@[<hov0>%s@]@]%s"
+                 name msg note)
+  | Too_large ->
+      Refused (Printf.sprintf
+        "The rule %s does not apply: the formulas of the obligation are too \
+         large after expanding all definitions (more than %d nodes).  The \
+         rules for temporal quantifiers expand every definition, also the \
+         ones that are not cited." name max_unfold_nodes)
   | Stack_overflow ->
-      Refused (Printf.sprintf "The rule %s does not apply: formula too large" name)
+      Refused (Printf.sprintf
+        "The rule %s does not apply: a formula of the obligation is too \
+         deeply nested after expanding all definitions" name)
+  | Util.Internal_timeout ->
+      (* tlapm's watchdog (a signal) has interrupted the check: the
+         obligation is NOT proved.  Nothing in this module catches this
+         exception before this point. *)
+      Refused (Printf.sprintf
+        "The rule %s does not apply: the check did not finish within \
+         tlapm's internal time limit; the formulas of the obligation are \
+         probably too large after expanding all definitions" name)
   | e ->
       Refused (Printf.sprintf
         "The rule %s does not apply: internal error (%s)" name (Printexc.to_string e))
@@ -1932,6 +2377,30 @@ let%test_module "Expr.Tquant" = (module struct
          (noprops (Apply (ix 2, [ix 1]))) = None
     && level xy (app B.Actplus [x ; y]) = None
 
+  (* TRUE(x), =(x, 0, y), Op(x, x) for a declared Op(_), x(y), (x = 0)(y) *)
+  let%test "ill-formed applications have no level and are not unfolded" =
+    let tt = noprops (Internal B.TRUE) in
+    let ops = env_of [fresh ~shp:(Shape_op 1) "Op" ; variable "x"] in
+    let refused env e = not (holds (fun () -> ignore (unf env e))) in
+    level xy (noprops (Apply (tt, [x]))) = None
+    && level xy (app B.Eq [x ; num 0 ; y]) = None
+    && level xy (app B.Neg [x ; y]) = None
+    && level xy (app B.Eq [x ; y]) = Some 1
+    && level ops (noprops (Apply (ix 2, [ix 1 ; ix 1]))) = None
+    && level ops (noprops (Apply (ix 2, [ix 1]))) = Some 1
+    && refused xy (noprops (Apply (tt, [x])))
+    && refused xy (app B.Eq [x ; num 0 ; y])
+    && refused xy (noprops (Apply (x, [y])))
+    && refused xy (noprops (Apply (equal x (num 0), [y])))
+    && refused ops (noprops (Apply (ix 2, [ix 1 ; ix 1])))
+    && not (refused ops (noprops (Apply (ix 2, [ix 1]))))
+
+  let%test "an ill-formed application is not a safe position" =
+    let env = { xy with loc = [variable "h"] } in
+    not (safepos env 1 (noprops (Apply (noprops (Internal B.TRUE), [ix 1]))))
+    && not (safepos env 1 (app B.Eq [ix 1 ; num 0 ; ix 2]))
+    && safepos env 1 (app B.Eq [ix 1 ; num 0])
+
   let%test "parameters have the level of their kind" =
     level (env_of [fresh "c"]) (ix 1) = Some 0
     && level (env_of [fresh ~k:State "s"]) (ix 1) = Some 1
@@ -1948,6 +2417,14 @@ let%test_module "Expr.Tquant" = (module struct
     && level xy (opaque "EnabledWrapper"
                    [lambda ["x1"] (box (equal (ix 1) (ix 2)))]) = None
 
+  (* EnabledWrapper(LAMBDA x1 : x1 = x /\ y' # x) is the action y' # x *)
+  let%test "a prime that is left in the ENABLED wrapper is not bound by it" =
+    let body = conj_ (equal (ix 1) (ix 3)) (app B.Neq [prime (ix 2) ; ix 3]) in
+    level xy (opaque "EnabledWrapper" [lambda ["x1"] body]) = None
+    && level xy (app B.ENABLED [lambda ["x1"] body]) = None
+    && level xy (app B.ENABLED [lambda ["x1"] (app B.ENABLED [body])]) = Some 1
+    && not (holds (fun () -> si xy (box (opaque "EnabledWrapper" [lambda ["x1"] body]))))
+
   let%test "definitions of any visibility are unfolded" =
     (* VARIABLE x; Nxt(a) == a' (hidden); the expression Nxt(x) *)
     let env = env_of [variable "x" ; define "Nxt" (lambda ["a"] (prime (ix 1)))] in
@@ -1960,6 +2437,25 @@ let%test_module "Expr.Tquant" = (module struct
     && eq (unf xy (app B.Diamond [noprops (Sub (Dia, a, y))]))
           (noprops (Tsub (Dia, a, y)))
     && level xy (unf xy (box (noprops (Sub (Box, a, y))))) = Some 3
+
+  (* W(P, a) == [](a = a) /\ P;  Always(P) == []P;  Ap(F(_), a) == F(a) *)
+  let%test "the result of a beta-reduction is in canonical form" =
+    let a = box (equal x (num 0)) and b = box (equal (num 1) y) in
+    let w = lambda ["P" ; "a"] (conj_ (box (equal (ix 1) (ix 1))) (ix 2)) in
+    let always = lambda ["P"] (box (ix 1)) in
+    let act = equal (prime x) x in
+    let ap = noprops (Lambda ([hint "F", Shape_op 1 ; hint "a", Shape_expr],
+                              noprops (Apply (ix 2, [ix 1])))) in
+    eq (unf xy (noprops (Apply (w, [conj_ a b ; x]))))
+       (noprops (List (And, [box (equal x x) ; a ; b])))
+    && eq (unf xy (noprops (Apply (always, [noprops (Sub (Box, act, y))]))))
+          (tsub act y)
+    (* Ap(LAMBDA c : c', x) is x'; Ap(TRUE, x) and Ap(x = 0, y) are refused *)
+    && eq (unf xy (noprops (Apply (ap, [lambda ["c"] (prime (ix 1)) ; x])))) (prime x)
+    && not (holds (fun () ->
+         ignore (unf xy (noprops (Apply (ap, [noprops (Internal B.TRUE) ; x]))))))
+    && not (holds (fun () ->
+         ignore (unf xy (noprops (Apply (ap, [equal x (num 0) ; y]))))))
 
   let%test "LET is unfolded" =
     (* LET n == x' IN n = 0 *)
@@ -2051,4 +2547,126 @@ let%test_module "Expr.Tquant" = (module struct
     match check Method.AAIntro { sq with context = cx } with
     | Accepted _ -> false
     | Refused _ -> true
+
+  (* The domain of a tuple declaration (PICK <<c, d>> \in S) is an
+     assumption that the checker does not inspect: any such declaration
+     in the context makes every rule that looks at the assumptions refuse. *)
+  let%test "a tuple declaration in the context is refused" =
+    let sq = aai_obligation mark_derived in
+    let dom = noprops (SetEnum [noprops (Tuple [num 0 ; num 0])]) in
+    let tuply = noprops (FreshTuply ([hint "c" ; hint "d"], Bounded (dom, Visible))) in
+    let refused r sq = match check r sq with
+      | Accepted _ -> false
+      | Refused _ -> true
+    in
+    refused Method.AAIntro { sq with context = Dq.cons tuply sq.context }
+    && refused Method.AAElim { sq with context = Dq.cons tuply sq.context }
+    && refused Method.EEClock { sq with context = Dq.cons tuply sq.context }
+    && refused Method.AAIntro
+         { sq with context =
+             Dq.cons (noprops (FreshTuply ([hint "c" ; hint "d"], Unbounded)))
+               sq.context }
+
+  (* VARIABLES y, z; the assumption A == [](z = 0); the proved fact
+       S == ASSUME [](z = 0), NEW VARIABLE h, [](h = z) PROVE [](z = 0)
+     whose first hypothesis comes before the declaration of its variable.
+     Inside S the hypothesis [](h = z) is in the scope of the leading
+     hypothesis and of h: z is [ix 4] there, and [ix 5] in the conclusion. *)
+  let lead_obligation ?(vis = Visible) goal =
+    let s = sequent [ fact (box (equal (ix 2) (num 0))) ; variable "h" ;
+                      fact (box (equal (ix 1) (ix 4))) ]
+              (box (equal (ix 5) (num 0))) in
+    { context = Dq.of_list [ variable "y" ; variable "z" ;
+                             fact ~vis (box (equal (ix 1) (num 0))) ;
+                             mark_derived (fact s) ] ;
+      active = goal }
+  let implies a b = app B.Implies [a ; b]
+  let accepted r sq = match check r sq with
+    | Accepted _ -> true
+    | Refused _ -> false
+
+  let%test "a hypothesis before the variables of the fact must be usable" =
+    (* (\EE x : [](x = z)) => [](z = 0), then the same about y, which the
+       fact does not say (and which is false for z = 0, y = 1) *)
+    let about i = implies (tquant Exists ["x"] (box (equal (ix 1) (ix (i + 1)))))
+                    (box (equal (ix i) (num 0))) in
+    accepted Method.EEElim (lead_obligation (about 3))
+    && not (accepted Method.EEElim (lead_obligation (about 4)))
+    && not (accepted Method.EEElim (lead_obligation ~vis:Hidden (about 3)))
+    (* the leading hypothesis as an antecedent of the goal *)
+    && accepted Method.EEElim
+         (lead_obligation ~vis:Hidden
+            (implies (conj_ (box (equal (ix 3) (num 0)))
+                        (tquant Exists ["x"] (box (equal (ix 1) (ix 4)))))
+               (box (equal (ix 3) (num 0)))))
+
+  let%test "a constant declared before the variables of the fact is refused" =
+    (* VARIABLE z; S == ASSUME NEW n, NEW VARIABLE h, [](h = h) PROVE [](h = h) *)
+    let s = sequent [ fresh "n" ; variable "h" ; fact (box (equal (ix 1) (ix 1))) ]
+              (box (equal (ix 2) (ix 2))) in
+    let sq = { context = Dq.of_list [ variable "z" ; mark_derived (fact s) ] ;
+               active = tquant Forall ["h"]
+                          (implies (box (equal (ix 1) (ix 1)))
+                             (box (equal (ix 1) (ix 1)))) } in
+    not (accepted Method.AAIntro sq)
+
+  let contains (msg : string) (sub : string) : bool =
+    let n = String.length msg and k = String.length sub in
+    let rec go i = i + k <= n && (String.sub msg i k = sub || go (i + 1)) in
+    go 0
+
+  (* VARIABLE x; D0 == <<x, x>>, D1 == <<D0, D0>>, ..., D39; the goal
+     \EE t : t = D39 (for EEClock) has about 2^40 nodes after unfolding *)
+  let%test "a formula that is too large after unfolding is refused" =
+    let pair = noprops (Tuple [ix 1 ; ix 1]) in
+    let defs = List.init 40 (fun i -> define (Printf.sprintf "D%d" i) pair) in
+    let sq = { context = Dq.of_list (variable "x" :: defs) ;
+               active = tquant Exists ["t"] (equal (ix 1) (ix 2)) } in
+    let t0 = Sys.time () in
+    (match check Method.EEClock sq with
+     | Refused msg -> contains msg "too large after expanding all definitions"
+     | Accepted _ -> false)
+    && Sys.time () -. t0 < 5.
+
+  (* VARIABLE x; the goal \EE h : (h = 0) /\ [][h' = <<...<<h', 0>>..., 0>>]_<<h, x>>
+     with 60000 nested tuples: SafePos takes time quadratic in the depth
+     (and would refuse at the end, because of the prime).  The check is
+     interrupted by the watchdog of tlapm, as in `Backend.Prep`: the
+     result must be a refusal. *)
+  let%test "a check interrupted by the internal timeout is a refusal" =
+    let rec chain k e =
+      if k = 0 then e else chain (k - 1) (noprops (Tuple [e ; num 0])) in
+    let g = chain 60000 (prime (ix 1)) in
+    let body =
+      conj_ (equal (ix 1) (num 0))
+        (tsub (equal (prime (ix 1)) g) (noprops (Tuple [ix 1 ; ix 2]))) in
+    let sq = { context = Dq.of_list [variable "x"] ;
+               active = tquant Exists ["h"] body } in
+    match Util.run_with_timeout 0.3 (fun () -> check Method.EEHistory sq) () with
+    | Some (Accepted _) -> false
+    | Some (Refused msg) -> contains msg "internal time limit"
+    | None -> true  (* a second alarm, after [check] had answered *)
+
+  (* VARIABLE x; NEW c \in {\EE q : q' # q}; the fact
+     ASSUME NEW VARIABLE a, [](a = 0) PROVE [](a = 0); goal \EE a : [](a = 0).
+     The domain is not well formed: the second form of EEIntro, which
+     moves the assumptions to another behavior, must not accept it. *)
+  let%test "the domain of a declared constant must be well formed" =
+    let bad = tquant Exists ["q"] (app B.Neq [prime (ix 1) ; ix 1]) in
+    let s = sequent [variable "a" ; fact (box (equal (ix 1) (num 0)))]
+              (box (equal (ix 2) (num 0))) in
+    let goal = tquant Exists ["a"] (box (equal (ix 1) (num 0))) in
+    let ob dom =
+      { context = Dq.of_list
+          [ variable "x" ;
+            noprops (Fresh (hint "c", Shape_expr, Constant, dom)) ;
+            mark_derived (fact s) ] ;
+        active = goal } in
+    (match check Method.EEIntro (ob Unbounded) with
+     | Accepted _ -> true
+     | Refused _ -> false)
+    && (match check Method.EEIntro
+                (ob (Bounded (noprops (SetEnum [bad]), Visible))) with
+        | Accepted _ -> false
+        | Refused _ -> true)
 end)

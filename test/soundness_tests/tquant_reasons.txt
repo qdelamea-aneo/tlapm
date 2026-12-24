@@ -54,7 +54,7 @@ tquant_history_operator_param_stest.tla|1|EEHistory does not apply.*application 
 tquant_history_primed_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_subscript_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_unchanged_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
-tquant_history_wrong_subscript_stest.tla|1|EEHistory does not apply.*is not of the form v' # v
+tquant_history_wrong_subscript_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_no_rule_match_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
 tquant_prophecy_guard_mentions_p_stest.tla|1|EEProphecy does not apply.*the guard.*mentions the variable p
 tquant_prophecy_no_premise_stest.tla|1|EEProphecy does not apply.*is not among the usable facts and goal antecedents
@@ -67,3 +67,43 @@ tquant_eeintro_eq_other_conclusion_stest.tla|1|EEIntro does not apply.*its concl
 tquant_eeelim_other_conclusion_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
 tquant_aaintro_other_conclusion_stest.tla|1|AAIntro does not apply.*its conclusion.*is not the body
 tquant_aaelim_state_param_stest.tla|1|AAElim does not apply.*mentions the parameter s, which is not a constant
+tquant_eeelim_enabled_lambda_prime_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*a prime that the ENABLED does not bind
+tquant_history_too_large_stest.tla|1|EEHistory does not apply.*too large after expanding all definitions
+tquant_eeelim_lead_unavailable_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_aaintro_lead_unavailable_stest.tla|1|AAIntro does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeintro_lead_unavailable_stest.tla|1|EEIntro does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeelim_lead_shift_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
+tquant_eeelim_lead_action_antecedent_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_lead_action_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it is an action-level formula
+tquant_eeelim_lead_constant_stest.tla|1|EEElim does not apply.*it declares n before the declaration of its variables
+tquant_eeintro_lead_time_stest.tla|1|prover:ls4.*reason:false
+tquant_eeelim_curried_action_antecedent_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_negated_action_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_negated_other_hyp_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
+tquant_eeelim_negated_quantifier_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_eeelim_implication_antecedent_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_eeelim_curried_extra_hyp_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
+tquant_eeelim_curried_fact_premise_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_aaelim_consequent_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaintro_negated_other_hyp_stest.tla|1|AAIntro does not apply.*its hypothesis.*is neither an antecedent of the body
+tquant_history_extra_conjunct_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_unchanged_positive_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_double_negation_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_changes_other_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_not_equal_other_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_self_update_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
+tquant_history_two_updates_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_unprimed_update_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_eeintro_search_noninjective_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_occurring_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_inconsistent_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_constant_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_aaelim_search_noninjective_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaelim_search_occurring_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaelim_search_inconsistent_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_eeelim_lead_partial_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeelim_lead_two_shift_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
+tquant_eeelim_negated_implication_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_history_partial_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_history_both_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
+tquant_eeintro_search_budget_stest.tla|1|EEIntro does not apply.*the search for witness variables was given up after
