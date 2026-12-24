@@ -878,7 +878,25 @@ let anon = object (self : 'self)
                 make_defs sofar mus
               end
         in
-        self#defns scx (make_defs [] submus @ dfs)
+        (* The bodies of these definitions carry the marks "constant"
+           (`Expr.Constness`) that they had in the instantiated module,
+           where they were computed before the substitution of the instance.
+           The time of a fact that mentions such a definition is computed
+           from this mark (`Expr.Temporal_props.compute_time`), so a stale
+           mark makes an assumption about the current state hold always.
+           Compute the marks again in the context of the instance, as
+           `normalize` does for an INSTANCE at the level of the module. *)
+        let const_visitor =
+          object inherit Expr.Constness.const_visitor end in
+        let rec constness cx = function
+          | [] -> []
+          | df :: dfs ->
+              let df = const_visitor#defn ((), cx) df in
+              let cx = Deque.snoc cx (Defn (df, User, Visible, Local) @@ df) in
+              df :: constness cx dfs
+        in
+        let idfs = constness (snd scx) (make_defs [] submus) in
+        self#defns scx (idfs @ dfs)
     | _ ->
         super#defns scx dfs
 end
