@@ -473,6 +473,10 @@ and fp_sequent counthyp countvar stack buf sq =
           | Flex hint
           ->  Stack.push stack (Identhyp ("VAR", hint.core), ref false);
               spin stack cx;
+              (* Where a variable is declared matters: an operator that
+              is declared or defined after it may depend on it, one
+              that is declared or defined before it does not (see
+              `Coalesce.may_refer_to`). *)
               fp_decl buf "VAR" (Stack.pop stack)
           | Defn ({core = Bpragma (nm, e, _)} as op, wd, vis, ex)
             when not (is_pure_pragma e) ->

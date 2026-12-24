@@ -445,6 +445,9 @@ let preprocess ~solver sq =
 
   let sq = sq
     |> debug "Original Obligation:"
+    (* bind the primed variable where a variable is declared, also in a
+       sequent that occurs in the obligation *)
+    |> Encode.Rewrite.elim_flex
     |> Type.Synthesize.main ~typelvl:0
     |> Encode.Rewrite.elim_notmem
     |> Encode.Rewrite.elim_compare

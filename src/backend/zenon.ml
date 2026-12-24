@@ -212,9 +212,12 @@ and fmt_expr sd cx e =
                         fprintf ff "(=> %a %a)" (pp_print_expr sd cx) e
                           (pp_print_expr sd ncx) (Sequent { sq with context = hs } @@ e))
           | Some ({core = Flex nm}, hs) ->
+              (* Bind the symbol that the front-end puts for the primed
+                 variable (see `Coalesce.coalesce_primed_var`). *)
+              let primed = pickle (nm.core ^ "#prime") in
               let (ncx, nm) = adj cx nm in
               Fu.Big (fun ff ->
-                        fprintf ff "(A. ((%s) (A. ((%s') %a))))" nm nm
+                        fprintf ff "(A. ((%s) (A. ((%s) %a))))" nm primed
                           (pp_print_expr sd ncx) (Sequent { sq with context = hs } @@ e))
           | Some ({core = Fresh (nm, _, _, Bounded (b, Visible))}, hs) ->
               let (ncx, nm) = adj cx nm in

@@ -61,7 +61,11 @@ type scope = {
      renaming that does not identify two of them: the meaning of `ENABLED`
      under a substitution of variables is not the substitution instance.
      So the target must not occur in the sequent, also not through a
-     definition, and not be used twice.
+     definition or a declared operator that may depend on it, and not be
+     used twice. An operator that the sequent declares before a variable
+     does not depend on that variable. So the target of the variable must
+     be declared after the target of the operator, which then does not
+     depend on it.
 
    - Elsewhere, for example where the sequent is an assumption of a fact,
      the instance is not implied by the sequent. The sequent is coalesced as
@@ -76,6 +80,10 @@ let coalesce_fol =
     | Fresh (_, shp, kind, _), Fresh (_, shp', kind', _) ->
         shp = shp' && kind = kind'
     | Flex _, Flex _ -> true
+    | _ -> false
+  in
+  let flex h = match h.core with
+    | Flex _ -> true
     | _ -> false
   in
   let visitor names = object (self : 'self)
@@ -151,9 +159,14 @@ let coalesce_fol =
             | Some (seq_cx, seq, outer, used) ->
                 let usable (_, pos) =
                   let g = Option.get (Deque.nth cx pos) in
+                  let before p =
+                    let g = Option.get (Deque.nth cx p) in
+                    p < pos || rigid g || flex g
+                  in
                   same_kind h g
                   && (rigid h
                       || (not (List.mem pos !used)
+                          && (not (flex h) || List.for_all before !used)
                           && not (Coalesce.may_refer_to seq_cx seq pos)))
                 in
                 begin match List.find_opt (fun (nm, _) -> nm = name) outer with

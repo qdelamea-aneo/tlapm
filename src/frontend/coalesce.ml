@@ -341,19 +341,27 @@ let declarations cx e =
 let may_refer_to cx e pos =
     (* Whether `e` may depend on the declaration at position `pos` of `cx`:
     the declaration occurs in `e`, or `e` uses a definition that is not
-    constant and that is declared after position `pos`. A definition
-    declared before position `pos` cannot mention that declaration.
+    constant, or a declared state, action or temporal operator, that is
+    declared after position `pos`. What is declared before position `pos`
+    does not depend on that declaration: a definition cannot mention it,
+    and a declared operator stands for the expressions that can be written
+    where it is declared.
     The body of the definition is not inspected: a result is
     stored under a fingerprint of the obligation, which has the level of a
-    hidden definition but not its body. *)
+    hidden definition but not its body. The fingerprint also tells the
+    order of the declarations and definitions that this function
+    compares (see `Backend.Fingerprints.fp_sequent`). *)
     List.exists (fun p ->
         p = pos
-        || p > pos && match Deque.nth cx p with
+        || match Deque.nth cx p with
             | Some {core=Defn ({core=Operator (_, body)}, _, _, _)} ->
-                let body =
+                p > pos
+                && let body =
                     Expr.Levels.compute_level (Deque.first_n cx p) body in
                 Expr.Levels.get_level body > 0
             | Some {core=Defn _} -> true
+            | Some {core=Fresh (_, _, kind, _)} ->
+                p > pos && kind <> Constant
             | _ -> false)
         (declarations cx e)
 
@@ -592,7 +600,8 @@ class coalesce_modal_visitor = object (self)
         | Apply ({core = Internal (
                 Builtin.Prime | Builtin.StrongPrime
                 | Builtin.Box _ | Builtin.Diamond
-                | Builtin.Leadsto | Builtin.ENABLED | Builtin.Cdot
+                | Builtin.Leadsto | Builtin.Actplus
+                | Builtin.ENABLED | Builtin.Cdot
                 | Builtin.UNCHANGED)}, _) ->
             self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
@@ -656,6 +665,12 @@ class coalesce_modal_visitor = object (self)
         (* A temporal quantifier is not a first-order quantifier:
         `\EE x : F` does not imply `\E x : F`. *)
         | Tquant _ ->
+            self#coalesce cx e
+        (* Fairness is a temporal formula: `x = y` does not imply
+        `WF_x(A) <=> WF_y(A)`. The same holds for `[][A]_v` and `<><<A>>_v`;
+        these and the actions `[A]_v` and `<<A>>_v` are normally expanded
+        before coalescing (`Expr.Tla_norm.expand_action`). *)
+        | Fair _ | Sub _ | Tsub _ ->
             self#coalesce cx e
         | Sequent sq when depth = 0 ->
             let (_, sq) = self#sequent (1, cx) sq in
