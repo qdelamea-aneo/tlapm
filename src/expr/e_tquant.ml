@@ -2182,4 +2182,44 @@ let%test_module "Expr.Tquant" = (module struct
     match check Method.AAIntro { sq with context = cx } with
     | Accepted _ -> false
     | Refused _ -> true
+
+  (* The domain of a tuple declaration (PICK <<c, d>> \in S) is an
+     assumption that the checker does not inspect: any such declaration
+     in the context makes every rule that looks at the assumptions refuse. *)
+  let%test "a tuple declaration in the context is refused" =
+    let sq = aai_obligation mark_derived in
+    let dom = noprops (SetEnum [noprops (Tuple [num 0 ; num 0])]) in
+    let tuply = noprops (FreshTuply ([hint "c" ; hint "d"], Bounded (dom, Visible))) in
+    let refused r sq = match check r sq with
+      | Accepted _ -> false
+      | Refused _ -> true
+    in
+    refused Method.AAIntro { sq with context = Dq.cons tuply sq.context }
+    && refused Method.AAIntro
+         { sq with context =
+             Dq.cons (noprops (FreshTuply ([hint "c" ; hint "d"], Unbounded)))
+               sq.context }
+
+  (* VARIABLE x; NEW c \in {\EE q : q' # q}; the fact
+     ASSUME NEW VARIABLE a, [](a = 0) PROVE [](a = 0); goal \EE a : [](a = 0).
+     The domain is not well formed: the second form of EEIntro, which
+     moves the assumptions to another behavior, must not accept it. *)
+  let%test "the domain of a declared constant must be well formed" =
+    let bad = tquant Exists ["q"] (app B.Neq [prime (ix 1) ; ix 1]) in
+    let s = sequent [variable "a" ; fact (box (equal (ix 1) (num 0)))]
+              (box (equal (ix 2) (num 0))) in
+    let goal = tquant Exists ["a"] (box (equal (ix 1) (num 0))) in
+    let ob dom =
+      { context = Dq.of_list
+          [ variable "x" ;
+            noprops (Fresh (hint "c", Shape_expr, Constant, dom)) ;
+            mark_derived (fact s) ] ;
+        active = goal } in
+    (match check Method.EEIntro (ob Unbounded) with
+     | Accepted _ -> true
+     | Refused _ -> false)
+    && (match check Method.EEIntro
+                (ob (Bounded (noprops (SetEnum [bad]), Visible))) with
+        | Accepted _ -> false
+        | Refused _ -> true)
 end)
