@@ -13,10 +13,7 @@ VARIABLE x
 I == INSTANCE M WITH c <- x
 
 ====
-\* Known bug: TLAPM accepts this invalid INSTANCE, which SANY rejects.
 \* https://github.com/tlaplus/tlapm/issues/213
-\* Record the current acceptance; update this expectation when fixed.
-result: 0
-stderr: All 0 obligation proved.
-nostderr: ending abnormally
+result: 3
+stderr: Level error in instantiating module 'M': .* substituted for 'c' is 1
 sany-rejects: Level error in instantiating module 'M':

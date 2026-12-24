@@ -1,4 +1,4 @@
-------------- MODULE instance_constant_level_stest --------------
+------------- MODULE instance_constant_level_test ---------------
 
 \* M!T holds because c is a constant.  Its primed theorem makes M a
 \* nonconstant module, so c must still be replaced by a constant expression.
@@ -20,5 +20,8 @@ THEOREM x' = x
 BY I!T
 
 =================================================================
-known: https://github.com/tlaplus/tlapm/issues/213
+\* https://github.com/tlaplus/tlapm/issues/213
+result: 3
+stderr: Level error in instantiating module 'M': .* substituted for 'c' is 1
+sany-rejects: Level error in instantiating module 'M':
 sany-rejects: Level error in instantiating module 'M':
