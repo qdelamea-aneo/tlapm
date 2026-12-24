@@ -441,7 +441,14 @@ and fp_sequent stack buf sq =
           | Flex hint
           ->  Stack.push stack (Identhyp ("VAR", hint.core), ref false);
               spin stack cx;
-              ignore (Stack.pop stack)
+              (* Where a variable is declared matters: an operator that
+              is declared or defined after it may depend on it, one
+              that is declared or defined before it does not (see
+              `Coalesce.may_refer_to`). *)
+              begin match Stack.pop stack with
+              | Identhypi i, _ -> bprintf buf "$Decl(VAR,%d)" i
+              | _ -> ()
+              end
           | Defn ({core = Operator (hint, e)}, _, Hidden, _) ->
              Stack.push stack (Identhyp ("HYP", hint.core), ref false);
              spin stack cx;

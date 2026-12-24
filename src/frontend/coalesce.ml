@@ -348,16 +348,20 @@ let may_refer_to cx e pos =
     where it is declared.
     The body of the definition is not inspected: a result is
     stored under a fingerprint of the obligation, which has the level of a
-    hidden definition but not its body. *)
+    hidden definition but not its body. The fingerprint also tells the
+    order of the declarations and definitions that this function
+    compares (see `Backend.Fingerprints.fp_sequent`). *)
     List.exists (fun p ->
         p = pos
-        || p > pos && match Deque.nth cx p with
+        || match Deque.nth cx p with
             | Some {core=Defn ({core=Operator (_, body)}, _, _, _)} ->
-                let body =
+                p > pos
+                && let body =
                     Expr.Levels.compute_level (Deque.first_n cx p) body in
                 Expr.Levels.get_level body > 0
             | Some {core=Defn _} -> true
-            | Some {core=Fresh (_, _, kind, _)} -> kind <> Constant
+            | Some {core=Fresh (_, _, kind, _)} ->
+                p > pos && kind <> Constant
             | _ -> false)
         (declarations cx e)
 
