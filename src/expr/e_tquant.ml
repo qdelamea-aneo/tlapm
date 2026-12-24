@@ -1,7 +1,8 @@
 (* Checked proof rules for the temporal quantifiers `\EE` and `\AA`.
 
 A rule is requested with a pragma of the module `TLAPS` (`EEIntro`,
-`EEElim`, `AAIntro`, `AAElim`, `EEHistory`, `EEClock`, `EEProphecy`).
+`EEElim`, `AAIntro`, `AAElim`, `EEHistory`, `EEClock`, `EEPace`,
+`EEProphecy`).
 The function `check` below inspects ONE proof obligation (its whole
 context, including hidden hypotheses and definitions, and its goal) and
 either accepts it or refuses it with an explanation.  No backend prover is
@@ -2080,6 +2081,25 @@ let rule_history (v : view) : string =
   check_wf v "the goal" g0;
   Format.asprintf "history variable %s" h.core
 
+(* The parts of the formulas of R-CLOCK and R-PACE, for the bound variable
+   t (index 1):  t = FALSE,  t' = ~t,  []<><<t' = ~t>>_t  *)
+let is_clock_init (c : expr) : bool =
+  let is_false e = match e.core with Internal B.FALSE -> true | _ -> false in
+  binary B.Eq c (is_var 1) is_false <> None
+
+let is_tick (a : expr) : bool =
+  let is_neg_var e = match e.core with
+    | Apply ({core = Internal B.Neg}, [a]) -> is_var 1 a
+    | _ -> false
+  in
+  binary B.Eq a (is_prime_of (is_var 1)) is_neg_var <> None
+
+let is_clock_fair (c : expr) : bool =
+  match c.core with
+  | Apply ({core = Internal (B.Box true)}, [{core = Tsub (Dia, a, s)}]) ->
+      is_tick a && is_var 1 s
+  | _ -> false
+
 (* R-CLOCK: goal
      \EE t : (t = FALSE) /\ [][t' = ~t]_t /\ []<><<t' = ~t>>_t
    (t := "the number of steps so far is odd".) *)
@@ -2090,27 +2110,127 @@ let rule_clock (v : view) : string =
     refuse "the goal@ @[%s@]@ is not of the form@ \\EE t : (t = FALSE) /\\ \
             [][t' = ~t]_t /\\ []<><<t' = ~t>>_t" (show v.env0 g0)
   in
-  let is_false e = match e.core with Internal B.FALSE -> true | _ -> false in
-  let is_neg_var e = match e.core with
-    | Apply ({core = Internal B.Neg}, [a]) -> is_var 1 a
-    | _ -> false
-  in
-  let is_tick a = binary B.Eq a (is_prime_of (is_var 1)) is_neg_var <> None in
-  let is_init c = binary B.Eq c (is_var 1) is_false <> None in
   let is_next c = match c.core with
     | Tsub (Box, a, s) -> is_tick a && is_var 1 s
     | _ -> false
   in
-  let is_fair c = match c.core with
-    | Apply ({core = Internal (B.Box true)}, [{core = Tsub (Dia, a, s)}]) ->
-        is_tick a && is_var 1 s
-    | _ -> false
-  in
   let cs = conj body in
   if List.length cs = 3
-     && List.exists is_init cs && List.exists is_next cs && List.exists is_fair cs
+     && List.exists is_clock_init cs && List.exists is_next cs
+     && List.exists is_clock_fair cs
   then Format.asprintf "clock variable %s" t.core
   else shape ()
+
+(* [a] says that one of the candidates [vs] does not change, in one of the
+   forms v' = v, v = v', UNCHANGED v ([vs] are given in the context without
+   the bound variable; [a] is in its scope) *)
+let unchanged_any (vs : expr list) (a : expr) : expr option =
+  let cand w =
+    first_some (fun v0 -> if eq (lift 1 v0) w then Some v0 else None) vs in
+  match a.core with
+  | Apply ({core = Internal B.Eq}, [l ; r]) ->
+      let test primed plain =
+        match primed.core with
+        | Apply ({core = Internal B.Prime}, [w]) when eq w plain -> cand plain
+        | _ -> None
+      in
+      begin match test l r with
+        | Some v0 -> Some v0
+        | None -> test r l
+      end
+  | Apply ({core = Internal B.UNCHANGED}, [w]) -> cand w
+  | _ -> None
+
+(* R-PACE: goal
+     \EE t : (t = FALSE) /\ [][t' = ~t /\ (t \/ v' = v)]_<<t, v>>
+                         /\ []<><<t' = ~t>>_t
+   v a state function (level at most 1) in which t does not occur.
+   No premise: the formula holds of every behavior.
+
+   Why.  `sigma |= \EE t : F` iff some rho that equals sigma up to
+   stuttering, with new values for t, satisfies F (see the head of this
+   file).  Let sigma = s0, s1, s2, ...  Take rho = s0, s0, s1, s1, s2, s2,
+   ...: every state twice, which only adds stuttering steps to sigma.  Let
+   t be FALSE in the first copy of each state and TRUE in the second:
+   t = FALSE, TRUE, FALSE, TRUE, ...  Then
+    - t = FALSE initially;
+    - every step satisfies t' = ~t (~FALSE = TRUE, ~TRUE = FALSE), and
+      changes t (TRUE # FALSE);
+    - a step from the first to the second copy of s_i starts with
+      t = FALSE and leaves every variable but t unchanged; v is a state
+      function without t, so its value depends on these variables only:
+      v' = v holds;
+    - a step from the second copy of s_i to the first copy of s_(i+1)
+      starts with t = TRUE: the disjunct t holds.
+   So every step satisfies the action t' = ~t /\ (t \/ v' = v), hence
+   [..]_w for any subscript w, and every step is a <<t' = ~t>>_t step:
+   []<><<t' = ~t>>_t holds.  The three conjuncts are invariant under
+   stuttering, as the semantics of \EE requires.
+
+   Unlike R-CLOCK (whose formula follows from this one, since [A]_<<t, v>>
+   implies [t' = ~t]_t), this rule is not valid for a reading of \EE that
+   cannot add steps: it expresses that a stuttering step can be put
+   before every step of the behavior.
+
+   What is checked is the exact shape: three conjuncts; the action is
+   the tick and the disjunction `t \/ U`, U saying that v does not change
+   for the rest v of the subscript, as [subscript_candidates] reads it
+   (the same reading as R-HIST); `lower` in [subscript_candidates]
+   guarantees that t does not occur in v, and v must have level <= 1.
+   Any other conjunct, in the formula or in the action, could constrain
+   the given behavior and is refused; so are variants that happen to be
+   valid (initial value TRUE, `~t \/ v' = v`, the subscript t alone,
+   UNCHANGED of another state function). *)
+let rule_pace (v : view) : string =
+  let (_, g0) = split_goal v.goal in
+  let (t, body) = expect_single v g0 "t" in
+  let envt = push v.env0 [flex_hyp t] in
+  let shape () =
+    refuse "the goal@ @[%s@]@ is not of the form@ \\EE t : (t = FALSE) /\\ \
+            [][t' = ~t /\\ (t \\/ v' = v)]_<<t, v>> /\\ []<><<t' = ~t>>_t@ \
+            (exactly these three conjuncts)" (show v.env0 g0)
+  in
+  let is_box c = match c.core with Tsub (Box, _, _) -> true | _ -> false in
+  let cs = conj body in
+  if List.length cs <> 3 then shape ();
+  let (act, sub) =
+    match List.filter is_clock_init cs, List.filter is_box cs,
+          List.filter is_clock_fair cs with
+    | [_], [{core = Tsub (Box, act, sub)}], [_] -> (act, sub)
+    | _ -> shape ()
+  in
+  let vs = match subscript_candidates sub with
+    | Some vs -> vs
+    | None ->
+        refuse "the subscript@ @[%s@]@ is not a tuple <<%s, v>> with v not \
+                mentioning %s" (show envt sub) t.core t.core
+  in
+  let bad_action () =
+    refuse "the action@ @[%s@]@ is not %s' = ~%s /\\ (%s \\/ v' = v), where v \
+            is the rest of the subscript <<%s, v>> and v' = v may be written \
+            UNCHANGED v;@ no other form and no other conjunct is accepted"
+      (show envt act) t.core t.core t.core t.core
+  in
+  (* [d] is `t \/ U` or `U \/ t`, U saying that a candidate does not change *)
+  let stutter d = match d.core with
+    | List (Or, [p ; q]) ->
+        if is_var 1 p then unchanged_any vs q
+        else if is_var 1 q then unchanged_any vs p
+        else None
+    | _ -> None
+  in
+  let v0 = match conj act with
+    | [a ; b] ->
+        begin match is_tick a, stutter b, is_tick b, stutter a with
+          | true, Some v0, _, _ -> v0
+          | _, _, true, Some v0 -> v0
+          | _ -> bad_action ()
+        end
+    | _ -> bad_action ()
+  in
+  level_at_most v.env0 "the state function v of the subscript," 1 v0;
+  check_wf v "the goal" g0;
+  Format.asprintf "pacing variable %s" t.core
 
 (* R-PROPH: guarded one-step prophecy.  With the available facts
      Pi # {}     and     [][C => \E i \in Pi : P]_v
@@ -2235,6 +2355,7 @@ let rule_function (r : Method.tquant_rule) : view -> string =
   | Method.AAElim -> rule_aae
   | Method.EEHistory -> rule_history
   | Method.EEClock -> rule_clock
+  | Method.EEPace -> rule_pace
   | Method.EEProphecy -> rule_prophecy
 
 (* Does the goal or a usable fact of the obligation contain the mark that
@@ -2754,6 +2875,93 @@ let%test_module "Expr.Tquant" = (module struct
                 (ob (Bounded (noprops (SetEnum [bad]), Visible))) with
         | Accepted _ -> false
         | Refused _ -> true)
+
+  (* R-PACE.  VARIABLES x, y; under \EE t: t is [ix 1], x [ix 3], y [ix 2].
+     [pace ~act ~sub ()] is
+       \EE t : (t = init) /\ [][act tick]_sub /\ []<><<tick>>_fsub
+     with tick the action t' = ~t. *)
+  let t = ix 1 and x3 = ix 3 and y2 = ix 2
+  let tuple es = noprops (Tuple es)
+  let disj a b = app B.Disj [a ; b]
+  let pace ?(init = noprops (Internal B.FALSE)) ?(fsub = t) ?(more = [])
+      ~act ~sub () =
+    let tick = equal (prime t) (app B.Neg [t]) in
+    tquant Exists ["t"]
+      (noprops (List (And, [ equal t init ;
+                             tsub (act tick) sub ;
+                             box (noprops (Tsub (Dia, tick, fsub))) ] @ more)))
+  let pace_ok ?(cx = [variable "x" ; variable "y"]) g =
+    match check Method.EEPace { context = Dq.of_list cx ; active = g } with
+    | Accepted _ -> true
+    | Refused _ -> false
+  let stut v tick = conj_ tick (disj t (equal (prime v) v))
+
+  let%test "EEPace accepts its formula" =
+    (* [][t' = ~t /\ (t \/ x' = x)]_<<t, x>> *)
+    pace_ok (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ())
+    (* the conjuncts and the disjuncts in the other order, UNCHANGED, the
+       subscript <<x, y, t>> for v = <<x, y>> *)
+    && pace_ok (pace
+         ~act:(fun tick ->
+           conj_ (disj (app B.UNCHANGED [tuple [x3 ; y2]]) t) tick)
+         ~sub:(tuple [x3 ; y2 ; t]) ())
+    (* v is a state-level expression: <<x, ENABLED (y' # x)>> *)
+    && (let v = tuple [x3 ; app B.ENABLED [app B.Neq [prime y2 ; x3]]] in
+        pace_ok (pace ~act:(stut v) ~sub:(tuple [t ; v]) ()))
+    (* under an antecedent, which is ignored *)
+    && pace_ok (app B.Implies
+         [ box (equal (ix 2) (num 0)) ;
+           pace ~act:(stut x3) ~sub:(tuple [t ; x3]) () ])
+
+  let%test "EEPace: v is a state function without the bound variable" =
+    let refused v = not (pace_ok (pace ~act:(stut v) ~sub:(tuple [t ; v]) ())) in
+    (* v = <<x, t>>;  v = x' (an action);  v = [](x = 0);  an unknown
+       identifier;  a parameter of unknown level *)
+    refused (tuple [x3 ; t])
+    && refused (prime x3)
+    && refused (box (equal x3 (num 0)))
+    && refused (noprops (Opaque "foo"))
+    && not (pace_ok ~cx:[fresh ~k:Unknown "u" ; variable "y"]
+              (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ()))
+    (* a STATE parameter is a state function: its instances cannot mention
+       the bound variable *)
+    && pace_ok ~cx:[fresh ~k:State "u" ; variable "y"]
+         (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ())
+    && not (pace_ok ~cx:[fresh ~k:Action "u" ; variable "y"]
+              (pace ~act:(stut x3) ~sub:(tuple [t ; x3]) ()))
+
+  let%test "EEPace refuses every other shape" =
+    let sub = tuple [t ; x3] in
+    let refused g = not (pace_ok g) in
+    let tt = noprops (Internal B.TRUE) in
+    (* the initial value TRUE (a valid formula, not this rule) *)
+    refused (pace ~init:tt ~act:(stut x3) ~sub ())
+    (* a fourth conjunct *)
+    && refused (pace ~more:[box (equal x3 (num 0))] ~act:(stut x3) ~sub ())
+    (* fairness on x *)
+    && refused (pace ~fsub:x3 ~act:(stut x3) ~sub ())
+    (* the action: without the disjunct t; with t /\ ..; with x' # x; with
+       a third conjunct; with t' = t for the tick; ~t \/ x' = x *)
+    && refused (pace ~act:(fun tick -> conj_ tick (equal (prime x3) x3)) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (conj_ t (equal (prime x3) x3))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (disj t (app B.Neq [prime x3 ; x3]))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ (stut x3 tick) (equal (prime y2) y2)) ~sub ())
+    && refused (pace ~act:(fun _ ->
+         conj_ (equal (prime t) t) (disj t (equal (prime x3) x3))) ~sub ())
+    && refused (pace ~act:(fun tick ->
+         conj_ tick (disj (app B.Neg [t]) (equal (prime x3) x3))) ~sub ())
+    (* the subscript: t alone; without t; another state function than the
+       one that stutters; one more component *)
+    && refused (pace ~act:(stut x3) ~sub:t ())
+    && refused (pace ~act:(stut x3) ~sub:(tuple [x3 ; y2]) ())
+    && refused (pace ~act:(stut y2) ~sub ())
+    && refused (pace ~act:(stut x3) ~sub:(tuple [t ; x3 ; y2]) ())
+    (* two bound variables *)
+    && refused (tquant Exists ["s" ; "t"]
+         (noprops (List (And, [ equal t (noprops (Internal B.FALSE)) ])))) 
 
   (* R-EEI-var with usable implications: VARIABLES x, v; the goal
      A => \EE h : [](h = x) with the fact A => [](v = x) *)
