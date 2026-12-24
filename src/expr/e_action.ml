@@ -761,15 +761,60 @@ class auto_expansion_of_defs =
             | Some _ ->
                 let e = recompute_level cx e in
                 begin match wrapper_of e with
-                | Some w -> self#wrapper_body scx e w
+                | Some w ->
+                    self#check_wrapper_parameters cx e w;
+                    self#wrapper_body scx e w
                 | None -> assert false
                 end
         end
 
+    (* A clean wrapper of a proof obligation is about to be replaced by a
+    quantifier. This is correct for the constant values of the identifiers
+    in its body only. A parameter of a `LAMBDA` around the wrapper can be
+    given any argument by the operator that the `LAMBDA` is an argument of
+    (`Op(LAMBDA u:  I!D(u))` with `Op(F(_)) == F(x')`), so it must not occur
+    in the body: the same error as for a parameter in the scope of `ENABLED`
+    or `\cdot` themselves. *)
+    method private check_wrapper_parameters cx e w =
+        let replaced =
+            if w.w_enabled then _expand_enabled else _expand_cdot in
+        let benign = _benign_from in
+        if replaced then
+            ignore (exists_free_identifier cx e
+                (fun cx n occurrence ->
+                    match (T.get_val_from_id cx n).core with
+                    | Fresh (op_name, _, Unknown, _)
+                            when (Deque.size cx - n) < benign ->
+                        let msg = (
+                            "Declared operator `" ^ op_name.core ^
+                            "` has unknown level and occurs within " ^
+                            "`ENABLED` or `\\cdot` of a definition of an " ^
+                            "instantiated module, where it would have to " ^
+                            "be a constant for expanding these operators. " ^
+                            "It is the parameter of a `LAMBDA`; expanding " ^
+                            "the operator that the `LAMBDA` is an " ^
+                            "argument of is expected to avoid this error.") in
+                        Util.eprintf ~at:occurrence "%s" msg;
+                        failwith msg
+                    | _ -> false))
+
     method private wrapper_body (level, cx) e w =
         let cx_ = wrapper_cx cx w in
-        let body = self#expr (level, cx_) w.w_body in
+        let body = self#new_scope (fun () -> self#expr (level, cx_) w.w_body) in
         wrapper_with_body w e body
+
+    (* Visit the argument of `ENABLED` or `\cdot`, or the body of a wrapper.
+    A parameter of a `LAMBDA` that is harmless for the operators around
+    the `LAMBDA` (`_benign_from`) is not harmless for an operator inside
+    the `LAMBDA`, which has to bind what the parameter stands for. *)
+    method private new_scope: 'a. (unit -> 'a) -> 'a = fun visit ->
+        let saved = _benign_from in
+        _benign_from <- max_int;
+        let result = try visit () with exn ->
+            _benign_from <- saved;
+            raise exn in
+        _benign_from <- saved;
+        result
 
     (* Whether the application `e` of the defined operator `Ix n` has to be
     expanded because of what the operator does with an argument: the
@@ -863,13 +908,13 @@ class auto_expansion_of_defs =
                 begin
                 let level_arg1 = init_level level 2 in
                 let scx_ = (level_arg1, cx) in
-                let arg1_ = self#expr scx_ arg1 in
+                let arg1_ = self#new_scope (fun () -> self#expr scx_ arg1) in
                 (* `arg2` *)
                 let level_arg2 = Some 1 in
                     (* could be optimized by tracking presence of
                     unprimed variables *)
                 let scx_ = (level_arg2, cx) in
-                let arg2_ = self#expr scx_ arg2 in
+                let arg2_ = self#new_scope (fun () -> self#expr scx_ arg2) in
                 (* result *)
                 Apply (op, [arg1_; arg2_]) @@ e
                 end
@@ -903,7 +948,7 @@ class auto_expansion_of_defs =
                 begin
                 let level_arg = init_level level 2 in
                 let scx_ = (level_arg, cx) in
-                let arg_ = self#expr scx_ arg in
+                let arg_ = self#new_scope (fun () -> self#expr scx_ arg) in
                 Apply (op, [arg_]) @@ e
                 end
             else
