@@ -6,6 +6,7 @@ open Property
 open E_t
 
 module StringMap = Util.Coll.Sm
+module IntMap = Util.Coll.Im
 
 
 let digest l =
@@ -34,45 +35,44 @@ PROVE
 the algorithm checks that `goal` results from `expr2` by a renaming of
 identifiers that does not increase the levels of the identifiers.
 
-If an identifier is renamed, then it is asserted that the identifier before
-renaming is declared in `declarations2`. This ensures correct instantiation
-of universal (metatheoretic) quantifiers, outside of the quantifier scope.
+Free identifiers are identified by the position of their declaration, because
+different declarations in scope can have the same name (after instantiation of
+a module, or by shadowing). The two contexts share the declarations in
+`declarations1`:
 
-If an identifier is not renamed, then there are two cases:
+- an identifier declared in `declarations1` denotes the same operator in
+  `expr2` and `goal`, so it corresponds only to itself.
 
-- the identifier is declared in `declarations1`, so it is the same
-  operator in both `expr2` and `goal`. (`declarations1` includes
-  module-scope declarations, because the above sequent shows
-  a proof obligation within `tlapm`).
+- an identifier declared in `declarations2` can be renamed. This is
+  instantiation of a universal (metatheoretic) quantifier, outside of its
+  scope. The new identifier is declared anywhere in the context of `goal`.
 
-- the identifier is declared in both `declarations2` and `declarations3`,
-  so the operator in `expr2` that is declared in `declarations2` is
-  substituted by an operator of the same name that is declared in
-  `declarations3`. This substitution is sound.
+An identifier declared with `VARIABLE` is independent of the declarations
+before it, for example in `ENABLED`. So it can be renamed only to a variable
+that is declared after the identifiers that replace those (for identifiers in
+`declarations1`, after these identifiers themselves). In particular, two
+variables cannot be renamed to the same one.
 *)
 class level_comparison = object (self : 'self)
 
     val mutable ctx1: ctx = Deque.empty
     val mutable ctx2: ctx = Deque.empty
-    val mutable op_mapping: string StringMap.t = StringMap.empty
+    val mutable n_shared: int = 0  (* length of `declarations1` *)
+    (* from positions in `ctx1` to positions in `ctx2` *)
+    val mutable op_mapping: int IntMap.t = IntMap.empty
 
     method compare inner_hyps ctx1_ ctx2_ expr1 expr2 =
         ctx1 <- ctx1_;
         ctx2 <- ctx2_;
-        op_mapping <- StringMap.empty;
+        n_shared <- Deque.size ctx1_ - Deque.size inner_hyps;
+        op_mapping <- IntMap.empty;
         (* Comparing only the consequent would drop these premises. *)
         let premise = Deque.find inner_hyps (fun hyp ->
             match hyp.core with
             | Fact _ | Fresh (_, _, _, Bounded _) -> true
             | _ -> false
         ) in
-        let res = Option.is_none premise && self#expr ctx1_ ctx2_ expr1 expr2 in
-        (* ensure that all renamed identifiers are declared
-        within the assumptions of the sequent that appears
-        as assumption. This ensures that the renaming happens
-        outside the scope of those declarations.
-
-        All declarations in the nested sequent must be
+        (* All declarations in the nested sequent must be
         instantiated. This is required syntactically,
         because the consequent cannot itself be a sequent.
         Thus, there are no declarations before any renamed ones
@@ -80,28 +80,74 @@ class level_comparison = object (self : 'self)
         by instantiation of declarations in the order that
         they appear.
         *)
-        let all = ref true in
-        let check (key: string) (value: string) =
-            (* key: source identifier
-            value: target identifier
-            *)
-            if not (key = value) then begin
-                let found = ref false in
-                Deque.iter begin
-                    fun i hyp ->
-                        match hyp.core with
-                        | Fresh (nm, _, _, _)
-                        | Flex nm
-                        | Defn ({core=Operator (nm, _)}, _, _, _) ->
-                            found := !found || (nm.core = key)
-                        | Fact _ -> ()
-                        | _ -> assert false
-                            (* Defn ( Recursive | Instance | Bpragrama ) *)
-                end inner_hyps;
-                all := !all && !found
-            end in
-        StringMap.iter check op_mapping;
-        res && !all
+        Option.is_none premise
+        && self#expr ctx1_ ctx2_ expr1 expr2
+        && self#variables_independent
+
+    (* The declaration at position `pos` of `cx`: name, kind, level, arity. *)
+    method private declaration cx pos =
+        let arity = function
+            | Shape_expr -> 0
+            | Shape_op n -> n in
+        let n = Deque.size cx - pos in
+        let hyp = get_val_from_id cx n in
+        match hyp.core with
+        | Fresh (nm, shp, kind, _) ->
+            let (kind, level) = match kind with
+                | Constant -> (Kconstant, 0)
+                | State -> (Kstate, 1)
+                | Action -> (Kaction, 2)
+                | Temporal -> (Ktemporal, 3)
+                | Unknown -> (Kunknown, -1) in
+            Some (nm.core, kind, level, arity shp)
+        | Flex nm ->
+            Some (nm.core, Kvariable, 1, 0)
+        | Defn ({core=Operator (nm, expr)}, _, _, _) ->
+            let expr = E_levels.compute_level (E_t.cx_front cx n) expr in
+            let level = E_levels.get_level expr in
+            begin match expr.core with
+            | Lambda (params, _) ->
+                (* a declared operator takes only expressions *)
+                if List.for_all (fun (_, shp) -> arity shp = 0) params then
+                    Some (nm.core, Kdefinition, level, List.length params)
+                else
+                    None
+            | _ -> Some (nm.core, Kdefinition, level, 0)
+            end
+        | _ -> None
+
+    (* Can the identifier declared at `pos1`, in the nested sequent, be
+    renamed to the one declared at `pos2`? *)
+    method private can_rename pos1 pos2 =
+        match self#declaration ctx1 pos1, self#declaration ctx2 pos2 with
+        | Some (name1, kind1, level1, arity1),
+          Some (name2, kind2, level2, arity2) ->
+            arity1 = arity2
+            && begin match kind1 with
+            | Kconstant | Kstate | Kaction | Ktemporal ->
+                level2 <= level1
+                && kind2 <> Kvariable && kind2 <> Kunknown
+            | Kvariable -> kind2 = Kvariable && name1 = name2
+            | Kunknown | Kdefinition -> false
+            end
+        | _ -> false
+
+    method private variables_independent =
+        let is_variable pos =
+            match self#declaration ctx2 pos with
+            | Some (_, Kvariable, _, _) -> true
+            | _ -> false in
+        let is_constant pos =
+            match self#declaration ctx2 pos with
+            | Some (_, _, 0, _) -> true
+            | _ -> false in
+        IntMap.for_all (fun v w ->
+            v < n_shared
+            || not (is_variable w)
+            || IntMap.for_all
+                (fun pos1 pos2 -> pos1 >= v || pos2 < w || is_constant pos2)
+                op_mapping)
+            op_mapping
 
     method expr cx1 cx2 e f =
         (* print_string (E_fmt.string_of_expr cx1 e);
@@ -121,81 +167,17 @@ class level_comparison = object (self : 'self)
             m = n
         | Ix m,
           Ix n ->
-            let get_hyp cx n = begin
-                let hyp = get_val_from_id cx n in
-                match hyp.core with
-                | Fresh (nm, shp, kind, dom) ->
-                    let name = nm.core in
-                    begin match kind with
-                    | Constant -> (name, Kconstant, 0)
-                    | State -> (name, Kstate, 1)
-                    | Action -> (name, Kaction, 2)
-                    | Temporal -> (name, Ktemporal, 3)
-                    | Unknown -> (name, Kunknown, -1)
-                    end
-                | Flex nm ->
-                    (nm.core, Kvariable, 1)
-                | Defn ({core=Operator (nm, expr)}, wd, vsb, _) ->
-                    let cx_ = E_t.cx_front cx n in
-                    let expr = E_levels.compute_level cx_ expr in
-                    let level = E_levels.get_level expr in
-                    (nm.core, Kdefinition, level)
-                | Fact _ -> assert false
-                | _ -> assert false
-                    (* Defn ( Recursive | Instance | Bpragrama ) *)
-                end in
-            let (name1, kind1, level1) = get_hyp cx1 m in
-            let (name2, kind2, level2) = get_hyp cx2 n in
-            begin match kind1 with
-            | Kconstant ->
-                ((kind2 = Kconstant)
-                || (kind2 = Kdefinition &&
-                    level2 = 0)) &&
-                if StringMap.mem name1 op_mapping then
-                    (StringMap.find name1 op_mapping) = name2
-                else begin
-                    op_mapping <- StringMap.add name1 name2 op_mapping;
-                    true end
-            | Kstate ->
-                ((kind2 = Kconstant)
-                || (kind2 = Kstate)
-                || (kind2 = Kdefinition &&
-                    level2 <= 1)) &&
-                if StringMap.mem name1 op_mapping then
-                    (StringMap.find name1 op_mapping) = name2
-                else begin
-                    op_mapping <- StringMap.add name1 name2 op_mapping;
-                    true end
-            | Kaction ->
-                ((kind2 = Kconstant)
-                || (kind2 = Kstate)
-                || (kind2 = Kaction)
-                || (kind2 = Kdefinition &&
-                    level2 <= 2)) &&
-                if StringMap.mem name1 op_mapping then
-                    (StringMap.find name1 op_mapping) = name2
-                else begin
-                    op_mapping <- StringMap.add name1 name2 op_mapping;
-                    true end
-            | Ktemporal ->
-                ((kind2 = Kconstant)
-                || (kind2 = Kstate)
-                || (kind2 = Kaction)
-                || (kind2 = Ktemporal)
-                || (kind2 = Kdefinition &&
-                    level2 <= 3)) &&
-                if StringMap.mem name1 op_mapping then
-                    (StringMap.find name1 op_mapping) = name2
-                else begin
-                    op_mapping <- StringMap.add name1 name2 op_mapping;
-                    true end
-            | Kunknown -> n = m
-            | Kvariable ->
-                name1 = name2
-                && kind2 = Kvariable
-            | Kdefinition ->
-                name1 = name2
-                && kind2 = Kdefinition
+            let pos1 = Deque.size cx1 - m in
+            let pos2 = Deque.size cx2 - n in
+            begin match IntMap.find_opt pos1 op_mapping with
+            | Some pos -> pos = pos2
+            | None ->
+                let same =
+                    if pos1 < n_shared then pos1 = pos2
+                    else self#can_rename pos1 pos2 in
+                if same then
+                    op_mapping <- IntMap.add pos1 pos2 op_mapping;
+                same
             end
         | Opaque p,
           Opaque q ->
@@ -604,8 +586,10 @@ class level_comparison = object (self : 'self)
     method defns cx1 cx2 ds es = match ds, es with
       | [], [] -> true
       | d :: ds, e :: es ->
+          (* each definition is in the scope of the previous ones *)
           self#defn cx1 cx2 d e
-          && self#defns cx1 cx2 ds es
+          && self#defns
+              (self#defns_cx cx1 [d]) (self#defns_cx cx2 [e]) ds es
       | _ -> false
 
     method defn cx1 cx2 d e = match d.core, e.core with
