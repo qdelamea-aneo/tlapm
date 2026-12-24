@@ -69,3 +69,11 @@ tquant_aaintro_other_conclusion_stest.tla|1|AAIntro does not apply.*its conclusi
 tquant_aaelim_state_param_stest.tla|1|AAElim does not apply.*mentions the parameter s, which is not a constant
 tquant_eeelim_enabled_lambda_prime_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*a prime that the ENABLED does not bind
 tquant_history_too_large_stest.tla|1|EEHistory does not apply.*too large after expanding all definitions
+tquant_eeelim_lead_unavailable_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_aaintro_lead_unavailable_stest.tla|1|AAIntro does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeintro_lead_unavailable_stest.tla|1|EEIntro does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
+tquant_eeelim_lead_shift_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
+tquant_eeelim_lead_action_antecedent_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_lead_action_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it is an action-level formula
+tquant_eeelim_lead_constant_stest.tla|1|EEElim does not apply.*it declares n before the declaration of its variables
+tquant_eeintro_lead_time_stest.tla|1|prover:ls4.*reason:false
