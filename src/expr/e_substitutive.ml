@@ -100,6 +100,11 @@ class compute_substitutivity_array = object (self: 'self)
             let index = index + (List.length ls) in
             let s = (false, index, r) in
             super#expr (s, cx) e
+        | Sequent _ ->
+            (* A theorem with assumptions, in a parametrized instance of its
+            module, is a definition with a sequent as body. A sequent is not
+            an operator of its parameters, so none is substitutive in it. *)
+            super#expr ((false, index, r), cx) e
         | Choose (v, optdom, expr) ->
             let bound = match optdom with
                 | None -> Unbounded
@@ -143,10 +148,8 @@ class compute_substitutivity_array = object (self: 'self)
         assert false  (* unused method *)
 
     method hyp scx h =
-        assert false  (* sequents do not occur in expressions *)
-
-    method hyps scx hs =
-        assert false  (* sequents do not occur in expressions *)
+        let ((scope, index, r), cx) = super#hyp scx h in
+        ((scope, index + 1, r), cx)
 end
 
 
