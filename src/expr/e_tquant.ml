@@ -2179,6 +2179,43 @@ let rule_function (r : Method.tquant_rule) : view -> string =
   | Method.EEClock -> rule_clock
   | Method.EEProphecy -> rule_prophecy
 
+(* Does the goal or a usable fact of the obligation contain the mark that
+   a WITNESS step leaves on its witness (`Unprimable`)?  The mark is not
+   printed, and a marked term is another term than the unmarked one. *)
+let has_witness_mark (sq : sequent) : bool =
+  let found = ref false in
+  let visitor = object
+    inherit [unit] E_visit.iter as super
+    method! expr scx e =
+      match e.core with
+      | Internal B.Unprimable -> found := true
+      | _ -> super#expr scx e
+  end in
+  begin
+    try
+      visitor#expr ((), sq.context) sq.active;
+      let cx = ref Dq.empty in
+      Dq.iter begin fun _ h ->
+        begin match h.core with
+          | Fact (e, Visible, _) -> visitor#expr ((), !cx) e
+          | _ -> ()
+        end;
+        cx := Dq.snoc !cx h
+      end sq.context
+    with
+    | (Util.Internal_timeout | Stack_overflow | Out_of_memory) as e -> raise e
+    | _ -> ()
+  end;
+  !found
+
+let witness_note =
+  "Note: the obligation contains a term introduced by a WITNESS step.  \
+   tlapm marks such a term, and the mark is not printed: a formula with \
+   the marked term and the same formula without the mark look alike in \
+   this message, but they are different formulas for the rules.  The \
+   rules accept a marked term only if it is a constant; otherwise state \
+   the instance as a step instead of using WITNESS."
+
 (* [check rule sq] decides whether the rule [rule] proves the obligation
    [sq].  The obligation is expected after `Backend.Prep.expand_defs` and
    `Expr.Elab.normalize`, but this is not relied upon.  Never raises. *)
@@ -2190,8 +2227,9 @@ let check (r : Method.tquant_rule) (sq : sequent) : verdict =
     Accepted (Format.asprintf "@[<hov2>%s: %s@]" name how)
   with
   | Refuse msg ->
-      Refused (Format.asprintf "@[<v0>The rule %s does not apply:@,@[<hov0>%s@]@]"
-                 name msg)
+      let note = if has_witness_mark sq then "\n" ^ witness_note else "" in
+      Refused (Format.asprintf "@[<v0>The rule %s does not apply:@,@[<hov0>%s@]@]%s"
+                 name msg note)
   | Too_large ->
       Refused (Printf.sprintf
         "The rule %s does not apply: the formulas of the obligation are too \
