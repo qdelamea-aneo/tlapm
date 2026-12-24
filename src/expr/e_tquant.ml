@@ -1407,23 +1407,84 @@ let show_witness (v : view) (xs : Util.hint list) (ps : int list) : string =
     (List.map2 (fun x p -> x.core ^ " <- " ^ var_name v p) xs ps)
 
 (* Searches declared variables [ps] such that [accept (body[ps/xs])].
-   The variables are pairwise distinct and do not occur in [quant]
-   (the quantified formula, unfolded). *)
+   The variables are pairwise distinct and do not occur in [quant] (the
+   quantified formula, unfolded).
+
+   The verdict on a list [ps] is, as it has always been, the test
+   [accept] applied to the instance of the WHOLE body, computed by
+   substitution; and before that test [ps] is checked again to be made of
+   pairwise distinct variables that do not occur in [quant].  The rest of
+   this function only chooses which lists to try, and in which order: it
+   cannot make a list acceptable.  It prunes with two necessary
+   conditions for [accept]:
+   - [targets]: formulas of the context of the obligation such that every
+     declared variable that occurs in an accepted instance occurs in one of
+     them.  A bound variable that occurs in the body can therefore only be
+     replaced by a variable that occurs in a target.
+   - [pieces]: subformulas of the body, each with a test that its instance
+     passes whenever the instance of the body is accepted.  The bound
+     variables are chosen one by one, and a piece is tested as soon as all
+     the bound variables that it mentions are chosen.
+   At most [max_witness_candidates] tests are made. *)
 let find_witness (v : view) (quant : expr) (xs : Util.hint list) (body : expr)
+      ~(targets : expr list) ~(pieces : (expr * (expr -> bool)) list)
       (accept : expr -> bool) : int list option =
   let k = List.length xs in
   let cands = fresh_variables v quant in
-  let nc = List.length cands in
-  let count =
-    let rec f i acc = if i = k then acc else
-        if acc > max_witness_candidates then acc else f (i + 1) (acc * (nc - i)) in
-    f 0 1
+  let in_targets =
+    List.fold_left (fun acc t -> IntSet.union acc (tops v.env0 t))
+      IntSet.empty targets in
+  (* the bound variable number [j] (0 for the first one of the quantifier)
+     has the index [k - j] in the body *)
+  let mentions e j = occurs (k - j) e in
+  let cands_for =
+    Array.init k begin fun j ->
+      if mentions body j then List.filter (fun p -> IntSet.mem p in_targets) cands
+      else cands
+    end in
+  (* a piece is tested when its last bound variable is chosen *)
+  let pieces = List.filter_map begin fun (c, test) ->
+    let js = List.filter (mentions c) (List.init k (fun j -> j)) in
+    match List.rev js with
+    | [] -> None
+    | last :: _ -> Some (last, c, test)
+  end pieces in
+  let tests = ref 0 in
+  let tick () =
+    incr tests;
+    if !tests > max_witness_candidates then
+      refuse "the search for witness variables was given up after %d attempts \
+              (%d declared variables for %d bound variables)"
+        max_witness_candidates (List.length cands) k
   in
-  if count > max_witness_candidates then
-    refuse "too many candidate witnesses (%d variables for %d bound variables)" nc k;
-  first_some begin fun ps ->
-    if accept (instantiate v body ps) then Some ps else None
-  end (injections k cands)
+  let admissible ps =
+    List.length ps = k
+    && List.for_all (fun p -> List.mem p cands) ps
+    && List.for_all (fun p -> List.length (List.filter (fun q -> q = p) ps) = 1) ps
+  in
+  let rec search j chosen (* innermost choice first *) =
+    if j = k then begin
+      let ps = List.rev chosen in
+      tick ();
+      if admissible ps && accept (instantiate v body ps) then Some ps else None
+    end else
+      first_some begin fun p ->
+        if List.mem p chosen then None
+        else begin
+          let chosen = p :: chosen in
+          (* the variables that are not chosen yet do not occur in the
+             pieces tested here: any variable can stand for them *)
+          let ps = List.rev chosen @ List.init (k - j - 1) (fun _ -> p) in
+          let ok =
+            List.for_all begin fun (last, c, test) ->
+              last <> j || (tick (); test (instantiate v c ps))
+            end pieces
+          in
+          if ok then search (j + 1) chosen else None
+        end
+      end cands_for.(j)
+  in
+  search 0 []
 
 
 (****************************************************************************)
@@ -1449,7 +1510,10 @@ let rule_eei_var (v : view) : string =
   let (xs, body) = expect_tquant v Exists g0 in
   let av = available v ants in
   let accept inst = List.for_all (has_avail av) (conj inst) in
-  match find_witness v g0 xs body accept with
+  (* every conjunct of an accepted instance is an available fact (or
+     TRUE, which mentions no variable) *)
+  let pieces = List.map (fun c -> (c, has_avail av)) (conj body) in
+  match find_witness v g0 xs body ~targets:av ~pieces accept with
   | Some ps ->
       param_free (env_xs v xs) body;
       check_wf v "the goal" g0;
@@ -1461,8 +1525,11 @@ let rule_eei_var (v : view) : string =
       let missing ps =
         List.filter (fun c -> not (has_avail av c)) (conj (instantiate v body ps))
       in
+      let rec count i acc =
+        if i = k || acc > max_witness_candidates then acc
+        else count (i + 1) (acc * (List.length cands - i)) in
       let best =
-        if List.length cands > 8 then None
+        if count 0 1 > max_witness_candidates then None
         else
           List.fold_left begin fun acc ps ->
             let m = missing ps in
@@ -1739,7 +1806,15 @@ let rule_aae (v : view) : string =
     else begin
       let try_q (a, xs, body) =
         try
-          match find_witness v a xs body (fun inst -> eq inst g0) with
+          (* an instance equal to the goal mentions the same variables;
+             if both are conjunctions, their conjuncts are equal one by one *)
+          let pieces = match body.core, g0.core with
+            | List (And, cs), List (And, gs) when List.length cs = List.length gs ->
+                List.map2 (fun c g -> (c, fun inst -> eq inst g)) cs gs
+            | _ -> []
+          in
+          match find_witness v a xs body ~targets:[g0] ~pieces
+                  (fun inst -> eq inst g0) with
           | Some ps ->
               param_free (env_xs v xs) body;
               check_wf v "the fact" a;
