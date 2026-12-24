@@ -532,6 +532,13 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
           let nm = Option.map (tweak iname) nm in
           let e = exprify_sequent sq @@ mu in
           let e = app_expr (resub_for body_len niargs iargs inst) e in
+          (* The times of the facts of the sequent were computed in the
+             instantiated module.  They do not survive the substitution of
+             the instance (a constant hypothesis holds always, the state
+             predicate that replaces it does not): forget them.
+             `normalize` computes them again in this module when it
+             anonymizes the theorem (`Expr.Temporal_props.unset_time`). *)
+          let e = Expr.Temporal_props.unset_time e in
           if niargs > 0 && !not_complained then begin
             Util.eprintf ~at:inst ~prefix:"Warning: "
               "%s@\n%s@\n(%s)"
