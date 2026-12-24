@@ -428,6 +428,28 @@ and deref_label cx (dslen, e) l largs =
           | _ ->
               ([], largs)
         in
+        (* A label must list the identifiers bound around it. This is checked
+        only in the scope of `\EE` or `\AA`, because of the placeholder that
+        `reify_cx` puts instead of them: if any identifier is missing, then
+        the arguments instantiate other quantifiers, and it can remain. *)
+        let is_flex hyp = match hyp.core with
+          | Flex _ -> true
+          | _ -> false in
+        if Option.is_some (Deque.find lcx is_flex) then
+          Deque.iter begin fun pos hyp ->
+            let index = Deque.size lcx - pos in
+            match hyp.core with
+            | (Fresh (v, _, _, _) | Flex v)
+              when not (List.exists (fun (_, n) -> n = index) lpi) ->
+                Errors.warning := true;
+                let msg = Printf.sprintf
+                    "Label %s must contain the identifier `%s' as parameter"
+                    l v.core in
+                Errors.set e msg;
+                Util.eprintf ~at:e "%s" msg ;
+                failwith "Expr.Deref.deref_label"
+            | _ -> ()
+          end lcx ;
         let vsslen = List.length vss in
         let vssub = List.init dslen (fun k -> Ix (k + 1) @@ e) in
         let vssub = List.fold_left ssnoc (shift (dslen + vsslen)) vssub in
@@ -442,18 +464,8 @@ and deref_label cx (dslen, e) l largs =
               reify_cx cx forall
           | Some (cx, {core = Flex v}) ->
               (* Bound by `\EE` or `\AA`. The `\A` is only a placeholder, to
-              be instantiated below with the label's argument for `v`. A label
-              must list the variables bound around it. *)
-              let index = Deque.size lcx - Deque.size cx in
-              if not (List.exists (fun (_, n) -> n = index) lpi) then begin
-                Errors.warning := true;
-                let msg = Printf.sprintf
-                    "Label %s must contain the variable `%s' as parameter"
-                    l v.core in
-                Errors.set e msg;
-                Util.eprintf ~at:e "%s" msg ;
-                failwith "Expr.Deref.deref_label"
-              end ;
+              be instantiated below with the label's argument for `v`, which
+              exists because of the check above. *)
               let bounds = [E_t.From_hint.make_const_decl v] in
               let forall = E_t.From_hint.make_forall bounds e in
               let forall = forall $$ e in
