@@ -1005,9 +1005,23 @@ type view = {
   facts : fact list ;
 }
 
+(* A tuple declaration (PICK <<c, d>> \in S, TAKE, NEW with a tuple)
+   declares several identifiers in one hypothesis, and its domain is an
+   assumption that this module does not inspect.  No rule is applied to an
+   obligation that has one in its context. *)
+let refuse_tuply (h : hyp) =
+  match h.core with
+  | FreshTuply (nms, _) ->
+      refuse "the context contains the tuple declaration <<%s>> (from PICK, \
+              TAKE or NEW with a tuple), which the rules for temporal \
+              quantifiers do not support"
+        (String.concat ", " (List.map (fun (nm : Util.hint) -> nm.core) nms))
+  | _ -> ()
+
 let make_view (sq : sequent) : view =
   let top = make_top sq.context in
   let size = Array.length top.hyps in
+  Array.iter refuse_tuply top.hyps;
   let facts = ref [] in
   Array.iteri begin fun p h ->
     match h.core with
@@ -1077,21 +1091,28 @@ let check_assumptions ~(need_si : bool) (v : view) : unit =
       end
     end
   end v.facts;
-  if need_si then
-    Array.iteri begin fun p h ->
-      match h.core with
-      | Fresh (nm, _, _, Bounded (dom, _)) ->
-          let env = { top = v.vtop ; n = p ; loc = [] } in
-          begin
-            try
-              let dom = unfold v.vtop p 0 dom in
-              if slevel env dom > 1 then refuse "it is not a state-level expression"
-            with Refuse msg ->
-              refuse "the domain@ @[%s@]@ of the declaration of %s in the context \
-                      cannot be accepted: %s" (show env dom) nm.core msg
-          end
-      | _ -> ()
-    end v.vtop.hyps
+  (* Every kind of hypothesis is either inspected or refused: a `Fact` is
+     inspected above; the domain of a bounded declaration is an assumption
+     too (`c \in S`); a tuple declaration is refused; a declaration without
+     domain and a definition assert nothing (a definition is inspected
+     where it is used, by unfolding). *)
+  Array.iteri begin fun p h ->
+    match h.core with
+    | Fresh (nm, _, _, Bounded (dom, _)) ->
+        let env = { top = v.vtop ; n = p ; loc = [] } in
+        begin
+          try
+            let dom = unfold v.vtop p 0 dom in
+            wf env dom;
+            if need_si && slevel env dom > 1 then
+              refuse "it is not a state-level expression"
+          with Refuse msg ->
+            refuse "the domain@ @[%s@]@ of the declaration of %s in the context \
+                    cannot be accepted: %s" (show env dom) nm.core msg
+        end
+    | FreshTuply _ -> refuse_tuply h
+    | Fresh (_, _, _, Unbounded) | Flex _ | Defn _ | Fact _ -> ()
+  end v.vtop.hyps
 
 let clean_ctx (v : view) : unit = check_assumptions ~need_si:true v
 let wf_ctx (v : view) : unit = check_assumptions ~need_si:false v
@@ -2195,6 +2216,8 @@ let%test_module "Expr.Tquant" = (module struct
       | Refused _ -> true
     in
     refused Method.AAIntro { sq with context = Dq.cons tuply sq.context }
+    && refused Method.AAElim { sq with context = Dq.cons tuply sq.context }
+    && refused Method.EEClock { sq with context = Dq.cons tuply sq.context }
     && refused Method.AAIntro
          { sq with context =
              Dq.cons (noprops (FreshTuply ([hint "c" ; hint "d"], Unbounded)))
