@@ -1154,6 +1154,40 @@ let available (v : view) (antecedents : expr list) : expr list =
 let has_avail (av : expr list) (e : expr) : bool =
   is_true e || mem_eq e av
 
+(* [close_mp av]: the available facts [av] and what follows from them by
+   modus ponens: the conjuncts of C for every implication `A => C` among
+   them such that every conjunct of A is among them, repeatedly (a
+   conjunct of C can be an implication in turn: `A => (B => C)`).
+
+   Every element of the result is true of the current behavior if all
+   elements of [av] are: `A => C` and the conjuncts of A are true of it,
+   hence C.  Only what has been obtained before is used to fire an
+   implication (least fixpoint): `P => P` yields nothing.  The antecedent
+   of an implication is never split or assumed.
+
+   Used by the first form of EEIntro only, whose facts are needed for the
+   current behavior and nothing else. *)
+let close_mp (av : expr list) : expr list =
+  let implications es =
+    List.filter_map begin fun e ->
+      match e.core with
+      | Apply ({core = Internal B.Implies}, [a ; c]) -> Some (conj a, c)
+      | _ -> None
+    end es
+  in
+  let rec loop av pending =
+    let (fire, wait) =
+      List.partition (fun (ants, _) -> List.for_all (has_avail av) ants) pending in
+    match fire with
+    | [] -> av
+    | _ ->
+        (* each implication is fired once; the new ones are subformulas
+           of the fired ones: the loop terminates *)
+        let news = List.concat (List.map (fun (_, c) -> conj c) fire) in
+        loop (av @ news) (wait @ implications news)
+  in
+  loop av (implications av)
+
 (* CleanCtx (design section 2): every assumption of the context is
    invariant under stuttering and well formed; every domain of a
    declaration is a state-level expression. *)
@@ -1519,11 +1553,19 @@ let expect_tquant (v : view) (q : quantifier) (g : expr) : Util.hint list * expr
 
 (* R-EEI-var: goal `\EE x : F`; the conjuncts of F[v/x] are available facts
    for declared variables v, pairwise distinct, that do not occur in
-   `\EE x : F`.  Sound in any context (R1, Lemma C). *)
+   `\EE x : F`.  Sound in any context (R1, Lemma C).
+
+   The rule needs F[v/x] to be true of the current behavior sigma (the
+   behavior that has the values of v for x then satisfies F, because v
+   does not occur in `\EE x : F`).  The usable facts are true of sigma, and
+   the goal antecedents are assumed of sigma; so is everything that
+   follows from them by modus ponens ([close_mp]).  A usable fact
+   `A => F(v)` thus proves the goal `A => \EE x : F(x)`: no condition is put
+   on the antecedents in this form of the rule. *)
 let rule_eei_var (v : view) : string =
   let (ants, g0) = split_goal v.goal in
   let (xs, body) = expect_tquant v Exists g0 in
-  let av = available v ants in
+  let av = close_mp (available v ants) in
   let accept inst = List.for_all (has_avail av) (conj inst) in
   (* every conjunct of an accepted instance is an available fact (or
      TRUE, which mentions no variable) *)
@@ -1557,7 +1599,8 @@ let rule_eei_var (v : view) : string =
         | Some (ps, c :: _) ->
             refuse "no declared variables can replace the bound variables so \
                     that every conjunct of the body is a usable fact or a goal \
-                    antecedent; for instance, with %s the conjunct@ @[%s@]@ is not \
+                    antecedent (or the conclusion of a usable implication whose \
+                    antecedents are); for instance, with %s the conjunct@ @[%s@]@ is not \
                     among them.@ (A witness must be a declared VARIABLE that does not \
                     occur in the goal formula, even through definitions.)"
               (show_witness v xs ps) (show v.env0 c)
@@ -2711,4 +2754,35 @@ let%test_module "Expr.Tquant" = (module struct
                 (ob (Bounded (noprops (SetEnum [bad]), Visible))) with
         | Accepted _ -> false
         | Refused _ -> true)
+
+  (* R-EEI-var with usable implications: VARIABLES x, v; the goal
+     A => \EE h : [](h = x) with the fact A => [](v = x) *)
+  let%test "EEIntro uses a usable implication whose antecedents are available" =
+    (* all formulas are written in the context x, v; the k-th fact and the
+       goal are then shifted over the facts before them *)
+    let x = ix 2 and v = ix 1 in
+    let a = box (equal v (num 0)) and b = box (equal x (num 0)) in
+    let inst = box (equal v x) in
+    let goal = tquant Exists ["h"] (box (equal (ix 1) (ix 3))) in
+    let imp p q = app B.Implies [p ; q] in
+    let at k e = if k = 0 then e else Subst.app_expr (Subst.shift k) e in
+    let ok ?(goal_ants = []) facts =
+      let cx = [variable "x" ; variable "v"]
+               @ List.mapi (fun k e -> fact (at k e)) facts in
+      let g = at (List.length facts) (List.fold_right imp goal_ants goal) in
+      match check Method.EEIntro { context = Dq.of_list cx ; active = g } with
+      | Accepted _ -> true
+      | Refused _ -> false
+    in
+    ok [inst]
+    && ok ~goal_ants:[a] [imp a inst]
+    && ok ~goal_ants:[conj_ a b] [imp b (imp a inst)]
+    && ok [a ; imp a inst]
+    && ok ~goal_ants:[a] [imp a b ; imp b inst]
+    (* an antecedent is missing; the implication is circular; the
+       antecedent is itself an implication *)
+    && not (ok [imp a inst])
+    && not (ok ~goal_ants:[a] [imp (conj_ a b) inst])
+    && not (ok [imp inst inst])
+    && not (ok [a ; imp (imp a inst) inst])
 end)
