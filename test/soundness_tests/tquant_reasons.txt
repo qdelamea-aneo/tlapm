@@ -77,3 +77,12 @@ tquant_eeelim_lead_action_antecedent_stest.tla|1|EEElim does not apply.*the goal
 tquant_eeelim_lead_action_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it is an action-level formula
 tquant_eeelim_lead_constant_stest.tla|1|EEElim does not apply.*it declares n before the declaration of its variables
 tquant_eeintro_lead_time_stest.tla|1|prover:ls4.*reason:false
+tquant_eeelim_curried_action_antecedent_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_negated_action_stest.tla|1|EEElim does not apply.*the goal antecedent.*is not invariant under stuttering: it is an action-level formula
+tquant_eeelim_negated_other_hyp_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
+tquant_eeelim_negated_quantifier_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_eeelim_implication_antecedent_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_eeelim_curried_extra_hyp_stest.tla|1|EEElim does not apply.*the hypothesis.*is neither a conjunct of the body
+tquant_eeelim_curried_fact_premise_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
+tquant_aaelim_consequent_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaintro_negated_other_hyp_stest.tla|1|AAIntro does not apply.*its hypothesis.*is neither an antecedent of the body
