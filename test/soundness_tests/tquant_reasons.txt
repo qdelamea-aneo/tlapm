@@ -116,3 +116,6 @@ tquant_wrapper_local_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*t
 tquant_wrapper_user_operator_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*TRUE.*is neither a conjunct of the body
 tquant_wrapper_eeelim_cdot_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it contains a composition of actions
 tquant_wrapper_history_cdot_stest.tla|1|EEHistory does not apply.*the new value.*cannot be analysed: it contains a composition of actions
+tquant_eeintro_implication_missing_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_eeintro_implication_circular_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
+tquant_eeintro_implication_nested_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them
