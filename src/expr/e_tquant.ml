@@ -610,12 +610,22 @@ and sub_levels env a v =
 
 (* `ENABLED` after "lambdification" (done when a module is instantiated):
    the primed variables of the action have become the parameters of a
-   LAMBDA. *)
+   LAMBDA, so that no prime is left in a body that comes from a legal
+   module.  The expression is then a state predicate: its value depends on
+   the current state only.  A body of level 2 still contains a prime (of an
+   expression that was substituted for a constant of the instantiated
+   module, for instance): that prime is not bound by the ENABLED, the
+   expression is an action, and it is refused. *)
 and slevel_enabled_lambda env vs b =
   if List.exists (fun (_, shp) -> shp <> Shape_expr) vs then
     refuse "unsupported form of ENABLED";
   let env = push env (List.map (fun (v, _) -> rigid_hyp v) vs) in
-  if slevel env b > 2 then refuse "ENABLED is applied to a temporal formula";
+  let l = slevel env b in
+  if l > 2 then refuse "ENABLED is applied to a temporal formula";
+  if l > 1 then
+    refuse "an ENABLED formula of an instantiated module contains a prime \
+            that the ENABLED does not bind (an action-level expression was \
+            substituted for a constant or a variable of the module)";
   1
 
 and slevel_builtin env (b : B.builtin) (args : expr list) : int =
@@ -1947,6 +1957,14 @@ let%test_module "Expr.Tquant" = (module struct
     && level xy (opaque "CdotWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
     && level xy (opaque "EnabledWrapper"
                    [lambda ["x1"] (box (equal (ix 1) (ix 2)))]) = None
+
+  (* EnabledWrapper(LAMBDA x1 : x1 = x /\ y' # x) is the action y' # x *)
+  let%test "a prime that is left in the ENABLED wrapper is not bound by it" =
+    let body = conj_ (equal (ix 1) (ix 3)) (app B.Neq [prime (ix 2) ; ix 3]) in
+    level xy (opaque "EnabledWrapper" [lambda ["x1"] body]) = None
+    && level xy (app B.ENABLED [lambda ["x1"] body]) = None
+    && level xy (app B.ENABLED [lambda ["x1"] (app B.ENABLED [body])]) = Some 1
+    && not (holds (fun () -> si xy (box (opaque "EnabledWrapper" [lambda ["x1"] body]))))
 
   let%test "definitions of any visibility are unfolded" =
     (* VARIABLE x; Nxt(a) == a' (hidden); the expression Nxt(x) *)
