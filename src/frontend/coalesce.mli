@@ -37,3 +37,8 @@ val set_hyp_name: hyp -> string -> hyp
 
 (* Give to a declaration a name that is not in use. *)
 val unique_hyp_name: names -> hyp -> hyp
+
+(* Whether the expression has the same value in all states: it has level 0
+and mentions no parameter of a `LAMBDA` that is outside the expression. The
+expression has level information. *)
+val is_rigid: ctx -> expr -> bool

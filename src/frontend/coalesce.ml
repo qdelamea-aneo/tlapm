@@ -502,6 +502,36 @@ let indexed_args args =
     List.mapi (fun i x -> (n - i, x)) args
 
 
+let has_free_parameter cx e =
+    (* Whether `e` mentions a parameter of a `LAMBDA` that is outside `e`.
+    The level of a parameter is 0, but the operator that the `LAMBDA` is an
+    argument of can apply it to any expression, also to an action: with
+    `Op(F(_)) == F(x')`, the value of `a` in `Op(LAMBDA a:  G(a))` is that of
+    `x'`, and `G(a)` is `G(x')`. *)
+    let root = Deque.size cx in
+    let found = ref false in
+    let visitor = object
+        inherit [unit] Expr.Visit.iter as super
+        method expr (((), cx) as scx) e =
+            match e.core with
+            | Ix n ->
+                if Deque.size cx - n < root then
+                    begin match (get_val_from_id cx n).core with
+                    | Fresh (_, _, Unknown, _) -> found := true
+                    | _ -> ()
+                    end
+            | _ -> if not !found then super#expr scx e
+    end in
+    visitor#expr ((), cx) e;
+    !found
+
+
+let is_rigid cx e =
+    (* Whether `e` has the same value in all states. `e` has level
+    information. *)
+    (Expr.Levels.get_level e) = 0 && not (has_free_parameter cx e)
+
+
 (* An operator (a `LAMBDA`) cannot be replaced by a symbol. *)
 exception Cannot_coalesce of string
 
@@ -553,7 +583,7 @@ class coalesce_modal_visitor = object (self)
         List.iter (fun (id, arg) ->
             add key " ";
             if (
-                    ((Expr.Levels.get_level arg) = 0)
+                    (is_rigid cx arg)
                     || Expr.SubstOp.get_substitutive_arg op (id - 1)) then
                 add_hole key (self#expr scx arg)
             else
@@ -604,6 +634,13 @@ class coalesce_modal_visitor = object (self)
                 | Builtin.ENABLED | Builtin.Cdot
                 | Builtin.UNCHANGED)}, _) ->
             self#coalesce cx e
+        (* `ENABLED` or `\cdot` of an instantiated module (see
+        `Expr.Action`) is a function of the values of the identifiers in it
+        only if these are constants or variables. *)
+        | Apply ({core = Opaque name}, _)
+                when Expr.T.is_action_wrapper_name name
+                    && has_free_parameter cx e ->
+            self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
             let hyp = get_val_from_id cx n in
             begin match hyp.core with
@@ -613,7 +650,7 @@ class coalesce_modal_visitor = object (self)
                     let f (id, arg) =
                         let arg = Expr.Levels.compute_level cx arg in
                         if (
-                                ((Expr.Levels.get_level arg) = 0)
+                                (is_rigid cx arg)
                                 || Expr.SubstOp.get_substitutive_arg
                                         op (id - 1)) then
                             true

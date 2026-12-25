@@ -125,12 +125,25 @@ let coalesce_non_leibniz ob = ob
 
 (* all symbols must be idempotent? *)
 
+(* Whether the prime of the application of the operator `Ix n` to `args` can
+be applied to the operator and to the arguments. The conditions are those
+under which `Coalesce` keeps an argument of the application without prime. *)
+let prime_distributes cx n args =
+  let n_args = List.length args in
+  let hyp = get_val_from_id cx n in
+  let leibniz i = match hyp.core with
+    | Defn ({core = Operator _} as op, _, _, _) ->
+        Expr.SubstOp.has_substitutive op
+          && Expr.SubstOp.get_substitutive_arg op (n_args - 1 - i)
+    | Fresh (_, _, Constant, _) -> true
+    | _ -> false in
+  let rigid arg = Coalesce.is_rigid cx (Expr.Levels.compute_level cx arg) in
+  List.for_all Fun.id (List.mapi (fun i arg -> leibniz i || rigid arg) args)
+
 (* Prime commuter:
-  * prime should be always commutted over applications since there is an
-  * assumption that SANY will prevent applying a non-leibniz operator.
+  * prime is commuted over an application only where the operator is Leibniz,
+  * see `prime_distributes`; otherwise the primed application is coalesced.
   * prime should not commute over other structures like sequents, etc.
-  * Note1: we assume that all primed expressions must be leibniz and that
-  * this is determined by SANY!
   * *)
 let prime_commuter =
   let prime e = Apply (Internal Builtin.Prime @@ e, [e]) @@ e in
@@ -163,6 +176,11 @@ let prime_commuter =
        | Apply ({core=Internal ENABLED; _}, _)
        | Opaque _ | Sequent _ | Let _ ->
           prime e
+       (* `D(e)'` is a function of the value of `e'` only if `D` is Leibniz
+       in this argument: `ENABLED (p' # p)` is not in `p`. *)
+       | Apply ({core=Ix n; _}, args)
+              when not (prime_distributes cx n args) ->
+          prime e
        | Apply ({core=Internal
               (UNCHANGED | Cdot |
                Leadsto | Actplus | Box _ | Diamond); _}, _)
@@ -179,9 +197,9 @@ let box_commuter =
   let box e = Apply (Internal (Builtin.Box true) @@ e, [e]) @@ e in
   object (self)
     inherit [int] Expr.Visit.map_visible_hyp as super
-    method expr scx e =
+    method expr ((_, cx) as scx) e =
       (* all constant expression cancel the modality *)
-      if ((Expr.Levels.get_level e) = 0) then e
+      if Coalesce.is_rigid cx e then e
       else match e.core with
       (* Conjunctions *)
       | Apply ({core = Internal Builtin.Conj}, _)
@@ -190,7 +208,7 @@ let box_commuter =
       (* The generic visitor also visits domains. Keep the whole quantifier
          boxed if a domain is not constant-level, rather than applying [] to it. *)
       | Quant (Forall, bounds, _) when List.for_all (function
-          | _, _, Domain dom -> Expr.Levels.get_level dom = 0
+          | _, _, Domain dom -> Coalesce.is_rigid cx dom
           | _, _, (No_domain | Ditto) -> true) bounds ->
           super#expr scx e
       | _ -> box e
@@ -204,9 +222,9 @@ let dia_commuter =
   let dia e = Apply (Internal Builtin.Diamond @@ e, [e]) @@ e in
   object (self)
     inherit [int] Expr.Visit.map_visible_hyp as super
-    method expr scx e =
+    method expr ((_, cx) as scx) e =
       (* all constant expression cancel the modality *)
-      if ((Expr.Levels.get_level e) = 0) then e
+      if Coalesce.is_rigid cx e then e
       else match e.core with
       (* Disjunctions *)
       | Apply ({core = Internal Builtin.Disj}, _)
@@ -214,7 +232,7 @@ let dia_commuter =
           super#expr scx e
       (* As with [], only descend when all domains are constant-level. *)
       | Quant (Exists, bounds, _) when List.for_all (function
-          | _, _, Domain dom -> Expr.Levels.get_level dom = 0
+          | _, _, Domain dom -> Coalesce.is_rigid cx dom
           | _, _, (No_domain | Ditto) -> true) bounds ->
           super#expr scx e
       | _ -> dia e
