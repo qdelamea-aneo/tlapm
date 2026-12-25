@@ -150,7 +150,7 @@ La troisième catégorie est la leçon principale : dans ce code, un correctif d
 
 Des 447 théorèmes faux de la suite finale, 144 utilisent les nouveaux pragmas et ne peuvent pas être soumis à l'amont. Sur les 303 autres, l'amont en prouve intégralement 138 **[mesuré]** ; 106 d'entre eux sont acceptés par SANY. Cette suite a été construite à partir de défauts trouvés : le rapport mesure la couverture des correctifs, pas la fréquence des erreurs de l'amont en usage courant.
 
-Dans l'autre sens, sur 24 exemples de preuve du dépôt amont, aucune obligation n'était perdue hors délais d'attente **[mesuré sur `7251840d`, non refait en entier après les correctifs 3 et 4]**.
+Dans l'autre sens, 24 exemples de preuve du dépôt amont ont été rejoués sur le commit final **[mesuré]**. Vingt sont prouvés intégralement, comme en amont ; quatre d'entre eux avaient d'abord dépassé des délais sur une machine chargée, puis ont été prouvés une fois lancés seuls. Les quatre autres ont des échecs dans les deux versions, au plus aussi nombreux sur la branche : `AtomicBakery` 6 sur 108 (amont 6), `Bakery` 4 sur 76 (amont 6), `VoteProof` 8 sur 788 (amont 9), `BPConProof` 1 sur 1 177 (amont 10). Ces nombres varient d'une exécution à l'autre, car ils tiennent surtout à des délais dépassés ; ils ne montrent pas que la branche prouve mieux.
 
 ### 5.3 Base de confiance et risques résiduels
 
