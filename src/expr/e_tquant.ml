@@ -752,14 +752,16 @@ and sub_levels env a v =
   if slevel env v > 1 then
     refuse "the subscript of [A]_v, <<A>>_v, WF_v(A) or SF_v(A) is not a state function"
 
-(* `ENABLED` after "lambdification" (done when a module is instantiated):
-   the primed variables of the action have become the parameters of a
-   LAMBDA, so that no prime is left in a body that comes from a legal
-   module.  The expression is then a state predicate: its value depends on
-   the current state only.  A body of level 2 still contains a prime (of an
-   expression that was substituted for a constant of the instantiated
-   module, for instance): that prime is not bound by the ENABLED, the
-   expression is an action, and it is refused. *)
+(* The form that the instantiation of a module gives to `ENABLED`:
+   `$EnabledWrapper(LAMBDA vs :  b)` means `\E vs :  ENABLED b` (see
+   `Expr.Action`), where the parameters `vs` stand for the primed variables
+   of the instantiated module.  If no prime is left in `b`, the value of the
+   expression depends on the current state only.  A body of level 2 still
+   contains a prime (of an expression that was substituted for a constant,
+   or given to a parameter of the definition).  The expression is a state
+   predicate then too, but it is refused: the rules do not rely on that
+   reading, and `BY ... DEF` of the definition writes it with `ENABLED`
+   itself, which is accepted. *)
 and slevel_enabled_lambda env vs b =
   if List.exists (fun (_, shp) -> shp <> Shape_expr) vs then
     refuse "unsupported form of ENABLED";
@@ -768,8 +770,8 @@ and slevel_enabled_lambda env vs b =
   if l > 2 then refuse "ENABLED is applied to a temporal formula";
   if l > 1 then
     refuse "an ENABLED formula of an instantiated module contains a prime \
-            that the ENABLED does not bind (an action-level expression was \
-            substituted for a constant or a variable of the module)";
+            of an argument or of a substituted expression (cite the \
+            definitions that contain the ENABLED, or the WF or SF, with DEF)";
   1
 
 and slevel_builtin env (b : B.builtin) (args : expr list) : int =
@@ -2662,7 +2664,7 @@ let%test_module "Expr.Tquant" = (module struct
     && level xy (opaque "R!EnabledWrapper" [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
 
   (* the wrapper of LAMBDA x1 : x1 = x /\ y' # x is the action y' # x *)
-  let%test "a prime that is left in the ENABLED wrapper is not bound by it" =
+  let%test "a prime that is left in the ENABLED wrapper is refused" =
     let body = conj_ (equal (ix 1) (ix 3)) (app B.Neq [prime (ix 2) ; ix 3]) in
     level xy (opaque enabled_wrapper [lambda ["x1"] body]) = None
     && level xy (app B.ENABLED [lambda ["x1"] body]) = None
