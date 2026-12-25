@@ -22,7 +22,7 @@ Termes employés dans tout le rapport :
 
 **L'implémentation est-elle saine ?** Je ne peux pas l'affirmer, et la série des audits incite à penser qu'il reste des trous. Ce qui est établi **[mesuré]** : la suite de soundness contient 447 théorèmes faux ; la branche les refuse tous sauf un, déjà connu de l'amont et étranger à `\EE`. L'amont en prouve 138 sur les 303 qui n'utilisent pas les nouveaux pragmas. Ce qui ne l'est pas : chaque audit adverse a encore trouvé des théorèmes faux prouvables avec une entrée légale, et les trois derniers ont chacun produit un `THEOREM FALSE` (section 5). Les trois derniers audits n'ont trouvé aucun défaut dans les règles elles-mêmes : ceux qu'ils ont trouvés sont dans la chaîne que tlapm applique autour d'elles, surtout l'instanciation de modules, et quelques-uns ont été introduits par les correctifs de ce travail. Le vérificateur de règles (environ 3 000 lignes) est du code de confiance ; ses arguments de correction sont des preuves sur papier.
 
-**Le bagage théorique existant suffit-il ?** Pour la sémantique, oui. Pour les règles, non : les textes de Lamport donnent les constructions (historique, prophétie, bégaiement) en prose, sans preuve de correction, et leurs conditions prises à la lettre sont insuffisantes pour un outil utilisé de façon adverse (section 3). Il a fallu concevoir les conditions de bord, une règle de bégaiement et une formulation de la fermeture ; rien de cela n'est mécanisé.
+**Le bagage théorique existant suffit-il ?** Pour la sémantique, oui. Pour les règles, non : les articles récents de Lamport et Merz donnent les constructions (historique, prophétie, bégaiement) sans preuve de correction, celles d'Abadi et Lamport (1991) sont prouvées mais sous une autre forme, et les conditions des premiers prises à la lettre sont insuffisantes pour un outil utilisé de façon adverse (section 3). Il a fallu concevoir les conditions de bord, une règle de bégaiement et une formulation de la fermeture ; rien de cela n'est mécanisé.
 
 **Lecture pour l'amont.** Les correctifs de soundness sont intégrables un par un et utiles sans `\EE`. Les règles elles-mêmes ne le sont pas en l'état : une contribution de cette taille doit être précédée d'une discussion ouverte par un humain, et le mainteneur spécialiste de la sémantique demande pour ce type d'ajout une justification mécanisée (section 7).
 
@@ -64,6 +64,7 @@ Cette section répond à la question du bagage théorique : elle sépare ce que 
 | Source | Apport | Limite pour un prouveur |
 |---|---|---|
 | TLA, figure 9 : règles E1 (introduction par une fonction d'état) et E2 (élimination) | Les deux règles de base | Incomplètes : elles ne produisent ni historique, ni prophétie, ni bégaiement **[argument]** |
+| *The Existence of Refinement Mappings* (Abadi, Lamport, 1991) | Correction des variables d'historique et de prophétie (propositions 4 et 5) et théorème de complétude, prouvés sur papier | Énoncés sur des machines à états, sans `\EE` ; prophéties « à rebours », limitées à un nombre fini de prédictions par état, différentes de celles des articles récents |
 | *Auxiliary Variables in TLA+* (Lamport, Merz, 2017) | Les trois familles de variables auxiliaires | Aucune preuve de correction (« We hope that a future paper will […] contain soundness and completeness proofs », p. 3). Cinq conditions manquantes dans le texte, dont quatre confirmées par TLC : `Pi # {}`, domaine fonction des variables, absence de prime dans la valeur initiale, invariant de la partie sûreté **[mesuré]** |
 | *Prophecy Made Simple* (Lamport, Merz, 2020) | Prophétie à une prédiction, suites, ensembles | Argument sémantique uniquement ; aucune équivalence `\EE` vérifiée par un outil |
 | Discussion du groupe TLA+ sur la fermeture machine | Formulation avec `\EE` | La formule écrite ne définit pas la fermeture ; contre-exemple dans la note T5 **[argument]** |
@@ -80,7 +81,7 @@ Cette section répond à la question du bagage théorique : elle sépare ce que 
 - Une preuve mécanisée de la correction des huit règles. Elle supposerait une formalisation de la sémantique de TLA avec bégaiement, que l'objet logique Isabelle/TLA+ de TLAPS ne contient pas.
 - La lecture sémantique d'une hypothèse `ASSUME NEW VARIABLE x, F PROVE G` et des paramètres `STATE` / `ACTION` : le travail adopte la lecture point par point et la lecture par instance de substitution ; ce choix n'est écrit nulle part dans la littérature.
 - Une règle pour les tableaux de prophéties sur un ensemble quelconque et pour les structures générales de l'article de 2017.
-- Tout résultat de complétude.
+- Un résultat de complétude pour ce jeu de règles ; ceux de la littérature portent sur les constructions, pas sur ces règles.
 
 Conséquence : la théorie suffit pour implémenter et pour argumenter, pas pour certifier. Le premier point est celui que les mainteneurs demanderont.
 
