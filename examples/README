@@ -58,3 +58,8 @@ Dekker/Dekker.tla
    TLA+ specification of Dekker's algorithm for mutual exclusion
    between two processes using shared memory,
    and a proof of its correctness (including liveness)
+
+temporal_quantifiers/
+   proofs with \EE and \AA: refinement with history,
+   prophecy and stuttering variables, hidden variables,
+   closure and machine closure; see its README.md
