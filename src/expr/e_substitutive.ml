@@ -100,6 +100,27 @@ class compute_substitutivity_array = object (self: 'self)
                 List.iter (fun arg -> self#expr (s, cx) arg) args
             | _ -> super#expr scx e
             end
+        | Apply ({core=Lambda _} as op, args) ->
+            (* An operator that is applied where it is written: an argument
+            is evaluated where the body has the parameter. *)
+            let substitutive = self#compute cx op in
+            self#expr scx op;
+            List.iteri
+                (fun i arg ->
+                    let n_args = List.length args in
+                    let scope = scope && Array.get substitutive (n_args - 1 - i) in
+                    self#expr ((scope, index, r), cx) arg)
+                args
+        | Let ([], body) ->
+            self#expr scx body
+        | Let ({core=Operator (_, body)} :: dfs, rest) ->
+            (* The operators of an `INSTANCE` statement arrive here before
+            `LET` definitions are expanded.  In `LET t == u IN t'` the
+            identifier `u` is not under the prime, but its value is. *)
+            let sub = E_subst.scons body (E_subst.shift 0) in
+            self#expr scx (E_subst.app_expr sub (Let (dfs, rest) @@ e))
+        | Let _ ->
+            r := false
         | Tquant (_, ls, _) ->
             (* `\EE` and `\AA` range over behaviors with added stuttering
             steps, so an action-level argument denotes something else in
