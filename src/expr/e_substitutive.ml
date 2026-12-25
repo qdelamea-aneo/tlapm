@@ -81,7 +81,8 @@ class compute_substitutivity_array = object (self: 'self)
         | Apply ({core=Ix n} as op, args) ->
             let hyp = E_t.get_val_from_id cx n in
             begin match hyp.core with
-            | Defn ({core = Operator (_, op_expr)} as op, _, _, _) ->
+            | Defn ({core = Operator (_, op_expr) | Bpragma (_, op_expr, _)}
+                    as op, _, _, _) ->
                 let n_args = List.length args in
                 (* A `LET` that has not been expanded has no information yet. *)
                 let substitutive =
