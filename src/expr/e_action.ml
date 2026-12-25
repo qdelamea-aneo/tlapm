@@ -992,6 +992,14 @@ class auto_expansion_of_defs =
             let expand () =
                 let e_ = expand_def hyp e in
                 let e_ = noprops e_.core in
+                (* The definition has been expanded to its original body,
+                where `WF` and `SF` have not been replaced yet, see
+                `lambdify`. *)
+                let e_ =
+                    if _instantiation && _expand_enabled then
+                        E_tla_norm.expand_fairness ((), cx) e_
+                    else
+                        e_ in
                 let e_ = E_levels.rm_expr_level cx e_ in
                 let e_ = E_levels.compute_level cx e_ in
                 self#expr scx e_ in
