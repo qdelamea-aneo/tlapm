@@ -526,6 +526,21 @@ let has_free_parameter cx e =
     !found
 
 
+let is_non_leibniz_operator cx arg =
+    (* Whether the argument `arg` is the name of an operator that need not be
+    a function of the value of its argument. The first-order back-ends apply
+    `\A c :  G(c) = H(c)` to conclude that `Op(G) = Op(H)`, but this is known
+    for constants `c` only. The parameters of a `LAMBDA` are treated by
+    `has_free_parameter`. *)
+    match arg.core with
+    | Ix n ->
+        begin match (get_val_from_id cx n).core with
+        | Fresh (_, Shape_op _, kind, _) -> kind <> Constant
+        | _ -> not (Expr.SubstOp.is_leibniz cx arg)
+        end
+    | _ -> false
+
+
 let is_rigid cx e =
     (* Whether `e` has the same value in all states. `e` has level
     information. *)
@@ -610,6 +625,8 @@ class coalesce_modal_visitor = object (self)
 
     method private apply ((_, cx) as scx) e =
         match e.core with
+        | Apply (_, args) when List.exists (is_non_leibniz_operator cx) args ->
+            self#coalesce cx e
         (* modal expressions *)
         | Apply ({core=Internal (Builtin.Prime | Builtin.StrongPrime)},
                 [{core=Ix n}]) when

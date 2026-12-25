@@ -42,3 +42,7 @@ val unique_hyp_name: names -> hyp -> hyp
 and mentions no parameter of a `LAMBDA` that is outside the expression. The
 expression has level information. *)
 val is_rigid: ctx -> expr -> bool
+
+(* Whether the argument of an application is the name of an operator that
+is not Leibniz. *)
+val is_non_leibniz_operator: ctx -> expr -> bool

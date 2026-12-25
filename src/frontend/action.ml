@@ -138,7 +138,9 @@ let prime_distributes cx n args =
     | Fresh (_, _, Constant, _) -> true
     | _ -> false in
   let rigid arg = Coalesce.is_rigid cx (Expr.Levels.compute_level cx arg) in
-  List.for_all Fun.id (List.mapi (fun i arg -> leibniz i || rigid arg) args)
+  List.for_all Fun.id (List.mapi (fun i arg ->
+    not (Coalesce.is_non_leibniz_operator cx arg)
+    && (leibniz i || rigid arg)) args)
 
 (* Prime commuter:
   * prime is commuted over an application only where the operator is Leibniz,
