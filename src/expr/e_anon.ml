@@ -55,6 +55,19 @@ let standard_form
         anon_apply index op args
 
 
+(* Shift by one the identifiers of `e` that are indices and that are not bound
+in `e`. In contrast to `E_subst.app_expr (shift 1)`, the expression can contain
+constructs that have not been normalized yet. *)
+let shift_free_indices e =
+  let visitor = object
+    inherit [unit] Visit.map as super
+    method expr (((), cx) as scx) e = match e.core with
+      | Ix n when n > Deque.size cx -> Ix (n + 1) @@ e
+      | _ -> super#expr scx e
+  end in
+  visitor#expr ((), Deque.empty) e
+
+
 class anon_sg = object (self: 'self)
   inherit [string list] Visit.map
         as super
@@ -284,6 +297,10 @@ class anon_sg = object (self: 'self)
     | Operator (nm, op) ->
         let op = match op.core with
           | Fcn _ ->
+              (* The declaration of `nm` is new to the identifiers of `op`
+              that are indices already: this method is applied again to
+              expressions of an instantiated module. *)
+              let op = shift_free_indices op in
               let nscx = Visit.adj scx (Fresh (nm, Shape_expr, Constant, Unbounded) @@ nm) in
               let op = self#expr nscx op in
               let mk x = { op with core = x } in
