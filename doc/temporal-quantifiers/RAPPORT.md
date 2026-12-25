@@ -1,8 +1,6 @@
 # Quantificateurs temporels `\EE` / `\AA` dans tlapm : rapport d'exploration
 
-> **Brouillon.** Les valeurs `@@…@@` attendent la mesure finale.
-
-Branche `claude/temporal-exists-exploration`, basée sur `tlaplus/tlapm` main `342a7440` (18 décembre 2026). Commit final : `@@HEAD@@`.
+Branche `claude/temporal-exists-exploration`, basée sur `tlaplus/tlapm` main `342a7440` (18 décembre 2026). Dernier commit de code mesuré : `512d7e65` ; les commits suivants n'ajoutent que de la documentation.
 Date du rapport : 25 décembre 2026.
 
 Convention de lecture. **[mesuré]** : résultat d'une exécution faite pendant ce travail, rejouable avec les commandes de l'annexe B. **[lu]** : constat tiré du code ou d'un texte. **[argument]** : raisonnement à la main, non vérifié par une machine. « Amont » désigne le binaire tlapm construit sur `342a7440` sans modification, avec sa propre bibliothèque.
@@ -18,11 +16,11 @@ Termes employés dans tout le rapport :
 
 ## 1. Réponses aux quatre questions
 
-**L'intégration de `\EE` est-elle possible sans ré-architecture ?** Oui. La syntaxe, l'AST (`Tquant`), les deux parseurs et les niveaux existaient déjà. Les règles de déduction entrent comme des pragmas vérifiés par un module OCaml unique, sur le modèle de `ENABLEDrules` ; aucun backend n'apprend quoi que ce soit sur `\EE`. En revanche le travail ne se limite pas aux règles : @@SRC_OTHER@@ des @@SRC_INS@@ lignes ajoutées dans `src/` et `library/` se trouvent hors du vérificateur de règles et de sa documentation. Elles réparent des briques amont sur lesquelles les règles s'appuient et qui prouvaient des théorèmes faux.
+**L'intégration de `\EE` est-elle possible sans ré-architecture ?** Oui. La syntaxe, l'AST (`Tquant`), les deux parseurs et les niveaux existaient déjà. Les règles de déduction entrent comme des pragmas vérifiés par un module OCaml unique, sur le modèle de `ENABLEDrules` ; aucun backend n'apprend quoi que ce soit sur `\EE`. En revanche le travail ne se limite pas aux règles : 2731 des 6247 lignes ajoutées dans `src/` et `library/` se trouvent hors du vérificateur de règles et de sa documentation. Elles réparent des briques amont sur lesquelles les règles s'appuient et qui prouvaient des théorèmes faux.
 
 **L'usage pratique permet-il de prouver de vraies propriétés ?** Oui pour les cas visés. 27 modules (2 754 obligations) sont prouvés intégralement, avec les deux parseurs, sans étape `OMITTED` : raffinement avec variable d'historique et récupération de propriétés, raffinement entre spécifications à variables cachées (`Spec == \EE q : Inner(q)!Spec`), fermeture machine (dans les deux sens, avec équité faible et forte, et cinq preuves de non-fermeture), variable de prophétie simple, variable de bégaiement **[mesuré]**. Le coût est élevé : de 10 à 287 obligations par module, dont une part importante d'étapes de liaison imposées par l'outil (section 6). Un cas reste hors de portée : les tableaux de prophéties sur un ensemble quelconque.
 
-**L'implémentation est-elle saine ?** Je ne peux pas l'affirmer, et la série des audits incite à penser qu'il reste des trous. Ce qui est établi **[mesuré]** : la suite de soundness contient @@STEST@@ théorèmes faux ; la branche les refuse tous sauf un, déjà connu de l'amont et étranger à `\EE`. L'amont en prouve @@UP_PROVED@@ sur les @@UP_APPLICABLE@@ qui n'utilisent pas les nouveaux pragmas. Ce qui ne l'est pas : chaque audit adverse a encore trouvé des théorèmes faux prouvables avec une entrée légale, et les trois derniers ont chacun produit un `THEOREM FALSE` (section 5). Les trois derniers audits n'ont trouvé aucun défaut dans les règles elles-mêmes : ceux qu'ils ont trouvés sont dans la chaîne que tlapm applique autour d'elles, surtout l'instanciation de modules, et quelques-uns ont été introduits par les correctifs de ce travail. Le vérificateur de règles (environ 3 000 lignes) est du code de confiance ; ses arguments de correction sont des preuves sur papier.
+**L'implémentation est-elle saine ?** Je ne peux pas l'affirmer, et la série des audits incite à penser qu'il reste des trous. Ce qui est établi **[mesuré]** : la suite de soundness contient 447 théorèmes faux ; la branche les refuse tous sauf un, déjà connu de l'amont et étranger à `\EE`. L'amont en prouve 138 sur les 303 qui n'utilisent pas les nouveaux pragmas. Ce qui ne l'est pas : chaque audit adverse a encore trouvé des théorèmes faux prouvables avec une entrée légale, et les trois derniers ont chacun produit un `THEOREM FALSE` (section 5). Les trois derniers audits n'ont trouvé aucun défaut dans les règles elles-mêmes : ceux qu'ils ont trouvés sont dans la chaîne que tlapm applique autour d'elles, surtout l'instanciation de modules, et quelques-uns ont été introduits par les correctifs de ce travail. Le vérificateur de règles (environ 3 000 lignes) est du code de confiance ; ses arguments de correction sont des preuves sur papier.
 
 **Le bagage théorique existant suffit-il ?** Pour la sémantique, oui. Pour les règles, non : les textes de Lamport donnent les constructions (historique, prophétie, bégaiement) en prose, sans preuve de correction, et leurs conditions prises à la lettre sont insuffisantes pour un outil utilisé de façon adverse (section 3). Il a fallu concevoir les conditions de bord, une règle de bégaiement et une formulation de la fermeture ; rien de cela n'est mécanisé.
 
@@ -34,22 +32,22 @@ Le travail a été découpé en six phases : environnement, étude (cinq notes d
 
 | Objet | Taille **[mesuré]** |
 |---|---|
-| Diff complet contre `342a7440` | @@DIFF_ALL@@ |
-| dont `src/` et `library/` | @@DIFF_SRC@@ |
-| dont `src/expr/e_tquant.ml` (vérificateur des règles) | @@TQUANT_LINES@@ lignes |
-| dont tests | @@DIFF_TEST@@ |
-| Commits (hors merges) | @@COMMITS@@ |
-| Tests de soundness (`*_stest.tla`, un théorème faux par fichier) | @@STEST@@ (149 en amont) |
-| Tests de `test/fast` | @@FAST@@ (170 en amont) |
+| Diff contre `342a7440`, hors `doc/temporal-quantifiers` | 533 fichiers, +20010 / −579 |
+| dont `src/` et `library/` | 37 fichiers, +6247 / −556 |
+| dont `src/expr/e_tquant.ml` (vérificateur des règles) | 3097 lignes |
+| dont tests | 445 fichiers, +9113 / −23 |
+| Commits (hors merges) | 129 |
+| Tests de soundness (`*_stest.tla`, un théorème faux par fichier) | 447 (149 en amont) |
+| Tests de `test/fast` | 259 (170 en amont) |
 
 État des suites sur le commit final **[mesuré]** :
 
 | Suite | Parseur par défaut | `--parser sany` |
 |---|---|---|
-| `test/fast` | @@FAST@@/@@FAST@@ | @@FAST@@/@@FAST@@ |
-| `test/soundness_tests`, théorèmes faux | @@STEST@@ cas conformes | @@STEST@@ cas conformes, dont @@SANY_REJ@@ rejetés dès l'analyse, comme marqué |
-| `test/soundness_tests`, tests de rejet | @@REJT@@/@@REJT@@ | @@REJT@@/@@REJT@@ |
-| Contrôle « échoue au bon endroit pour la bonne raison » (tests des règles) | @@REASONS@@/@@REASONS@@ | non exécuté |
+| `test/fast` | 259/259 | 259/259 |
+| `test/soundness_tests`, théorèmes faux | 447 cas conformes | 447 cas conformes, dont 55 rejetés dès l'analyse, comme marqué |
+| `test/soundness_tests`, tests de rejet | 28/28 | 28/28 |
+| Contrôle « échoue au bon endroit pour la bonne raison » (tests des règles) | 136/136 | non exécuté |
 
 « Conforme » veut dire que le théorème faux n'est pas prouvé, à une exception près : `trailing_identifier`, un défaut du parseur par défaut, reste prouvé et reste marqué comme tel. La suite amont marquait dix théorèmes faux « bug connu, toujours prouvé » ; les neuf autres ne le sont plus **[mesuré]**. Les 35 marques équivalentes de `test/fast` sont inchangées.
 
@@ -150,7 +148,7 @@ La troisième catégorie est la leçon principale : dans ce code, un correctif d
 
 ### 5.2 Comparaison avec l'amont
 
-Des @@STEST@@ théorèmes faux de la suite finale, @@UP_NA@@ utilisent les nouveaux pragmas et ne peuvent pas être soumis à l'amont. Sur les @@UP_APPLICABLE@@ autres, l'amont en prouve intégralement @@UP_PROVED@@ **[mesuré]** ; @@UP_LEGAL@@ d'entre eux sont acceptés par SANY. Cette suite a été construite à partir de défauts trouvés : le rapport mesure la couverture des correctifs, pas la fréquence des erreurs de l'amont en usage courant.
+Des 447 théorèmes faux de la suite finale, 144 utilisent les nouveaux pragmas et ne peuvent pas être soumis à l'amont. Sur les 303 autres, l'amont en prouve intégralement 138 **[mesuré]** ; 106 d'entre eux sont acceptés par SANY. Cette suite a été construite à partir de défauts trouvés : le rapport mesure la couverture des correctifs, pas la fréquence des erreurs de l'amont en usage courant.
 
 Dans l'autre sens, sur 24 exemples de preuve du dépôt amont, aucune obligation n'était perdue hors délais d'attente **[mesuré sur `7251840d`, non refait en entier après les correctifs 3 et 4]**.
 
@@ -175,9 +173,9 @@ Les modules sont dans `examples/temporal_quantifiers/`. Tous les nombres sont de
 
 | Module | Résultat | Obligations |
 |---|---|---|
-| `MinMaxRefine` | `Spec2 => \EE y : Spec1` par variable d'historique (exemple de l'article de 2017) | @@O_MinMaxRefine@@ |
-| `MinMaxProps` | une propriété de sûreté et une de vivacité transférées du haut vers le bas | @@O_MinMaxProps@@ |
-| `QueueLog`, `QueueProps` | file vers journal : aucun mapping de raffinement n'existe sans historique | @@O_QueueLog@@, @@O_QueueProps@@ |
+| `MinMaxRefine` | `Spec2 => \EE y : Spec1` par variable d'historique (exemple de l'article de 2017) | 287 |
+| `MinMaxProps` | une propriété de sûreté et une de vivacité transférées du haut vers le bas | 102 |
+| `QueueLog`, `QueueProps` | file vers journal : aucun mapping de raffinement n'existe sans historique | 98, 83 |
 
 Transférer une propriété déjà prouvée coûte six lignes et une étape de règle.
 
@@ -186,21 +184,21 @@ Transférer une propriété déjà prouvée coûte six lignes et une étape de r
     Cut(b)  == b = TRUE /\ [][b = TRUE /\ b' = FALSE]_b /\ <>(b = FALSE)
     CL_F(x) == \AA b : Cut(b) => \EE y : F(y) /\ [](b => y = x)
 
-Onze modules prouvés, @@O_MC@@ obligations : `S <=> CL_S` pour un compteur ; fermeture machine avec équité faible, avec équité forte, avec deux actions ; trois théorèmes génériques instanciés trois fois ; cinq preuves de non-fermeture, dont l'exemple (8.40) de *Specifying Systems*. Le témoin de `\EE y` après la coupe n'est pas une fonction d'état : il faut une variable d'historique pilotée par une horloge.
+Onze modules prouvés, 1096 obligations : `S <=> CL_S` pour un compteur ; fermeture machine avec équité faible, avec équité forte, avec deux actions ; trois théorèmes génériques instanciés trois fois ; cinq preuves de non-fermeture, dont l'exemple (8.40) de *Specifying Systems*. Le témoin de `\EE y` après la coupe n'est pas une fonction d'état : il faut une variable d'historique pilotée par une horloge.
 
 ### 6.3 Prophétie et bégaiement
 
 | Module | Résultat | Obligations |
 |---|---|---|
-| `SendIntP` | `Spec <=> \EE z : I2(z)!Spec` (*Prophecy Made Simple*) | @@O_SendIntP@@ |
-| `LossyBatch` | une prédiction à valeur fonction | @@O_LossyBatch@@ |
-| `SendSetUndoEE` | ensemble de prédictions sur un ensemble fini, par récurrence | @@O_SendSetUndoEE@@ |
-| `StutterPace`, `HourEE` | compteur de bégaiement ; `Hour => \EE m : HourMin` | @@O_StutterPace@@, @@O_HourEE@@ |
+| `SendIntP` | `Spec <=> \EE z : I2(z)!Spec` (*Prophecy Made Simple*) | 82 |
+| `LossyBatch` | une prédiction à valeur fonction | 44 |
+| `SendSetUndoEE` | ensemble de prédictions sur un ensemble fini, par récurrence | 211 |
+| `StutterPace`, `HourEE` | compteur de bégaiement ; `Hour => \EE m : HourMin` | 71, 47 |
 | `SendSetUndoGeneral` | même théorème pour un ensemble quelconque | 17, dont **une étape `OMITTED`** (règle `EEProphecyArray` non implémentée) |
 
 ### 6.4 Variables cachées, forme canonique de *Specifying Systems*
 
-`Inner(q) == INSTANCE InnerFIFO` puis `Spec == \EE q : Inner(q)!Spec`. Prouvés : un tampon à deux étages implémente la FIFO cachée (`RefineFIFO`, @@O_RefineFIFO@@), les deux côtés cachés (`TwoStageFIFO`, @@O_TwoStageFIFO@@), un anneau implémente le tampon (`RingTwoStage`, @@O_RingTwoStage@@), composition par PTL seul (`Chain`), conséquences visibles (`Visible`).
+`Inner(q) == INSTANCE InnerFIFO` puis `Spec == \EE q : Inner(q)!Spec`. Prouvés : un tampon à deux étages implémente la FIFO cachée (`RefineFIFO`, 103), les deux côtés cachés (`TwoStageFIFO`, 110), un anneau implémente le tampon (`RingTwoStage`, 194), composition par PTL seul (`Chain`), conséquences visibles (`Visible`).
 
 ### 6.5 Ce que cela coûte à l'utilisateur
 
@@ -252,7 +250,7 @@ Cette section évalue l'accessibilité des modifications pour le projet amont et
 ## 8. Ce que ce travail ne permet pas de conclure
 
 - Que la branche est saine. Elle refuse des théorèmes faux que l'amont prouve, et elle ajoute une surface d'attaque.
-- Que les règles suffisent pour des spécifications de taille industrielle : le plus gros module prouvé a @@O_MAX@@ obligations.
+- Que les règles suffisent pour des spécifications de taille industrielle : le plus gros module prouvé a 287 obligations.
 - Que les mainteneurs accepteraient l'approche : aucun contact n'a été pris, puisque leur projet de politique réserve le premier contact à un humain.
 
 ## Annexe A. Emplacement des documents
@@ -284,8 +282,33 @@ La comparaison avec l'amont lance chaque `*_stest.tla` avec le binaire construit
 
 ## Annexe C. Défauts de l'amont trouvés pendant ce travail
 
-Chaque ligne est mesurée : le nombre est celui des théorèmes faux de la suite finale que le binaire amont prouve intégralement. @@UP_ILLEGAL@@ des @@UP_PROVED@@ exigent le parseur par défaut, parce que SANY rejette le module. « Aucun trouvé » : aucun ticket dans le relevé des 385 tickets et PR fait le 23 décembre 2026.
+Chaque ligne est mesurée : le nombre est celui des théorèmes faux de la suite finale que le binaire amont prouve intégralement. 32 des 138 exigent le parseur par défaut, parce que SANY rejette le module. « Aucun trouvé » : aucun ticket dans le relevé des 385 tickets et PR fait le 23 décembre 2026.
 
-@@UPSTREAM_BUGS_TABLE@@
+| Défaut | Théorèmes faux de la suite prouvés par l'amont | Ticket amont | Fichiers (`*_stest.tla`) |
+|---|---|---|---|
+| Drapeau temporel des hypothèses imbriquées non recalculé après `INSTANCE` | 24 | aucun trouvé | `instance_time*` |
+| Coalescing : une formule abstraite ne distingue pas une variable liée d'une constante ou variable de même nom | 20 | #310 (ouvert) | `coalesce_capture*`, `issue310*` |
+| Hypothèse `ASSUME NEW …` imbriquée : déclaration perdue ou `x'` laissé libre (PTL, SMT, Zenon, Isabelle) | 17 | aucun trouvé | `nested_sequent*` |
+| `ENABLED` ou `\cdot` d'un module instancié : prime perdu, paramètre laissé libre | 14 | aucun trouvé | `instance_enabled*`, `instance_cdot*`, `instance_parameter*`, `instance_fairness*` |
+| Paramètre de `LAMBDA` ou argument opérateur tenu pour constant : coalescing, commutation de `[]` et `<>`, `ENABLEDrewrites` | 9 | aucun trouvé | `lambda_parameter*`, `operator_argument*`, `enabledrewrites_lambda*` |
+| Définition créée par `INSTANCE` dans une preuve, tenue pour constante | 8 | aucun trouvé | `define_instance*`, `let_instance*` |
+| `LevelComparison` compare les déclarations par leur nom | 7 | aucun trouvé | `levelcomparison*` |
+| `WF` et `SF` transmis à Isabelle sans leurs arguments | 5 | aucun trouvé | `coalesce_fair*` |
+| Théorème cité dans sa propre preuve, enregistré comme toujours vrai | 5 | aucun trouvé | `theorem_cited*` |
+| `ENABLED` ou `\cdot` sous deux `INSTANCE` : lié à une définition factice égale à `FALSE` | 4 | #250 en est proche (complétude) | `instance_wrapper*` |
+| Expansion d'`ENABLED` : variables confondues par leur nom, indice décalé sous un quantificateur, argument non visité | 4 | aucun trouvé | `enabled_*` |
+| Hypothèse d'un module constant instancié, enregistrée comme toujours vraie | 3 | aucun trouvé | `instance_assumption*` |
+| Comparaison de deux `CASE` limitée au premier bras | 3 | #388 (ouvert) pour `LevelComparison` | `levelcomparison_case*`, `case_equality*` |
+| Opérateur tenu pour substitutif à travers `\EE` / `\AA` | 3 | aucun trouvé (#355 voisin) | `substitutivity*` |
+| Prime distribué sur les arguments d'un opérateur qui n'est pas leibnizien, ou déclaré `STATE` | 2 | #355 en est proche | `primed?_*` |
+| Un théorème nommé décale les définitions d'une instance paramétrée | 2 | #385 (ouvert) | `instance_named*` |
+| Deux déclarations de même nom confondues | 2 | #387 (ouvert) pour SMT | `repeated_declaration*`, `issue387*` |
+| `ENABLEDrewrites` perd `ENABLED` devant un `CASE` | 1 | #389 (ouvert) | `enabledrewrites_case*` |
+| Fonction d'un `LET` dans un module instancié : variables décalées | 1 | aucun trouvé | `instance_let_function*` |
+| Coalescing : l'ordre des arguments d'un atome dépend de l'ordre des déclarations | 1 | #376 (ouvert) | `coalesce_arg*` |
+| `NEW c \in S` avec `S` temporel | 1 | aucun trouvé | `new_bound*` |
+| Étiquette qui omet une constante liée sous `\EE` | 1 | aucun trouvé | `label_temporal*` |
+| Identifiant accepté après la fin d'une expression (parseur) ; non corrigé ici | 1 | connu de l'amont | `trailing*` |
+| Total | 138 | | |
 
 Arrêts brutaux de l'amont sur des entrées légales, non corrigés : théorème cité d'une instance paramétrée dont le module a un `ASSUME` ; instance paramétrée d'un module qui passe une définition en argument ; motif de tuple dans `PICK`, `TAKE` ou un quantificateur d'un module instancié ; `ENABLED (F(x') = x)` avec `CONSTANT F(_)` à l'instanciation. `ENABLEDrewrites` ne termine pas sur `ENABLED (x' = 1 /\ x' = 2)`.
