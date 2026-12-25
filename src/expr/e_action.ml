@@ -2543,6 +2543,13 @@ let group_conjuncts cx conjuncts =
     end
 
 
+let is_state_level cx e =
+    (* Whether `e` is a state predicate or a state function. A parameter of
+    a `LAMBDA` has level 0, but it stands for any argument, also for an
+    action. *)
+    (E_levels.get_level e) <= 1 && not (has_free_unknown cx e)
+
+
 class enabled_rewriter =
   object (self : 'self)
   inherit [unit] E_visit.map_visible_hyp as super
@@ -2561,7 +2568,7 @@ class enabled_rewriter =
             {core=Quant (
                 Exists,
                 [(nm, Constant, Domain dom)],
-                e)}]) when ((E_levels.get_level dom) <= 1) ->
+                e)}]) when (is_state_level cx dom) ->
         (* recurse *)
         let dom = self#expr scx dom in
         let e =
@@ -2635,7 +2642,7 @@ class enabled_rewriter =
         ENABLED (IF p THEN a ELSE b) --> IF p THEN ENABLED a ELSE ENABLED B
     *)
     | Apply ({core=Internal ENABLED},
-            [{core=If (p, a, b)}]) when ((E_levels.get_level p) <= 1) ->
+            [{core=If (p, a, b)}]) when (is_state_level cx p) ->
         (* recurse *)
         let p = self#expr scx p in
         let a = self#expr scx a in
@@ -2665,7 +2672,7 @@ class enabled_rewriter =
     | Apply ({core=Internal ENABLED},
             [{core=Case (arms, other)}]) ->
         let constants = List.filter
-            (fun (p, a) -> (E_levels.get_level p) <= 1) arms in
+            (fun (p, _) -> is_state_level cx p) arms in
         let all_constants = ((List.length constants) = (List.length arms)) in
         (* recurse *)
         (* resursion occurs after getting the expression levels,
@@ -2696,7 +2703,7 @@ class enabled_rewriter =
             core
             end
         else
-            Case (arms, other)
+            Apply (noprops (Internal ENABLED), [noprops (Case (arms, other))])
 
     (* ------------------------------------------------
     ENABLED distributes over conjunction of actions
@@ -2738,7 +2745,7 @@ class enabled_rewriter =
        ENABLED a --> a
     *)
     | Apply ({core=Internal ENABLED}, [a])
-            when ((E_levels.get_level a) <= 1) ->
+            when (is_state_level cx a) ->
         (self#expr scx a).core
 
     (* ------------------------------------------------
@@ -2751,7 +2758,7 @@ class enabled_rewriter =
         [{core=Apply ({core=Internal Eq} as eq_op,
             [{core=Apply ({core=Internal Prime},
                 [{core=Ix n}])} as xp; t])}])
-            when ((E_levels.get_level t) <= 1) ->
+            when (is_state_level cx t) ->
         let hyp = T.get_val_from_id cx n in
         begin match hyp.core with
         | Flex _ -> Internal TRUE
@@ -2770,7 +2777,7 @@ class enabled_rewriter =
         [{core=Apply ({core=Internal Mem} as mem_op,
             [{core=Apply ({core=Internal Prime},
                 [{core=Ix n}])} as xp; t])}])
-            when ((E_levels.get_level t) <= 1) ->
+            when (is_state_level cx t) ->
         let hyp = T.get_val_from_id cx n in
         begin match hyp.core with
         | Flex _ -> Apply (noprops (Internal Neq), [
