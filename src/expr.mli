@@ -908,7 +908,9 @@ module Action: sig
     val enabled_rewrites: ctx -> expr -> expr
     val enabled_rules: ctx -> expr -> expr
     val implication_to_enabled: ctx -> expr -> expr
+    val normalize_wrappers: ctx -> expr -> expr
     val lambdify:
+        ?instantiation:bool ->
         ctx -> expr ->
         lambdify_enabled:bool ->
         lambdify_cdot:bool ->

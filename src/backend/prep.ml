@@ -1254,6 +1254,20 @@ let normalize_expr ob =
     ob
 
 
+let normalize_wrappers ob =
+    (* `ENABLED` and `\cdot` of an instantiated module (see
+    `Expr.Action.normalize_wrappers`): after the definitions have been
+    expanded, an argument that is not constant can stand where such an
+    operator binds it. Such an occurrence is written with the operator
+    itself, so that the back-ends do not read it as an expression that
+    depends only on the value of the argument. *)
+    let expr = expr_from_obl ob in
+    let expr =
+        let cx = Deque.empty in
+        Expr.Action.normalize_wrappers cx expr in
+    obl_from_expr expr ob
+
+
 let invert_renaming ob =
     (* Map parameter names in `\E` bounds to variable names. *)
     let expr = expr_from_obl ob in
@@ -1354,6 +1368,7 @@ let normalize_expand ob fpout thyout record
         *)
         identifiers in
     let ob = normalize_expr ob in
+    let ob = normalize_wrappers ob in
     try
         let ob = expand_enabled_cdot
             ob ~expand_enabled ~expand_cdot ~autouse

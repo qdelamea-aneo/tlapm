@@ -145,6 +145,528 @@ let expand_definition hyp expr
         | _ -> assert false
 
 
+(* The forms of `ENABLED` and `\cdot` that module instantiation produces
+==========================================================================
+
+`ENABLED A` and `A \cdot B` of an instantiated module are rewritten before
+the substitution is applied (Specifying Systems, Section 17.8): the
+occurrences of the variables of the module that these operators bind are
+replaced by the parameters of a `LAMBDA`. The results ("wrappers") are
+
+    $EnabledWrapper(LAMBDA v1, ..., vn:  B)
+    $CdotWrapper(LAMBDA v1, ..., vn:  <<B1, B2>>)
+
+Meaning. The parameters are constants, and the wrappers denote
+
+    \E v1, ..., vn:  ENABLED B
+    \E v1, ..., vn:  B1 \cdot B2
+
+So a prime that is left in `B` is bound by the wrapper, an expression
+that is not under a prime in `B` or `B1` is evaluated in the current state,
+an expression under a prime in `B1` and one that is not under a prime in
+`B2` in the intermediate state, and an expression under a prime in `B2` in
+the next state. (The body of the second wrapper is a pair, not a conjunction,
+because this reading needs the two arguments.)
+
+Only the variables of the module are replaced by parameters, because
+`INSTANCE` replaces them by state functions, into which the operators do not
+distribute. Whatever else can be given a value that is not constant later (a
+parameter of the enclosing definition, a constant of the module, which a
+parametrized `INSTANCE` can replace by a parameter, a definition that is not
+expanded) remains as it is written, with its prime. See `rigid` in the class
+`lambdify_action_operators`.
+
+A wrapper is "clean" if `B` (`B1`) is a state-level expression and every
+part of `B2` that is not constant is under a prime. Then it equals
+
+    \E v1, ..., vn:  B          \E v1, ..., vn:  B1 /\ B2
+
+which is how the back-ends and the replacement by quantifiers
+(`replace_action_operators_with_quantifiers`) read every wrapper. So a
+wrapper that is not clean must not reach them: `normalize_wrappers` writes
+it as the quantified `ENABLED` or `\cdot` above, which the rest of the proof
+manager handles as it does these operators in a module that is not
+instantiated.
+
+A wrapper is not clean after an operator of an instantiated module has been
+applied to an argument that is not constant and that reaches the body of
+the wrapper. For example, with `D(p) == ENABLED (x' = 0 /\ p' = 1)` in the
+module, `I!D(z)` is `\E x_1:  ENABLED (x_1 = 0 /\ z' = 1)`.
+*)
+type wrapper = {
+    w_enabled: bool;  (* `ENABLED`, otherwise `\cdot` *)
+    w_op: expr;
+    w_lambda: expr;
+    w_signature: (Util.hint * shape) list;
+    w_body: expr;
+    (* `false` for the form that exists only within
+    `lambdify_action_operators#expand`: the first parameter is `temp_bound`
+    and the indices in the body do not count the parameters yet *)
+    w_shifted: bool;
+}
+
+
+let wrapper_of (e: expr): wrapper option =
+    let make w_enabled w_op w_lambda =
+        match w_lambda.core with
+        | Lambda (w_signature, w_body) ->
+            let w_shifted = match w_signature with
+                | (nm, _) :: _ -> nm.core <> temp_bound
+                | [] -> true in
+            Some {w_enabled; w_op; w_lambda; w_signature; w_body; w_shifted}
+        | _ -> None in
+    match e.core with
+    | Apply ({core=Internal ENABLED} as op, [lambda]) ->
+        make true op lambda
+    | Apply ({core=Internal Cdot} as op, [lambda]) ->
+        make false op lambda
+    | Apply ({core=Opaque s} as op, [lambda]) when s = enabled_op_name ->
+        make true op lambda
+    | Apply ({core=Opaque s} as op, [lambda]) when s = cdot_op_name ->
+        make false op lambda
+    | _ -> None
+
+
+let wrapper_cx (cx: T.ctx) (w: wrapper): T.ctx =
+    (* The context of the body of `w`. The parameters are constants. *)
+    if w.w_shifted then
+        Deque.append_list cx (List.map
+            (fun (nm, shp) -> Fresh (nm, shp, Constant, Unbounded) @@ nm)
+            w.w_signature)
+    else
+        cx
+
+
+let wrapper_with_body (w: wrapper) (e: expr) (body: expr): expr =
+    (* The wrapper `e` with a new body. *)
+    Apply (w.w_op, [Lambda (w.w_signature, body) @@ w.w_lambda]) @@ e
+
+
+let cdot_wrapper_parts (body: expr): (expr * expr) option =
+    match body.core with
+    | Tuple [b1; b2] -> Some (b1, b2)
+    | _ -> None
+
+
+let wrapper_to_operator (w: wrapper) (e: expr): expr =
+    (* Write the wrapper `e` with the operator `ENABLED` or `\cdot`:
+    `\E v1, ..., vn:  ENABLED B`. This is its meaning in all cases. *)
+    assert w.w_shifted;
+    let bounds = List.map
+        (fun (nm, _) -> (nm, Constant, No_domain)) w.w_signature in
+    let core =
+        if w.w_enabled then
+            Apply (Internal ENABLED @@ w.w_op, [w.w_body])
+        else match cdot_wrapper_parts w.w_body with
+            | Some (b1, b2) -> Apply (Internal Cdot @@ w.w_op, [b1; b2])
+            | None ->
+                Util.eprintf ~at:e "%s"
+                    "Unexpected form of an instantiated `\\cdot`.";
+                failwith "Expr.Action.wrapper_to_operator" in
+    let e_ = noprops (Quant (Exists, bounds, noprops core)) in
+    match Util.query_locus e with
+    | Some locus -> Util.set_locus e_ locus
+    | None -> e_
+
+
+let recompute_level cx e =
+    E_levels.compute_level cx (E_levels.rm_expr_level cx e)
+
+
+let level_of cx e =
+    if E_levels.has_level e then
+        E_levels.get_level e
+    else
+        E_levels.get_level (E_levels.compute_level cx e)
+
+
+(* Where an expression is evaluated, relative to the operators `ENABLED`
+and `\cdot` (or their wrappers) around it:
+
+- `Free`: in a state of the step at which the whole formula is evaluated;
+- `Cur`: as `Free`, but within the operator, which binds the primed variables
+    of the expression. Correct for a state-level expression;
+- `Bnd`: in a state that the operator binds. Correct for a constant.
+
+The order is `Bnd < Cur < Free`. *)
+type position = Bnd | Cur | Free
+
+
+let param_positions_fwd: (T.ctx -> int -> position array) ref =
+    ref (fun _ _ -> [| |])
+
+
+(* Visit an expression with the positions of its parts. The state is the
+pair of the position of what is not under a prime, and of what is. *)
+class virtual position_visitor =
+    object (self: 'self)
+    inherit [position * position] Visit.iter as super
+
+    (* An identifier, or an operator applied to arguments. *)
+    method virtual leaf: (position * position) -> T.ctx -> expr -> unit
+
+    (* An operator that binds or primes, other than a wrapper. *)
+    method action_operator (cx: T.ctx) (e: expr) = ()
+
+    method expr (((u, p), cx) as scx) e =
+        let inner = (min u Cur, Bnd) in
+        match wrapper_of e with
+        | Some w ->
+            let cx_ = wrapper_cx cx w in
+            if w.w_enabled then
+                self#expr (inner, cx_) w.w_body
+            else begin match cdot_wrapper_parts w.w_body with
+                | Some (b1, b2) ->
+                    self#expr (inner, cx_) b1;
+                    self#expr ((Bnd, p), cx_) b2
+                | None ->
+                    self#expr ((Bnd, Bnd), cx_) w.w_body
+            end
+        | None ->
+        match e.core with
+        | Apply ({core=Internal (Prime | StrongPrime)}, [a]) ->
+            self#expr ((p, Bnd), cx) a
+        | Apply ({core=Internal UNCHANGED}, [a]) ->
+            self#action_operator cx e;
+            self#expr ((min u p, Bnd), cx) a
+        | Apply ({core=Internal ENABLED}, [a]) ->
+            self#action_operator cx e;
+            self#expr (inner, cx) a
+        | Apply ({core=Internal Cdot}, [a; b]) ->
+            self#action_operator cx e;
+            self#expr (inner, cx) a;
+            self#expr ((Bnd, p), cx) b
+        | Sub (_, a, v)
+        | Tsub (_, a, v) ->
+            self#action_operator cx e;
+            self#expr scx a;
+            self#expr ((min u p, Bnd), cx) v
+        | Fair (_, v, a) ->  (* contains `ENABLED <<a>>_v` *)
+            self#action_operator cx e;
+            self#expr (inner, cx) a;
+            self#expr ((Bnd, Bnd), cx) v
+        | Ix _ ->
+            self#leaf (u, p) cx e
+        | Apply ({core=Ix n}, args) ->
+            self#leaf (u, p) cx e;
+            (* An operator can itself put an argument in the scope of
+            `ENABLED` or `\cdot`. *)
+            let positions = !param_positions_fwd cx n in
+            let known = (Array.length positions = List.length args) in
+            List.iteri
+                (fun i arg ->
+                    let scx_ =
+                        if not known then scx
+                        else match positions.(i) with
+                            | Free -> scx
+                            | Cur -> (inner, cx)
+                            | Bnd -> ((Bnd, Bnd), cx) in
+                    self#expr scx_ arg)
+                args
+        | _ -> super#expr scx e
+end
+
+
+let head_index (e: expr): int =
+    match e.core with
+    | Ix n
+    | Apply ({core=Ix n}, _) -> n
+    | _ -> assert false
+
+
+(* The least position of the occurrences of the declaration at `target`
+(counted from the front of the context). *)
+class position_collector (target: int) =
+    object (self: 'self)
+    inherit position_visitor as super
+
+    val mutable result: position = Free
+
+    method result = result
+
+    method leaf (u, p) cx e =
+        let n = head_index e in
+        let pos = Deque.size cx - n in
+        if pos = target then
+            result <- min result u
+        else if pos > target then
+            match (T.get_val_from_id cx n).core with
+            | Defn ({core=Operator (_, body) | Bpragma (_, body, _)},
+                    _, _, _) ->
+                (* A definition of a `LET` in the scope of the declaration.
+                What it mentions is evaluated where it is used. *)
+                self#expr ((u, p), T.cx_front cx n) body
+            | _ -> ()
+end
+
+
+let positions_memo: (hyp * position array) list ref = ref []
+
+
+let lambda_positions
+        (cx: T.ctx)
+        (params: (Util.hint * shape) list)
+        (body: expr):
+            position array =
+    (* For each parameter of `LAMBDA params:  body`, the least position at
+    which `body` evaluates it. *)
+    let base = Deque.size cx in
+    let cx_ = Deque.append_list cx (List.map
+        (fun (v, shp) -> Fresh (v, shp, Unknown, Unbounded) @@ v)
+        params) in
+    Array.of_list (List.mapi
+        (fun i _ ->
+            let visitor = new position_collector (base + i) in
+            visitor#expr ((Free, Free), cx_) body;
+            visitor#result)
+        params)
+
+
+let param_positions (cx: T.ctx) (n: int): position array =
+    (* The positions of the parameters of the operator `Ix n`, or the empty
+    array if it is not a defined operator with parameters. *)
+    let hyp = T.get_val_from_id cx n in
+    match Stdlib.List.assq_opt hyp !positions_memo with
+    | Some positions -> positions
+    | None ->
+        let positions = match hyp.core with
+            | Defn ({core=Operator (_, {core=Lambda (params, body)})
+                    | Bpragma (_, {core=Lambda (params, body)}, _)},
+                    _, _, _) ->
+                lambda_positions (T.cx_front cx n) params body
+            | _ -> [| |] in
+        positions_memo := (hyp, positions) :: !positions_memo;
+        positions
+
+
+let () = param_positions_fwd := param_positions
+
+
+let operator_binds_parameter (cx: T.ctx) (arg: expr): bool =
+    (* Whether `arg` is an operator that evaluates one of its parameters
+    within `ENABLED` or `\cdot`. *)
+    let any positions = Array.exists (fun k -> k <> Free) positions in
+    match arg.core with
+    | Lambda (params, body) -> any (lambda_positions cx params body)
+    | Ix m -> any (param_positions cx m)
+    | _ -> false
+
+
+(* Whether a wrapper met while a module is instantiated can remain a wrapper:
+nothing in its body is still to be bound, by the wrapper or by an operator
+around it, in a way that the substitution of `INSTANCE` would spoil. The
+variables (and the expressions that can hide a variable) must be at
+positions where they are evaluated in the current state, or in the next
+state for the second argument of `\cdot`. *)
+class settled_visitor =
+    object (self: 'self)
+    inherit position_visitor as super
+
+    val mutable settled: bool = true
+
+    method is_settled (cx: T.ctx) (e: expr): bool =
+        settled <- true;
+        self#expr ((Free, Free), cx) e;
+        settled
+
+    method action_operator cx e =
+        settled <- false
+
+    method leaf (u, _) cx e =
+        if u <> Free then begin
+        let hyp = T.get_val_from_id cx (head_index e) in
+        match hyp.core with
+        | Flex _ ->
+            if u = Bnd then settled <- false
+        | Fresh (_, _, kind, _) ->
+            begin match kind with
+            | Constant | Unknown -> ()
+            | State -> if u = Bnd then settled <- false
+            | Action | Temporal -> settled <- false
+            end
+        | Defn _ ->
+            let level = level_of cx e in
+            if level >= 2 || (u = Bnd && level >= 1) then
+                settled <- false
+        | _ -> ()
+        end
+end
+
+
+let wrapper_settled (cx: T.ctx) (e: expr): bool =
+    let visitor = new settled_visitor in
+    visitor#is_settled cx e
+
+
+let exists_free_identifier
+        (cx: T.ctx)
+        (e: expr)
+        (test: T.ctx -> int -> expr -> bool):
+            bool =
+    (* Whether `test cx n e'` holds for an occurrence `e' = Ix n` of an
+    identifier that is not declared within `e`. *)
+    let root = Deque.size cx in
+    let found = ref false in
+    let visitor =
+        object (self: 'self)
+        inherit [unit] Visit.iter as super
+
+        method expr (((), cx) as scx) e =
+            if not !found then
+            match wrapper_of e with
+            | Some w -> self#expr ((), wrapper_cx cx w) w.w_body
+            | None ->
+            match e.core with
+            | Ix n ->
+                if (Deque.size cx - n) < root && test cx n e then
+                    found := true
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), cx) e;
+    !found
+
+
+let has_free_unknown (cx: T.ctx) (e: expr): bool =
+    (* Whether `e` mentions a parameter of unknown level that is declared
+    outside `e` (a parameter of a `LAMBDA`). *)
+    exists_free_identifier cx e
+        (fun cx n _ ->
+            match (T.get_val_from_id cx n).core with
+            | Fresh (_, _, Unknown, _) -> true
+            | _ -> false)
+
+
+let drop_rigid_primes (cx: T.ctx) (e: expr): expr =
+    (* Replace `a'` by `a` in the body `e` of a wrapper, for each constant
+    expression `a`. `e` has level information, and its context `cx` is the
+    context of a proof obligation: what `cx` declares as a constant is
+    one. *)
+    let visitor =
+        object (self: 'self)
+        inherit [unit] Visit.map as super
+
+        method expr (((), cx) as scx) e =
+            match wrapper_of e with
+            | Some w when w.w_shifted -> e  (* has been normalized *)
+            | _ ->
+            match e.core with
+            | Apply ({core=Internal (Prime | StrongPrime)}, [a])
+                    when (level_of cx a) = 0 && not (has_free_unknown cx a) ->
+                a
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), cx) e
+
+
+let next_state_only (cx: T.ctx) (e: expr): bool =
+    (* Whether every part of `e` that is not constant is under a prime. `e`
+    has level information. *)
+    let ok = ref true in
+    let visitor =
+        object (self: 'self)
+        inherit [unit] Visit.iter as super
+
+        method expr (((), cx) as scx) e =
+            if !ok then
+            match wrapper_of e with
+            | Some w -> self#expr ((), wrapper_cx cx w) w.w_body
+            | None ->
+            match e.core with
+            | Apply ({core=Internal (Prime | StrongPrime)}, _) -> ()
+            | Ix n
+            | Apply ({core=Ix n}, _) ->
+                begin match (T.get_val_from_id cx n).core with
+                | Fresh (_, _, Constant, _) -> ()
+                | Defn _ -> if (level_of cx e) > 0 then ok := false
+                | _ -> ok := false
+                end;
+                begin match e.core with
+                | Apply (_, args) -> List.iter (self#expr scx) args
+                | _ -> ()
+                end
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), cx) e;
+    !ok
+
+
+let wrapper_clean (cx: T.ctx) (w: wrapper): bool =
+    (* Whether the wrapper `w` is clean (see above). `cx` is the context of
+    its body, which has level information. *)
+    if w.w_enabled then
+        (level_of cx w.w_body) <= 1
+    else match cdot_wrapper_parts w.w_body with
+        | Some (b1, b2) ->
+            (level_of cx b1) <= 1 && next_state_only cx b2
+        | None -> false
+
+
+(* Make the wrappers of a proof obligation clean: remove the primes of
+constants from their bodies, and write a wrapper that is still not clean
+with the operator `ENABLED` or `\cdot`. The state is whether the expression
+is the body of a definition of the context (which is hidden, the others
+have been expanded): the meaning of a wrapper there depends on the arguments
+of the operator, so it is left as it is. *)
+class wrapper_normalizer =
+    object (self: 'self)
+    inherit [bool] Visit.map as super
+
+    method expr ((indef, cx) as scx) e =
+        match wrapper_of e with
+        | Some w when w.w_shifted ->
+            let cx_ = wrapper_cx cx w in
+            let body = self#expr (indef, cx_) w.w_body in
+            let body = recompute_level cx_ body in
+            let body = drop_rigid_primes cx_ body in
+            let body = recompute_level cx_ body in
+            let w = {w with w_body=body} in
+            let e = wrapper_with_body w e body in
+            if indef || wrapper_clean cx_ w then
+                e
+            else
+                wrapper_to_operator w e
+        | _ -> super#expr scx e
+
+    method hyp ((_, cx) as scx) h =
+        match h.core with
+        | Defn (df, wd, vis, ex) ->
+            let df = self#defn (true, cx) df in
+            let h = Defn (df, wd, vis, ex) @@ h in
+            (self#adj scx h, h)
+        | _ -> super#hyp scx h
+end
+
+
+let has_wrapper (cx: T.ctx) (e: expr): bool =
+    let found = ref false in
+    let visitor =
+        object (self: 'self)
+        inherit [unit] Visit.iter as super
+
+        method expr scx e =
+            if not !found then
+            match e.core with
+            | Apply ({core=Opaque s}, _) when T.is_action_wrapper_name s ->
+                found := true
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), cx) e;
+    !found
+
+
+let normalize_wrappers (cx: T.ctx) (e: expr): expr =
+    (* See the class `wrapper_normalizer`. The result has no level
+    information. *)
+    if has_wrapper cx e then begin
+        positions_memo := [];
+        let visitor = new wrapper_normalizer in
+        let e = visitor#expr (false, cx) e in
+        E_levels.rm_expr_level cx e
+    end else
+        e
+
+
+
 class auto_expansion_of_defs =
     object (self: 'self)
     inherit [int option] Visit.map_visible_hyp as super
@@ -152,71 +674,195 @@ class auto_expansion_of_defs =
     val mutable active_expansion: bool = false
     val mutable _expand_enabled: bool = false
     val mutable _expand_cdot: bool = false
+    (* The expression belongs to a module that is being instantiated: a
+    substitution is applied to the result. Otherwise the expression is a
+    proof obligation. *)
+    val mutable _instantiation: bool = false
+    (* A parameter of unknown level that is declared at this position of
+    the context or after it is the parameter of a `LAMBDA` within an
+    argument of an operator that is not expanded: see `unexpanded`. *)
+    val mutable _benign_from: int = max_int
 
     method expand
             (cx: E_t.ctx)
             (e: E_t.expr)
             ~(expand_enabled: bool)
             ~(expand_cdot: bool)
-            ~(autouse: bool) =
+            ~(autouse: bool)
+            ~(instantiation: bool) =
             (* calling with `autouse=false` is useful for
             invoking the soundness checks *)
         active_expansion <- autouse;
         _expand_enabled <- expand_enabled;
         _expand_cdot <- expand_cdot;
+        _instantiation <- instantiation;
+        _benign_from <- max_int;
+        positions_memo := [];
         let level = None in
         let scx = (level, cx) in
         self#expr scx e
 
+    method private names =
+        match (_expand_enabled, _expand_cdot) with
+        | (false, false) -> assert false
+        | (true, false) -> (
+                "the operator `ENABLED`",
+                "`ExpandENABLED` proof directive")
+        | (false, true) -> (
+                "the operator `\\cdot`",
+                "`ExpandCdot` proof directive")
+        | (true, true) -> (
+                "the operators `ENABLED` and `\\cdot`",
+                "the proof directives `ExpandENABLED` and `ExpandCdot`")
+
+    (* A wrapper (see "The forms of `ENABLED` and `\cdot` that module
+    instantiation produces" above).
+
+    The wrapper has been produced by an earlier call (for a definition of
+    an instantiated module, or for an earlier unit of the module that is
+    being instantiated now), and occurs here in a definition that this call
+    has expanded, or directly. It is first brought to a form that the other
+    cases and `lambdify_action_operators` can read:
+
+    - in a proof obligation, to a clean wrapper;
+    - in a module that is being instantiated, to a settled wrapper
+      (`settled_visitor`): the substitution has not been applied yet, so
+      a variable of the module that the wrapper would have to bind (after
+      an operator has been applied to an argument that mentions variables)
+      must become a parameter of a wrapper;
+
+    or else to the operator itself, which is then treated as any `ENABLED`
+    or `\cdot`.
+
+    A wrapper that remains is not opaque: in the scope of `ENABLED` or
+    `\cdot` its body is evaluated in the states that the operators around
+    it bind. The definitions in the body are expanded as if the wrapper
+    were not there (the positions in a clean or settled wrapper are those
+    of the wrapper itself, except under a prime in the second argument of
+    `\cdot`, where the level decreases as for any prime), and
+    `lambdify_action_operators` then renames the variables in the body.
+    Outside such a scope the body is visited too: a wrapper inside it can
+    have been written with the operator (`normalize_wrappers`). *)
+    method private wrapper ((_, cx) as scx) e w =
+        let again e =
+            let e = recompute_level cx e in
+            self#expr scx e in
+        if not w.w_shifted then
+            e
+        else if _instantiation then begin
+            if wrapper_settled cx e then
+                self#wrapper_body scx e w
+            else
+                again (wrapper_to_operator w e)
+        end else begin
+            let e = normalize_wrappers cx e in
+            match wrapper_of e with
+            | None -> again e
+            | Some _ ->
+                let e = recompute_level cx e in
+                begin match wrapper_of e with
+                | Some w ->
+                    self#check_wrapper_parameters cx e w;
+                    self#wrapper_body scx e w
+                | None -> assert false
+                end
+        end
+
+    (* A clean wrapper of a proof obligation is about to be replaced by a
+    quantifier. This is correct for the constant values of the identifiers
+    in its body only. A parameter of a `LAMBDA` around the wrapper can be
+    given any argument by the operator that the `LAMBDA` is an argument of
+    (`Op(LAMBDA u:  I!D(u))` with `Op(F(_)) == F(x')`), so it must not occur
+    in the body: the same error as for a parameter in the scope of `ENABLED`
+    or `\cdot` themselves. *)
+    method private check_wrapper_parameters cx e w =
+        let replaced =
+            if w.w_enabled then _expand_enabled else _expand_cdot in
+        let benign = _benign_from in
+        if replaced then
+            ignore (exists_free_identifier cx e
+                (fun cx n occurrence ->
+                    match (T.get_val_from_id cx n).core with
+                    | Fresh (op_name, _, Unknown, _)
+                            when (Deque.size cx - n) < benign ->
+                        let msg = (
+                            "Declared operator `" ^ op_name.core ^
+                            "` has unknown level and occurs within " ^
+                            "`ENABLED` or `\\cdot` of a definition of an " ^
+                            "instantiated module, where it would have to " ^
+                            "be a constant for expanding these operators. " ^
+                            "It is the parameter of a `LAMBDA`; expanding " ^
+                            "the operator that the `LAMBDA` is an " ^
+                            "argument of is expected to avoid this error.") in
+                        Util.eprintf ~at:occurrence "%s" msg;
+                        failwith msg
+                    | _ -> false))
+
+    method private wrapper_body (level, cx) e w =
+        let cx_ = wrapper_cx cx w in
+        let body = self#new_scope (fun () -> self#expr (level, cx_) w.w_body) in
+        wrapper_with_body w e body
+
+    (* Visit the argument of `ENABLED` or `\cdot`, or the body of a wrapper.
+    A parameter of a `LAMBDA` that is harmless for the operators around
+    the `LAMBDA` (`_benign_from`) is not harmless for an operator inside
+    the `LAMBDA`, which has to bind what the parameter stands for. *)
+    method private new_scope: 'a. (unit -> 'a) -> 'a = fun visit ->
+        let saved = _benign_from in
+        _benign_from <- max_int;
+        let result = try visit () with exn ->
+            _benign_from <- saved;
+            raise exn in
+        _benign_from <- saved;
+        result
+
+    (* Whether the application `e` of the defined operator `Ix n` has to be
+    expanded because of what the operator does with an argument: the
+    operator evaluates the argument within `ENABLED` or `\cdot`
+    (`param_positions`), and
+
+    - in a proof obligation, the application is in the scope of such an
+      operator, which has to bind primed variables of the argument that
+      the operator binds itself;
+    - in a module that is being instantiated, the argument mentions
+      variables that the operator has to bind after the substitution,
+      whereas the instantiated operator binds those of the substituted
+      argument: `I!D(e)` is not the instance of `D(x)` then. This holds
+      for an argument that is not constant where the operator evaluates it
+      in a bound state, and for an action-level argument.
+
+    The same holds if an argument is itself an operator that binds a
+    parameter: nothing is known about what it is applied to. *)
+    method private arguments_need_expansion cx n e =
+        match e.core with
+        | Apply (_, args) ->
+            let positions = param_positions cx n in
+            (Array.length positions = List.length args)
+            && List.exists (fun x -> x) (List.mapi
+                (fun i arg ->
+                    let level = level_of cx arg in
+                    let too_high = match positions.(i) with
+                        | Free -> false
+                        | Cur -> level >= 2
+                        | Bnd ->
+                            if _instantiation then level >= 1
+                            else level >= 2 in
+                    too_high || operator_binds_parameter cx arg)
+                args)
+        | _ -> false
+
     method expr (((level: int option), cx) as scx) e =
-        let (opname, pfdirective) = match (_expand_enabled, _expand_cdot) with
-            | (false, false) -> assert false
-            | (true, false) -> (
-                    "the operator `ENABLED`",
-                    "`ExpandENABLED` proof directive")
-            | (false, true) -> (
-                    "the operator `\\cdot`",
-                    "`ExpandCdot` proof directive")
-            | (true, true) -> (
-                    "the operators `ENABLED` and `\\cdot`",
-                    "the proof directives `ExpandENABLED` and `ExpandCdot`") in
+        let (opname, pfdirective) = self#names in
         let expand_def hyp expr = expand_definition
             hyp expr
             ~active_expansion:active_expansion
             ~opname:opname
             ~pfdirective:pfdirective
             in
+        match wrapper_of e with
+        | Some w -> self#wrapper scx e w
+        | None ->
         match e.core with
-        (* Assume that if an occurrence of `ENABLED` or `\cdot` has already
-        been lambdified, then all occurrences of `ENABLED` and `\cdot` in its
-        scope have been lambdified.
-
-        This case arises when sequents from instantiated theorems are
-        given to `lambdify` for a second time.
-
-        Recursing here leads to encountering the newly introduced `LAMBDA`
-        parameters, which are declared with kind `Unknown`.
-
-        An alternative approach (and more representative of the information
-        available in the syntax graph) is to declare in the first pattern
-        case the `Lambda` parameters as `Fresh` with `Constant` as `kind`.
-        Doing so avoids the errors when occurrences of these parameters are
-        encountered within the expression that is the argument of the `LAMBDA`.
-
-        Also, this is the only case of an occurrence of `LAMBDA` where the
-        recursion could proceed inside the `LAMBDA` without first expanding
-        the operator that takes the `LAMBDA` as argument (and applying
-        beta-reduction via `Expr.Subst.app_expr`).
-
-        This case arises due to using `ENABLED` and `\cdot` as second-order
-        operators (with the proof directive `Lambdify`).
-        *)
-        | Apply ({core=Internal (ENABLED | Cdot)},
-                [{core=Lambda _}]) ->
-            e
-        | Apply ({core=Opaque s}, [{core=Lambda _}])
-                when (s = enabled_op_name) || (s = cdot_op_name) ->
-            e
         | Apply ({core=Internal Cdot} as op, [arg1; arg2]) ->
             begin match level with
                 | None -> ()
@@ -262,13 +908,13 @@ class auto_expansion_of_defs =
                 begin
                 let level_arg1 = init_level level 2 in
                 let scx_ = (level_arg1, cx) in
-                let arg1_ = self#expr scx_ arg1 in
+                let arg1_ = self#new_scope (fun () -> self#expr scx_ arg1) in
                 (* `arg2` *)
                 let level_arg2 = Some 1 in
                     (* could be optimized by tracking presence of
                     unprimed variables *)
                 let scx_ = (level_arg2, cx) in
-                let arg2_ = self#expr scx_ arg2 in
+                let arg2_ = self#new_scope (fun () -> self#expr scx_ arg2) in
                 (* result *)
                 Apply (op, [arg1_; arg2_]) @@ e
                 end
@@ -302,7 +948,7 @@ class auto_expansion_of_defs =
                 begin
                 let level_arg = init_level level 2 in
                 let scx_ = (level_arg, cx) in
-                let arg_ = self#expr scx_ arg in
+                let arg_ = self#new_scope (fun () -> self#expr scx_ arg) in
                 Apply (op, [arg_]) @@ e
                 end
             else
@@ -333,19 +979,54 @@ class auto_expansion_of_defs =
         | Apply ({core=Ix n}, _)
         | Ix n ->
             assert (n >= 1);
+            let hyp = E_t.get_val_from_id cx n in
+            (* The arguments of an operator that is not expanded are
+            visited: they can contain `ENABLED` and `\cdot`, also outside
+            the scope of such an operator, and identifiers that must not
+            occur in such a scope. *)
+            let visit_arguments scx e =
+                match e.core with
+                | Apply (op, args) ->
+                    Apply (op, List.map (self#expr scx) args) @@ e
+                | _ -> e in
+            let expand () =
+                let e_ = expand_def hyp e in
+                let e_ = noprops e_.core in
+                let e_ = E_levels.rm_expr_level cx e_ in
+                let e_ = E_levels.compute_level cx e_ in
+                self#expr scx e_ in
+            let for_arguments = match hyp.core with
+                | Defn ({core=Operator _ | Bpragma _}, _, _, _) ->
+                    (_instantiation || level <> None)
+                    && self#arguments_need_expansion cx n e
+                | _ -> false in
             begin match level with
-            | None -> e
+            | None ->
+                if for_arguments then expand () else visit_arguments scx e
             | Some level_bound -> begin
                 E_levels.assert_has_correct_level e;
                 let e_level = E_levels.get_level e in
-                let hyp = E_t.get_val_from_id cx n in
-                begin match hyp.core with
-                | Fresh (op_name, shape, kind, _) ->
-                    (* parameter of unspecified expression level occurs in
-                    a scope where operators may need expansion
-                    (depending on their expression level) ?
-                    *)
-                    if kind = Unknown then
+                match hyp.core with
+                | Fresh (op_name, shape, Unknown, _) ->
+                    (* A parameter of unspecified expression level occurs
+                    in a scope where operators may need expansion
+                    (depending on their expression level).
+
+                    In a module that is being instantiated this is a
+                    parameter of the definition (or of a `LAMBDA` in it).
+                    It remains in the wrapper where it is written, with
+                    its prime if it has one, so that the wrapper has the
+                    meaning of the operator for every argument.
+
+                    In a proof obligation it is a parameter of a `LAMBDA`.
+                    The replacement by quantifiers is not correct for all
+                    arguments of the `LAMBDA`, unless the `LAMBDA` is
+                    itself within an argument of an operator of level
+                    less than the bound. *)
+                    if _instantiation
+                            || (Deque.size cx - n) >= _benign_from then
+                        visit_arguments scx e
+                    else begin
                         let arity = E_t.shape_to_arity shape in
                         let msg = (
                             "Declared operator `" ^ op_name.core ^
@@ -367,8 +1048,9 @@ class auto_expansion_of_defs =
                             )
                             in
                         Util.eprintf ~at:e "%s" msg;
-                    assert (kind <> Unknown)
-                | _ -> () end;
+                        failwith msg
+                    end
+                | _ ->
                 if (e_level >= level_bound) then
                     (* expand *)
                     begin
@@ -385,9 +1067,7 @@ class auto_expansion_of_defs =
                             *)
                             let arity = E_t.shape_to_arity shape in
                             let op_level = E_levels.kind_to_level kind in
-                                (* see assertion above that
-                                `kind <> Unknown`
-                                *)
+                                (* `kind <> Unknown`: see the case above *)
                             let msg = (
                                 "The expression that results from applying " ^
                                 "the declared operator `" ^
@@ -409,24 +1089,36 @@ class auto_expansion_of_defs =
                             failwith msg
                                 (* because:
                                     assert (e_level < level_bound) *)
-                        | Defn (df, _, visibility, scope) ->
-                            let e_ = expand_def hyp e in
-                            let e_ = noprops e_.core in
-                            let e_ = E_levels.rm_expr_level cx e_ in
-                            let e_ = E_levels.compute_level cx e_ in
-                            self#expr scx e_
+                        | Defn _ ->
+                            expand ()
                     end
+                else if for_arguments then
+                    expand ()
                 else
-                    begin
-                    e
-                    end
+                    self#unexpanded scx e visit_arguments
                 end
             end
         | _ -> super#expr scx e
+
+    (* An identifier or an application of level less than the bound, in the
+    scope of `ENABLED` or `\cdot`. Its arguments are visited with the same
+    bound: an argument that the operator ignores can have any level, and an
+    argument can hide a parameter of unknown level (the level of `S(p)` is
+    computed as if the parameter `p` were a constant). A `LAMBDA` within an
+    argument is used by the operator at a level less than the bound, so its
+    own parameters are not a concern. *)
+    method private unexpanded ((_, cx) as scx) e visit_arguments =
+        let saved = _benign_from in
+        _benign_from <- min saved (Deque.size cx);
+        let e_ = try visit_arguments scx e with exn ->
+            _benign_from <- saved;
+            raise exn in
+        _benign_from <- saved;
+        e_
 end
 
 
-let expand_definitions cx e
+let expand_definitions ?(instantiation=false) cx e
         ~(expand_enabled: bool)
         ~(expand_cdot: bool)
         ~(autouse: bool) =
@@ -442,6 +1134,7 @@ let expand_definitions cx e
         ~expand_enabled:expand_enabled
         ~expand_cdot:expand_cdot
         ~autouse:autouse
+        ~instantiation:instantiation
 
 
 let expand_propositional_action_operators e =
@@ -752,7 +1445,14 @@ class shift_indices_after_lambdify =
                     when nm.core = temp_bound ->
             let n = List.length signature in
             assert (n >= 1);
-            let s = Subst.compose s (Subst.shift n) in
+            (* First `s`, which accounts for what is around this `LAMBDA`,
+            then the shift for its parameters. In the other order, an
+            identifier that is bound between two such `LAMBDA`s (by a
+            quantifier between two nested `ENABLED`, for example) is
+            shifted as if it were declared outside the outer one: `s`
+            leaves the index of that identifier unchanged, but not the
+            same index plus `n`. *)
+            let s = Subst.compose (Subst.shift n) s in
             let expr_ = self#expr s expr in
             let lambda = Lambda (signature, expr_) in
             let expr_ = noprops lambda in
@@ -865,6 +1565,11 @@ class lambdify_action_operators =
     val mutable _lambdify_enabled: bool = false
     val mutable _lambdify_cdot: bool = false
     val mutable _used_identifiers: string list = []
+    (* The expression belongs to a module that is being instantiated, see
+    `auto_expansion_of_defs`. *)
+    val mutable _instantiation: bool = false
+    (* The size of the context of the whole expression. *)
+    val mutable _base: int = 0
 
     (* This class does not introduce quantifiers, it only binds occurrences
     of variables in the scope of primes within `ENABLED` and the first
@@ -963,11 +1668,14 @@ class lambdify_action_operators =
             (e: expr)
             ~(lambdify_enabled: bool)
             ~(lambdify_cdot: bool)
-            ~(used_identifiers:string list):
+            ~(used_identifiers:string list)
+            ~(instantiation: bool):
                 expr =
         _lambdify_enabled <- lambdify_enabled;
         _lambdify_cdot <- lambdify_cdot;
         _used_identifiers <- used_identifiers;
+        _instantiation <- instantiation;
+        _base <- Deque.size cx;
         let e_ =
             let scope = (None, None) in
             self#expr (scope, cx) e in
@@ -978,6 +1686,33 @@ class lambdify_action_operators =
             visitor#config used_identifiers;
             visitor#expr ((), cx) e_ in
         e_
+
+    (* Whether the value of `e` is the same in all states, also after the
+    substitution of `INSTANCE` if the expression belongs to a module that is
+    being instantiated, and after the operator that is defined is applied
+    to arguments. `e` is the result of this class for an expression under a
+    prime that `ENABLED` or `\cdot` binds: the variables in `e` have been
+    replaced by constants.
+
+    Then `e'` equals `e` and the prime is omitted. Otherwise the prime stays
+    with the rest of `e`, see "The forms of `ENABLED` and `\cdot` that module
+    instantiation produces" above.
+
+    In a proof obligation the only identifiers of `e` are constants and
+    definitions of constant level (those of a higher level have been
+    expanded, and the parameters of a `LAMBDA` have been refused, see
+    `auto_expansion_of_defs`). In a module that is being instantiated, the
+    constants of the module can be replaced by parameters, and the
+    definitions depend on them; with the parameters of the definition
+    itself, all of these can be given any value later. *)
+    method private rigid (cx: T.ctx) (e: expr): bool =
+        not (exists_free_identifier cx e
+            (fun cx n _ ->
+                match (T.get_val_from_id cx n).core with
+                | Fresh (_, _, Constant, _) ->
+                    _instantiation && (Deque.size cx - n) < _base
+                | Defn _ -> _instantiation
+                | _ -> true))
 
     method expr (((a, b), cx) as scx) e =
         let get_depth = function
@@ -1011,7 +1746,14 @@ class lambdify_action_operators =
             let arg1_ = recurse_ a t arg1 in
             let arg2_ = recurse_ t b arg2 in
             let fresh_names = E_visit.set_to_list h in
-            let expr = apply_conj (List.append arg1_ arg2_) in
+            let expr = match arg1_, arg2_ with
+                | [arg1_], [] -> arg1_
+                | [arg1_], [arg2_] ->
+                    (* The two arguments of `\cdot` are kept apart: what
+                    is not replaced by a parameter is evaluated in
+                    different states in them. *)
+                    noprops (Tuple [arg1_; arg2_])
+                | _ -> assert false in
             (* make_quantifier fresh_names expr *)
             let core = lambdify_action_operator op fresh_names expr in
             core @@ e  (* properties of `e` used because `op` below
@@ -1021,13 +1763,23 @@ class lambdify_action_operators =
                 quantifier syntax nodes.
                 *)
             in
+        match wrapper_of e with
+        | Some w ->
+            (* A wrapper from an earlier call. `auto_expansion_of_defs` has
+            made sure that it is clean or settled, so that each part of its
+            body is evaluated where the wrapper is, with respect to the
+            operators around it: outside their scope no variable of the
+            body is bound, and within it the variables are bound as they
+            are anywhere else in the scope. The body can contain `ENABLED`
+            and `\cdot` themselves (a wrapper in it that was not clean). *)
+            if w.w_shifted then begin
+                let cx_ = wrapper_cx cx w in
+                let body = self#expr ((a, b), cx_) w.w_body in
+                wrapper_with_body w e body
+            end else
+                e
+        | None ->
         match e.core with
-        | Apply ({core=Internal (ENABLED | Cdot)},
-                [{core=Lambda _}]) ->
-            e
-        | Apply ({core=Opaque s}, [{core=Lambda _}])
-                when (s = enabled_op_name) || (s = cdot_op_name) ->
-            e
         | Apply ({core=Internal ENABLED} as op, [arg1])
                 when _lambdify_enabled ->
             expand (Some arg1) None op
@@ -1062,7 +1814,11 @@ class lambdify_action_operators =
                 self#expr (scope, cx) arg in
             match b with
             | None -> Apply (op, [arg_]) @@ e
-            | _ -> arg_  (* omit prime *)
+            | _ ->
+                if self#rigid cx arg_ then
+                    arg_  (* omit prime *)
+                else
+                    Apply (op, [arg_]) @@ e
             end
         | Ix n -> begin match a with
             | None -> e
@@ -1114,6 +1870,16 @@ class replace_action_operators_with_quantifiers =
                         Fresh (name, shp, Unknown, Unbounded) @@ name)
                     signature in
                 Deque.append_list cx lambda_hyps in
+            (* The wrappers are clean here (`auto_expansion_of_defs`), so
+            the conjunction of the two arguments of `\cdot` is its
+            meaning. *)
+            let expr =
+                if op_name = cdot_op_name then
+                    match cdot_wrapper_parts expr with
+                    | Some (b1, b2) -> noprops (List (And, [b1; b2]))
+                    | None -> expr
+                else
+                    expr in
             let expr_ = self#expr (scope, cx_) expr in
             let core = Quant (Exists, bounds, expr_) in
             let expr_ = noprops core in
@@ -2308,7 +3074,7 @@ let implication_to_enabled cx expr =
         end
     | _ -> assert false
 
-let lambdify cx e
+let lambdify ?(instantiation=false) cx e
         ~(lambdify_enabled:bool)
         ~(lambdify_cdot:bool)
         ~(autouse:bool)
@@ -2327,7 +3093,7 @@ let lambdify cx e
             e in
     let e = E_levels.rm_expr_level cx e in
     let e = E_levels.compute_level cx e in
-    let e = expand_definitions cx e
+    let e = expand_definitions ~instantiation cx e
         ~expand_enabled:lambdify_enabled
         ~expand_cdot:lambdify_cdot
         ~autouse:autouse in
@@ -2335,7 +3101,8 @@ let lambdify cx e
     let e = visitor#expand cx e
         ~lambdify_enabled:lambdify_enabled
         ~lambdify_cdot:lambdify_cdot
-        ~used_identifiers:used_identifiers in
+        ~used_identifiers:used_identifiers
+        ~instantiation:instantiation in
     let visitor = new check_arity in
     visitor#expr ((), cx) e;
     e
@@ -2385,7 +3152,8 @@ let expand_action_operators
     let e_ = visitor#expand cx e_
         ~lambdify_enabled:expand_enabled
         ~lambdify_cdot:expand_cdot
-        ~used_identifiers:used_identifiers in
+        ~used_identifiers:used_identifiers
+        ~instantiation:false in
     let visitor = new replace_action_operators_with_quantifiers in
     let e_ = visitor#replace cx e_
         ~expand_enabled:expand_enabled

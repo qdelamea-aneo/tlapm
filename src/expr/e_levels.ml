@@ -449,7 +449,18 @@ class virtual ['s] level_computation = object (self : 'self)
                 else 0 in
             let level_info = make_level_info_arity level arity in
             let op = assign op exprlevel level_info in
-            apply_operator op args
+            let e_ = apply_operator op args in
+            (* The instantiated `ENABLED` is `\E v:  ENABLED B` for its
+            argument `LAMBDA v:  B` (see `E_action`): a state-level
+            expression also when a prime is left in `B`, which is the case
+            after a definition of an instantiated module has been applied
+            to an argument that is not constant. *)
+            if name = E_t.enabled_wrapper_name then begin
+                let level_args = get_level_args e_ in
+                let level_info = LevelInfo (1, [], level_args) in
+                assign e_ exprlevel level_info
+            end else
+                e_
         | Opaque name ->
             (* Opaque operator with arity `_` *)
             let level_info = make_level_info 0 in

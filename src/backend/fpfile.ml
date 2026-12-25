@@ -157,10 +157,12 @@ let old_magic_numbers = [20101013; 20210223; 20241112; 20261224]
 (* 20261224: the names of coalesced expressions, the treatment of nested
    sequents and the fingerprints of declarations changed; results stored
    by an earlier version must be proved again.
-   20261225: PTL computes the time of the hypothesis `c \in S` of a
+   20261226: PTL computes the time of the hypothesis `c \in S` of a
    declaration `NEW c \in S` differently, and this time is not part of the
-   fingerprint of the obligation. *)
-let magic_number = 20261225
+   fingerprint of the obligation; the fingerprint is taken before ENABLED
+   and \cdot are expanded, and the expansion of the instantiated forms of
+   these operators changed (`Expr.Action`). *)
+let magic_number = 20261226
 
 let write_fp_table oc =
   output_value oc magic_number;

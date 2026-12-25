@@ -69,6 +69,15 @@ class compute_substitutivity_array = object (self: 'self)
             let s = (scope, index, r) in
             self#expr (s, cx) e1;
             self#expr (s, cx) e2
+        | Apply ({core=Opaque name}, args)
+                when E_t.is_action_wrapper_name name ->
+            (* `ENABLED` or `\cdot` of an instantiated module (see
+            `Expr.Action`): `$EnabledWrapper(LAMBDA v:  B)` is
+            `\E v:  ENABLED B`, which binds the primed variables of an
+            argument that reaches `B`, as `ENABLED` does. *)
+            let scope = false in
+            let s = (scope, index, r) in
+            List.iter (self#expr (s, cx)) args
         | Apply ({core=Ix n} as op, args) ->
             let hyp = E_t.get_val_from_id cx n in
             begin match hyp.core with
