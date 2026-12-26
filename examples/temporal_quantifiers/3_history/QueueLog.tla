@@ -13,10 +13,12 @@ VARIABLES in, out
 Q(q)       == INSTANCE Queue
 L(log,pos) == INSTANCE Log
 
-(* What EEHistory provides, and the specification with history variable.   *)
-Rec(q,h)   == /\ h = <<>>
-              /\ [][/\ Q(q)!vars' # Q(q)!vars
-                    /\ h' = IF Q(q)!Send THEN Append(h, in') ELSE h]_<<h, Q(q)!vars>>
+(* The history variable, and the specification that contains it.            *)
+H == INSTANCE AuxHistory WITH                \* u is Q(q)!vars = <<in, out, q>>
+        Init   <- LAMBDA u : <<>>,
+        Update <- LAMBDA u, w, h : IF w[3] = Append(u[3], w[1])
+                                     THEN Append(h, w[1]) ELSE h
+Rec(q,h)   == H!History(Q(q)!vars, h)
 NextH(q,h) == \/ Q(q)!Send /\ h' = Append(h, in')
               \/ Q(q)!Deliver /\ h' = h
 SpecH(q,h) == /\ Q(q)!Init /\ h = <<>>
@@ -72,18 +74,17 @@ LEMMA Ref == ASSUME NEW VARIABLE q, NEW VARIABLE h, NEW VARIABLE log, NEW VARIAB
         DEF SpecH, L!Spec, L!Fair, L!En, Q!Fair, Q!En
 -----------------------------------------------------------------------------
 THEOREM AddHistory == ASSUME NEW VARIABLE q PROVE Q(q)!Spec => \EE h : SpecH(q,h)
-<1>1. \EE h : Rec(q,h)  BY EEHistory
+<1>1. \EE h : Rec(q,h)  BY H!HistoryExists, AAElim DEF Rec
 <1>2. ASSUME NEW VARIABLE g PROVE Q(q)!Spec /\ Rec(q,g) => SpecH(q,g)
   <2>1. Q(q)!Init => q \in Seq(Data)  BY DEF Q!Init
   <2>2. q \in Seq(Data) /\ [Q(q)!Next]_(Q(q)!vars) => (q \in Seq(Data))'
     BY DEF Q!Next, Q!Send, Q!Deliver, Q!vars
   <2>3. /\ q \in Seq(Data)
         /\ [Q(q)!Next]_(Q(q)!vars)
-        /\ [/\ Q(q)!vars' # Q(q)!vars
-            /\ g' = IF Q(q)!Send THEN Append(g, in') ELSE g]_<<g, Q(q)!vars>>
+        /\ [H!HistoryNext(Q(q)!vars, g)]_<<g, Q(q)!vars>>
         => [NextH(q,g)]_<<Q(q)!vars, g>>
-    BY DEF Q!Next, NextH, Q!Send, Q!Deliver
-  <2>. QED BY <2>1, <2>2, <2>3, PTL DEF Q!Spec, Rec, SpecH
+    BY DEF Q!Next, NextH, Q!Send, Q!Deliver, Q!vars, H!HistoryNext
+  <2>. QED BY <2>1, <2>2, <2>3, PTL DEF Q!Spec, Rec, H!History, H!HistoryInit, SpecH
 <1>3. ASSUME NEW VARIABLE g, Q(q)!Spec, Rec(q,g) PROVE \EE h : SpecH(q,h)
   <2>1. SpecH(q,g)  BY <1>3, <1>2, PTL
   <2>. QED BY <2>1, EEIntro

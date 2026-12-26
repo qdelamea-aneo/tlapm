@@ -13,32 +13,32 @@ SpecB(q,h) == /\ Q(q)!Init /\ h = <<>>
               /\ [][NextB(q,h)]_<<Q(q)!vars, h>>
               /\ Q(q)!Fair
 THEOREM N1a == ASSUME NEW VARIABLE q PROVE Q(q)!Spec => \EE h : SpecB(q,h)
-<1>1. \EE h : Rec(q,h)  BY EEHistory
+<1>1. \EE h : Rec(q,h)  BY H!HistoryExists, AAElim DEF Rec
 <1>2. ASSUME NEW VARIABLE g PROVE Q(q)!Spec /\ Rec(q,g) => SpecB(q,g)
   <2>1. [Q(q)!Next]_(Q(q)!vars)
-        /\ [/\ Q(q)!vars' # Q(q)!vars
-            /\ g' = IF Q(q)!Send THEN Append(g, in') ELSE g]_<<g, Q(q)!vars>>
+        /\ [H!HistoryNext(Q(q)!vars, g)]_<<g, Q(q)!vars>>
         => [NextB(q,g)]_<<Q(q)!vars, g>>
-    BY DEF Q!Next, NextB, Q!Send, Q!Deliver       (* FAILS *)
-  <2>. QED BY <2>1, PTL DEF Q!Spec, Rec, SpecB
+    BY DEF Q!Next, NextB, Q!Send, Q!Deliver, Q!vars, H!HistoryNext       (* FAILS *)
+  <2>. QED BY <2>1, PTL DEF Q!Spec, Rec, H!History, H!HistoryInit, SpecB
 <1>3. ASSUME NEW VARIABLE g, Q(q)!Spec, Rec(q,g) PROVE \EE h : SpecB(q,h)
   <2>1. SpecB(q,g)  BY <1>2, <1>3, PTL
   <2>. QED BY <2>1, EEIntro
 <1>. QED BY <1>1, <1>3, EEElim
 
-(* The same constraint put directly into the formula given to the rule.     *)
+(* The same constraint put directly into the formula of the variable.       *)
 THEOREM N1b == ASSUME NEW VARIABLE q
   PROVE \EE h : /\ h = <<>>
                 /\ [][/\ Q(q)!vars' # Q(q)!vars
                       /\ Len(h) < 2
-                      /\ h' = IF Q(q)!Send THEN Append(h, in') ELSE h]_<<h, Q(q)!vars>>
-BY EEHistory                                      (* FAILS *)
+                      /\ h' = IF q' = Append(q, in')
+                                 THEN Append(h, in') ELSE h]_<<h, Q(q)!vars>>
+BY H!HistoryExists, AAElim                        (* FAILS *)
 (* An update that has no solution: h' = Append(h', in').                    *)
 THEOREM N1c == ASSUME NEW VARIABLE q
   PROVE \EE h : /\ h = <<>>
                 /\ [][/\ Q(q)!vars' # Q(q)!vars
                       /\ h' = Append(h', in')]_<<h, Q(q)!vars>>
-BY EEHistory                                      (* FAILS *)
+BY H!HistoryExists, AAElim                        (* FAILS *)
 ----------------------------------------------------------------------------
 (* N2. Wrong refinement mappings.                                           *)
 (* pos <- Len(h): a value counts as delivered when it is sent.              *)

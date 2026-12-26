@@ -22,10 +22,10 @@ Spec2(mi, ma) == I2(mi, ma)!LSpec
 Infinity      == CHOOSE n : n \notin Int
 MinusInfinity == CHOOSE n : n \notin (Int \cup {Infinity})
 
-(* What rule EEHistory provides: h is the set of all inputs answered.      *)
-Rec(mi,ma,h) ==
-  /\ h = {}
-  /\ [][I2(mi,ma)!vars' # I2(mi,ma)!vars /\ h' = IF turn = "output" THEN h \cup {x} ELSE h]_<<h, I2(mi,ma)!vars>>
+(* The history variable: h is the set of all inputs answered.              *)
+H == INSTANCE AuxHistory WITH      \* u is I2(mi,ma)!vars = <<x, turn, mi, ma>>
+        Init   <- LAMBDA u : {},
+        Update <- LAMBDA u, w, h : IF u[2] = "output" THEN h \cup {u[1]} ELSE h
 InitH(mi,ma,h)     == I2(mi,ma)!Init /\ h = {}
 InputNumH(mi,ma,h) == I2(mi,ma)!InputNum /\ h' = h
 RespondH(mi,ma,h)  == I2(mi,ma)!Respond /\ h' = h \cup {x}
@@ -116,12 +116,13 @@ LEMMA RefH == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE h
         DEF SpecH, Spec1, I1!LSpec, I1!Spec, I1!Fair, I1!En, I2!Fair, I2!En
 -----------------------------------------------------------------------------
 LEMMA AddRec == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE h
-                PROVE  Spec2(mi,ma) /\ Rec(mi,ma,h) => SpecH(mi,ma,h)
+                PROVE  Spec2(mi,ma) /\ H!History(I2(mi,ma)!vars, h) => SpecH(mi,ma,h)
 <1>1. [I2(mi,ma)!Next]_(I2(mi,ma)!vars)
-      /\ [I2(mi,ma)!vars' # I2(mi,ma)!vars /\ h' = IF turn = "output" THEN h \cup {x} ELSE h]_<<h, I2(mi,ma)!vars>>
+      /\ [H!HistoryNext(I2(mi,ma)!vars, h)]_<<h, I2(mi,ma)!vars>>
       => [NextH(mi,ma,h)]_<<I2(mi,ma)!vars, h>>
-  BY DEF I2!Next, NextH, InputNumH, RespondH, I2!InputNum, I2!Respond
-<1>. QED BY <1>1, PTL DEF Spec2, I2!LSpec, I2!Spec, Rec, SpecH, InitH
+  BY DEF I2!Next, NextH, InputNumH, RespondH, I2!InputNum, I2!Respond,
+         I2!vars, H!HistoryNext
+<1>. QED BY <1>1, PTL DEF Spec2, I2!LSpec, I2!Spec, H!History, H!HistoryInit, SpecH, InitH
 
 LEMMA DropRec == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE h
                  PROVE  SpecH(mi,ma,h) => Spec2(mi,ma)
@@ -131,9 +132,9 @@ LEMMA DropRec == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE h
 
 THEOREM AddHistory == ASSUME NEW VARIABLE mi, NEW VARIABLE ma
                       PROVE  Spec2(mi,ma) => \EE g : SpecH(mi,ma,g)
-<1>1. \EE h : Rec(mi,ma,h)  BY EEHistory
-<1>2. ASSUME NEW VARIABLE h PROVE Spec2(mi,ma) /\ Rec(mi,ma,h) => \EE g : SpecH(mi,ma,g)
-  <2>1. ASSUME Spec2(mi,ma), Rec(mi,ma,h) PROVE \EE g : SpecH(mi,ma,g)
+<1>1. \EE h : H!History(I2(mi,ma)!vars, h)  BY H!HistoryExists, AAElim
+<1>2. ASSUME NEW VARIABLE h PROVE Spec2(mi,ma) /\ H!History(I2(mi,ma)!vars, h) => \EE g : SpecH(mi,ma,g)
+  <2>1. ASSUME Spec2(mi,ma), H!History(I2(mi,ma)!vars, h) PROVE \EE g : SpecH(mi,ma,g)
     <3>1. SpecH(mi,ma,h)  BY <2>1, AddRec, PTL
     <3>. QED BY <3>1, EEIntro
   <2>. QED BY <2>1
