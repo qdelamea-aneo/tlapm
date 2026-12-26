@@ -83,3 +83,9 @@ Lot 2 : workflow ee-industrial-step2 (isabelle : couche sémantique puis profond
 - Étape 2 vérifiée par moi : sessions Isabelle TLA_EE et TLA_EE_Checker reconstruites de zéro (35 s, ni sorry ni axiome), 46 tests du vérificateur extrait, 7 reproducteurs S1-S4 refusés avec les deux analyseurs sur ead657b6. Suites complètes : résultats de l'agent (263/263, 461/461), non refaites par moi.
 - Nouveaux trous amont trouvés et corrigés : ENABLEDrewrites (FALSE prouvable), deux variantes de ENABLEDrules.
 - Instantané poussé : a85e7cef. Étape 3 (workflow wf_0e689f55-cf0) : intégration du vérificateur, bibliothèque + conversion, fondations Isabelle (arbre de preuve, ENABLEDrules, univers ZFC), reste OCaml, puis fusion ee/ind-merge.
+
+## 2026-12-26 — Étape 3 terminée : solution intégrée (ee/ind-merge, 664fa195)
+- Vérificateur généré par Isabelle dans src/expr/temporal_quantifiers, traduction manuscrite de 578 lignes ; quatre pragmas d'existence supprimés ; bibliothèque Aux* (396 obligations) ; exemples réorganisés (43 modules, 4490 obligations ; 13 contrôles négatifs, 53 théorèmes faux) ; fondations Isabelle (arbre de preuve, temps, ENABLEDrules, ENABLEDrewrites, instance ZFC).
+- Refait par moi : export --check identique, bibliothèque, 43 exemples, 13 contrôles négatifs : conformes. Suites complètes : chiffres de l'agent de fusion.
+- Un trou amont de plus trouvé et corrigé : niveau d'un séquent dont NEW a un domaine non constant (instance_constant_level_domain_test).
+- Suite : audits en rondes (workflow ee-industrial-audits), points ouverts, rapport pédagogique.
