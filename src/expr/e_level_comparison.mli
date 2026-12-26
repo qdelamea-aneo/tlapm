@@ -1,35 +1,36 @@
-open Util
+(** The pragma `LevelComparison`.
+
+    It proves the goal of an obligation of the form
+
+      ASSUME declarations1,
+             ASSUME declarations2 PROVE expr,
+             declarations3
+      PROVE  goal
+
+    if `goal` results from `expr` by renaming the identifiers of
+    `declarations2`, such that the levels of the identifiers do not increase:
+    the nested sequent is a metatheorem that holds for all declarations of the
+    kinds that it declares.
+
+    Free identifiers are identified by the position of their declaration,
+    because different declarations in scope can have the same name (after
+    instantiation of a module, or by shadowing).
+
+    - An identifier declared in `declarations1` denotes the same operator in
+      `expr` and in `goal`, so it corresponds only to itself.
+    - An identifier declared in `declarations2` can be renamed: this is an
+      instantiation of a universal (metatheoretic) quantifier, outside of its
+      scope. The new identifier is declared anywhere in the context of the
+      goal.
+
+    An identifier declared with `VARIABLE` is independent of the declarations
+    before it, for example in `ENABLED`. So it can be renamed only to a
+    variable that is declared after the identifiers that replace those (for
+    identifiers in `declarations1`, after these identifiers themselves). In
+    particular, two variables cannot be renamed to the same one. *)
 open E_t
 
 
-class level_comparison : object
-    method compare : ctx -> ctx -> ctx -> expr -> expr -> bool
-
-    method expr : ctx -> ctx -> expr -> expr -> bool
-    method exprs : ctx -> ctx -> expr list -> expr list -> bool
-
-    method bounds_cx : ctx -> bounds -> ctx
-    method bounds : ctx -> ctx -> bounds -> bounds -> bool
-    method bound : ctx -> ctx -> bound -> bound -> bool
-    method bdom : ctx -> ctx -> bound_domain -> bound_domain -> bool
-
-    method opt_expr : ctx -> ctx -> expr option -> expr option -> bool
-
-    method defns_cx : ctx -> defn list -> ctx
-    method defns : ctx -> ctx -> defn list -> defn list -> bool
-    method defn : ctx -> ctx -> defn -> defn -> bool
-
-    method sequent : ctx -> ctx -> sequent -> sequent -> bool
-    method context : ctx -> ctx -> ctx -> ctx -> bool
-    method hyps_cx : ctx -> ctx -> ctx
-    method hyp : ctx -> ctx -> hyp -> hyp -> bool
-    method hyp_cx : ctx -> hyp -> ctx
-
-    method instance : ctx -> ctx -> instance -> instance -> bool
-    method sub : ctx -> ctx ->
-        (hint * expr) list -> (hint * expr) list -> bool
-    method sel : ctx -> ctx -> sel -> sel -> bool
-end
-
-
+(** Replaces the goal of the sequent by `TRUE` if the pragma applies.
+    @raise Failure otherwise *)
 val check_level_change : ctx -> expr -> expr

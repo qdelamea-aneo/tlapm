@@ -1,824 +1,116 @@
-(* Expression level comparison.
+(* The pragma `LevelComparison`. See the interface.
 
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
 open Property
+
 open E_t
 
-module StringMap = Util.Coll.Sm
 module IntMap = Util.Coll.Im
 
 
-let digest l =
-  List.fold_right (fun (v, t) m -> StringMap.add v t m) l StringMap.empty
+(* What an identifier is, for the renaming. *)
+type operator =
+  | Variable of string
+  | Declared of int  (* level *)
+  | Defined of int  (* level *)
 
-let digestv l =
-  List.fold_right (fun (v, t) m -> StringMap.add v.core t m) l StringMap.empty
-
-type kind = Kconstant | Kstate | Kaction | Ktemporal | Kunknown |
-            Kvariable | Kdefinition
-
-
-(* The level comparison algorithm works by comparing the sequents and
-expressions found in the hypotheses of a proof obligation to the goal of
-the proof obligation. Assuming a proof obligation of the form
-
-ASSUME
-    declarations1,
-    expr1,
-    ASSUME declarations2
-    PROVE expr2,
-    declarations3
-PROVE
-    goal
-
-the algorithm checks that `goal` results from `expr2` by a renaming of
-identifiers that does not increase the levels of the identifiers.
-
-Free identifiers are identified by the position of their declaration, because
-different declarations in scope can have the same name (after instantiation of
-a module, or by shadowing). The two contexts share the declarations in
-`declarations1`:
-
-- an identifier declared in `declarations1` denotes the same operator in
-  `expr2` and `goal`, so it corresponds only to itself.
-
-- an identifier declared in `declarations2` can be renamed. This is
-  instantiation of a universal (metatheoretic) quantifier, outside of its
-  scope. The new identifier is declared anywhere in the context of `goal`.
-
-An identifier declared with `VARIABLE` is independent of the declarations
-before it, for example in `ENABLED`. So it can be renamed only to a variable
-that is declared after the identifiers that replace those (for identifiers in
-`declarations1`, after these identifiers themselves). In particular, two
-variables cannot be renamed to the same one.
-*)
-class level_comparison = object (self : 'self)
-
-    val mutable ctx1: ctx = Deque.empty
-    val mutable ctx2: ctx = Deque.empty
-    val mutable n_shared: int = 0  (* length of `declarations1` *)
-    (* from positions in `ctx1` to positions in `ctx2` *)
-    val mutable op_mapping: int IntMap.t = IntMap.empty
-
-    method compare inner_hyps ctx1_ ctx2_ expr1 expr2 =
-        ctx1 <- ctx1_;
-        ctx2 <- ctx2_;
-        n_shared <- Deque.size ctx1_ - Deque.size inner_hyps;
-        op_mapping <- IntMap.empty;
-        (* Comparing only the consequent would drop these premises. *)
-        let premise = Deque.find inner_hyps (fun hyp ->
-            match hyp.core with
-            | Fact _ | Fresh (_, _, _, Bounded _) -> true
-            | _ -> false
-        ) in
-        (* All declarations in the nested sequent must be
-        instantiated. This is required syntactically,
-        because the consequent cannot itself be a sequent.
-        Thus, there are no declarations before any renamed ones
-        that would remain. So the renaming can be justified
-        by instantiation of declarations in the order that
-        they appear.
-        *)
-        Option.is_none premise
-        && self#expr ctx1_ ctx2_ expr1 expr2
-        && self#variables_independent
-
-    (* The declaration at position `pos` of `cx`: name, kind, level, arity. *)
-    method private declaration cx pos =
-        let arity = function
-            | Shape_expr -> 0
-            | Shape_op n -> n in
-        let n = Deque.size cx - pos in
-        let hyp = get_val_from_id cx n in
-        match hyp.core with
-        | Fresh (nm, shp, kind, _) ->
-            let (kind, level) = match kind with
-                | Constant -> (Kconstant, 0)
-                | State -> (Kstate, 1)
-                | Action -> (Kaction, 2)
-                | Temporal -> (Ktemporal, 3)
-                | Unknown -> (Kunknown, -1) in
-            Some (nm.core, kind, level, arity shp)
-        | Flex nm ->
-            Some (nm.core, Kvariable, 1, 0)
-        | Defn ({core=Operator (nm, expr)}, _, _, _) ->
-            let expr = E_levels.compute_level (E_t.cx_front cx n) expr in
-            let level = E_levels.get_level expr in
-            begin match expr.core with
-            | Lambda (params, _) ->
-                (* a declared operator takes only expressions *)
-                if List.for_all (fun (_, shp) -> arity shp = 0) params then
-                    Some (nm.core, Kdefinition, level, List.length params)
-                else
-                    None
-            | _ -> Some (nm.core, Kdefinition, level, 0)
-            end
-        | _ -> None
-
-    (* Can the identifier declared at `pos1`, in the nested sequent, be
-    renamed to the one declared at `pos2`? *)
-    method private can_rename pos1 pos2 =
-        match self#declaration ctx1 pos1, self#declaration ctx2 pos2 with
-        | Some (name1, kind1, level1, arity1),
-          Some (name2, kind2, level2, arity2) ->
-            arity1 = arity2
-            && begin match kind1 with
-            | Kconstant | Kstate | Kaction | Ktemporal ->
-                level2 <= level1
-                && kind2 <> Kvariable && kind2 <> Kunknown
-            | Kvariable -> kind2 = Kvariable && name1 = name2
-            | Kunknown | Kdefinition -> false
-            end
-        | _ -> false
-
-    method private variables_independent =
-        let is_variable pos =
-            match self#declaration ctx2 pos with
-            | Some (_, Kvariable, _, _) -> true
-            | _ -> false in
-        let is_constant pos =
-            match self#declaration ctx2 pos with
-            | Some (_, _, 0, _) -> true
-            | _ -> false in
-        IntMap.for_all (fun v w ->
-            v < n_shared
-            || not (is_variable w)
-            || IntMap.for_all
-                (fun pos1 pos2 -> pos1 >= v || pos2 < w || is_constant pos2)
-                op_mapping)
-            op_mapping
-
-    method expr cx1 cx2 e f =
-        (* print_string (E_fmt.string_of_expr cx1 e);
-        print_string "\n";
-        print_string (E_fmt.string_of_expr cx2 f);
-        print_string "\n"; *)
-        match e.core, f.core with
-        | Parens (e, _), _ -> self#expr cx1 cx2 e f
-        | _, Parens (f, _) -> self#expr cx1 cx2 e f
-        (* An identifier bound inside the compared expressions corresponds only
-        to the identifier bound at the same place. Comparing names would
-        confuse it with a declaration that has the same name, or let a
-        declaration be renamed to it. *)
-        | Ix m,
-          Ix n when m <= Deque.size cx1 - Deque.size ctx1
-                 || n <= Deque.size cx2 - Deque.size ctx2 ->
-            m = n
-        | Ix m,
-          Ix n ->
-            let pos1 = Deque.size cx1 - m in
-            let pos2 = Deque.size cx2 - n in
-            begin match IntMap.find_opt pos1 op_mapping with
-            | Some pos -> pos = pos2
-            | None ->
-                let same =
-                    if pos1 < n_shared then pos1 = pos2
-                    else self#can_rename pos1 pos2 in
-                if same then
-                    op_mapping <- IntMap.add pos1 pos2 op_mapping;
-                same
-            end
-        | Opaque p,
-          Opaque q ->
-            p = q
-        | Internal b,
-          Internal c ->
-            b = c
-        | Lambda (rs, e),
-          Lambda (vs, f) ->
-            let mk_param (v, shp) = Fresh (
-                v, shp, Unknown, Unbounded) @@ v in
-            let cx1_ext = List.map mk_param rs in
-            let cx2_ext = List.map mk_param vs in
-            let cx1 = Deque.append_list cx1 cx1_ext in
-            let cx2 = Deque.append_list cx2 cx2_ext in
-            List.length rs = List.length vs &&
-                self#expr cx1 cx2 e f
-        (*
-        | Lambda (vs, e) ->
-          let scx = self#adjs scx
-              (List.map
-                  (fun (v, shp) -> Fresh (v, shp, Unknown, Unbounded) @@ v)
-                  vs) in
-          Lambda (vs, self#expr scx e) @@ oe
-        *)
-        | Apply (p, es),
-          Apply (q, fs) ->
-            self#expr cx1 cx2 p q &&
-            self#exprs cx1 cx2 es fs
-        (*
-        | Apply (op, es) ->
-            Apply (self#expr scx op, List.map (self#expr scx) es) @@ oe
-        *)
-        | Sequent s,
-          Sequent t ->
-            self#sequent cx1 cx2 s t
-        (*
-        | Sequent sq ->
-            let (_, sq) = self#sequent scx sq in
-            Sequent sq @@ oe
-        *)
-        | Bang (e, ss),
-          Bang (f, tt) ->
-            self#expr cx1 cx2 e f &&
-            List.for_all2 (self#sel cx1 cx2) ss tt
-        (*
-        | Bang (e, sels) ->
-            Bang (self#expr scx e, List.map (self#sel scx) sels) @@ oe
-        *)
-        | With (e, _),
-          With (f, _) ->
-            self#expr cx1 cx2 e f
-        (*
-        | With (e, m) ->
-            With (self#expr scx e, m) @@ oe
-        *)
-        | Let (xi, a),
-          Let (phi, b) ->
-            let cx1_ = self#defns_cx cx1 xi in
-            let cx2_ = self#defns_cx cx2 phi in
-            self#defns cx1 cx2 xi phi &&
-            self#expr cx1_ cx2_ a b
-        (*
-        | Let (ds, e) ->
-            let (scx, ds) = self#defns scx ds in
-            Let (ds, self#expr scx e) @@ oe
-        *)
-        | If (c1, t1, e1),
-          If (c2, t2, e2) ->
-            self#expr cx1 cx2 c1 c2
-            && self#expr cx1 cx2 t1 t2
-            && self#expr cx1 cx2 e1 e2
-        (*
-        | If (e, f, g) ->
-            If (self#expr scx e, self#expr scx f, self#expr scx g) @@ oe
-        *)
-        | List (q, es),
-          List (r, fs) ->
-            q = r
-            && self#exprs cx1 cx2 es fs
-        (*
-        | List (q, es) ->
-            List (q, List.map (self#expr scx) es) @@ oe
-        *)
-        | Quant (q, bs, e),
-          Quant (r, cs, f) ->
-            let cx1_ = self#bounds_cx cx1 bs in
-            let cx2_ = self#bounds_cx cx2 bs in
-            q = r
-            && self#bounds cx1 cx2 bs cs
-            && self#expr cx1_ cx2_ e f
-        (*
-        | Quant (q, bs, e) ->
-            let (scx, bs) = self#bounds scx bs in
-            Quant (q, bs, self#expr scx e) @@ oe
-        *)
-        | Tquant (q, rs, e),
-          Tquant (r, vs, f) ->
-            let g v = Flex v @@ v in
-            let cx1_ext = List.map g rs in
-            let cx2_ext = List.map g vs in
-            let cx1_ = Deque.append_list cx1 cx1_ext in
-            let cx2_ = Deque.append_list cx2 cx2_ext in
-            q = r
-            && List.length rs = List.length vs
-            && self#expr cx1_ cx2_ e f
-        (*
-        | Tquant (q, vs, e) ->
-            let scx = self#adjs scx (List.map (fun v -> Flex v @@ v) vs) in
-            Tquant (q, vs, self#expr scx e) @@ oe
-        *)
-        | Choose (ve, Some edom, e),
-          Choose (vf, Some fdom, f) ->
-            let g v dom = Fresh (v, Shape_expr, Constant,
-                                 Bounded (dom, Visible)) @@ v in
-            let h1 = g ve edom in
-            let h2 = g vf fdom in
-            let cx1_ = Deque.snoc cx1 h1 in
-            let cx2_ = Deque.snoc cx2 h2 in
-            self#expr cx1 cx2 edom fdom
-            && self#expr cx1_ cx2_ e f
-        | Choose (ve, None, e),
-          Choose (vf, None, f) ->
-            let g v = Fresh (v, Shape_expr, Constant, Unbounded) @@ v in
-            let h1 = g ve in
-            let h2 = g vf in
-            let cx1_ = Deque.snoc cx1 h1 in
-            let cx2_ = Deque.snoc cx2 h2 in
-            self#expr cx1_ cx2_ e f
-        (*
-        | Choose (v, optdom, e) ->
-            let optdom = Option.map (self#expr scx) optdom in
-            let h = match optdom with
-              | None -> Fresh (v, Shape_expr, Constant, Unbounded) @@ v
-              | Some dom -> Fresh (v, Shape_expr, Constant,
-                                    Bounded (dom, Visible)) @@ v
-            in
-            let scx = self#adj scx h in
-            let e = self#expr scx e in
-            Choose (v, optdom, e) @@ oe
-        *)
-        | SetSt (ve, edom, e),
-          SetSt (vf, fdom, f) ->
-            let g v dom = Fresh (v, Shape_expr, Constant,
-                            Bounded (dom, Visible)) @@ v in
-            let h1 = g ve edom in
-            let h2 = g vf fdom in
-            let cx1_ = Deque.snoc cx1 h1 in
-            let cx2_ = Deque.snoc cx2 h2 in
-            self#expr cx1 cx2 edom fdom
-            && self#expr cx1_ cx2_ e f
-        (*
-        | SetSt (v, dom, e) ->
-            let dom = self#expr scx dom in
-            let scx = self#adj scx
-                  (Fresh (v, Shape_expr, Constant,
-                          Bounded (dom, Visible)) @@ v) in
-            let e = self#expr scx e in
-            SetSt (v, dom, e) @@ oe
-        *)
-        | SetOf (e, bs),
-          SetOf (f, cs) ->
-            let cx1_ = self#bounds_cx cx1 bs in
-            let cx2_ = self#bounds_cx cx2 cs in
-            self#expr cx1_ cx2_ e f
-            && self#bounds cx1 cx2 bs cs
-        (*
-        | SetOf (e, bs) ->
-            let (scx, bs) = self#bounds scx bs in
-            SetOf (self#expr scx e, bs) @@ oe
-        *)
-        | SetEnum es,
-          SetEnum fs ->
-            self#exprs cx1 cx2 es fs
-        (*
-        | SetEnum es ->
-            SetEnum (List.map (self#expr scx) es) @@ oe
-        *)
-        | Arrow (a, b),
-          Arrow (c, d) ->
-            self#expr cx1 cx2 a c
-            && self#expr cx1 cx2 b d
-        (*
-        | Arrow (a, b) ->
-            Arrow (self#expr scx a, self#expr scx b) @@ oe
-        *)
-        | Fcn (bs, e),
-          Fcn (cs, f) ->
-            let cx1_ = self#bounds_cx cx1 bs in
-            let cx2_ = self#bounds_cx cx2 cs in
-            self#bounds cx1 cx2 bs cs
-            && self#expr cx1_ cx2_ e f
-        (*
-        | Fcn (bs, e) ->
-            let (scx, bs) = self#bounds scx bs in
-            Fcn (bs, self#expr scx e) @@ oe
-        *)
-        | FcnApp (f, es),
-          FcnApp (g, fs) ->
-            self#exprs cx1 cx2 (f :: es) (g :: fs)
-        (*
-        | FcnApp (f, es) ->
-            FcnApp (self#expr scx f, List.map (self#expr scx) es) @@ oe
-        *)
-        | Tuple es,
-          Tuple fs ->
-            self#exprs cx1 cx2 es fs
-        (*
-        | Tuple es ->
-            Tuple (List.map (self#expr scx) es) @@ oe
-        *)
-        | Product es,
-          Product fs ->
-            self#exprs cx1 cx2 es fs
-        (*
-        | Product es ->
-            Product (List.map (self#expr scx) es) @@ oe
-        *)
-        | Rect fs,
-          Rect gs ->
-            let fmap = digest fs in
-            let gmap = digest gs in
-              StringMap.equal (self#expr cx1 cx2) fmap gmap
-        (*
-        | Rect fs ->
-            Rect (List.map (fun (s, e) -> (s, self#expr scx e)) fs) @@ oe
-        *)
-        | Record fs,
-          Record gs ->
-            let fmap = digest fs in
-            let gmap = digest gs in
-              StringMap.equal (self#expr cx1 cx2) fmap gmap
-        (*
-        | Record fs ->
-            Record (List.map (fun (s, e) -> (s, self#expr scx e)) fs) @@ oe
-        *)
-        | Except (e, xs),
-          Except (f, ys) ->
-            let rec exspecs cx1 cx2 xs ys = match xs, ys with
-              | [], [] -> true
-              | x :: xs, y :: ys ->
-                  exspec cx1 cx2 x y
-                  && exspecs cx1 cx2 xs ys
-              | _ -> false
-            and exspec cx1 cx2 (tr, e) (ur, f) =
-              trail cx1 cx2 tr ur
-              && self#expr cx1 cx2 e f
-            and trail cx1 cx2 tr ur = match tr, ur with
-              | [], [] -> true
-              | Except_dot x :: tr, Except_dot y :: ur ->
-                  x = y
-                  && trail cx1 cx2 tr ur
-              | Except_apply e :: tr, Except_apply f :: ur ->
-                  self#expr cx1 cx2 e f
-                  && trail cx1 cx2 tr ur
-              | _ -> false
-            in
-              self#expr cx1 cx2 e f
-              && exspecs cx1 cx2 xs ys
-        (*
-        | Except (e, xs) ->
-            Except (self#expr scx e, List.map (self#exspec scx) xs) @@ oe
-        *)
-        | Dot (e, x),
-          Dot (f, y) ->
-            self#expr cx1 cx2 e f
-            && x = y
-        (*
-        | Dot (e, f) ->
-            Dot (self#expr scx e, f) @@ oe
-        *)
-        | Sub (m, e, f),
-          Sub (n, g, h) ->
-            m = n
-            && self#expr cx1 cx2 e g
-            && self#expr cx1 cx2 f h
-        (*
-        | Sub (s, e, f) ->
-            Sub (s, self#expr scx e, self#expr scx f) @@ oe
-        *)
-        | Tsub (m, e, f),
-          Tsub (n, g, h) ->
-            m = n
-            && self#expr cx1 cx2 e g
-            && self#expr cx1 cx2 f h
-        (*
-        | Tsub (s, e, f) ->
-            Tsub (s, self#expr scx e, self#expr scx f) @@ oe
-        *)
-        | Fair (m, e, f),
-          Fair (n, g, h) ->
-            m = n
-            && self#expr cx1 cx2 e g
-            && self#expr cx1 cx2 f h
-        (*
-        | Fair (fop, e, f) ->
-            Fair (fop, self#expr scx e, self#expr scx f) @@ oe
-        *)
-        | Case (is, o), Case (js, p) ->
-            let rec arms cx1 cx2 is js = match is, js with
-              | [], [] -> true
-              | (e, f) :: is, (g, h) :: js ->
-                  self#expr cx1 cx2 e g
-                  && self#expr cx1 cx2 f h
-                  && arms cx1 cx2 is js
-              | _ -> false
-            in
-              arms cx1 cx2 is js
-              && self#opt_expr cx1 cx2 o p
-        (*
-        | Case (arms, oth) ->
-            Case (List.map (fun (e, f) -> (self#expr scx e, self#expr scx f)) arms,
-                  Option.map (self#expr scx) oth) @@ oe
-        *)
-        | String x,
-          String y -> x = y
-        | Num (i, j),
-          Num (k, l) ->
-            i = k
-            && j = l
-        | At b,
-          At c -> b = c
-        | (QuantTuply _ | ChooseTuply _ |
-           SetStTuply _ | SetOfTuply _ |
-           FcnTuply _), _
-        | _, (QuantTuply _ | ChooseTuply _ |
-              SetStTuply _ | SetOfTuply _ |
-              FcnTuply _) ->
-            assert false
-        | _, _ -> false
-
-    method exprs cx1 cx2 es fs = match es, fs with
-      | [], [] -> true
-      | e :: es, f :: fs ->
-          self#expr cx1 cx2 e f
-          && self#exprs cx1 cx2 es fs
-      | _ -> false
-
-    method bounds_cx cx bs =
-        let hs = E_visit.hyps_of_bounds bs in
-        let cx_ = Deque.append_list cx hs in
-        cx_
-    (*
-    method bounds scx bs =
-      let bs = List.map begin
-        fun (v, k, dom) -> match dom with
-          | Domain d -> (v, k, Domain (self#expr scx d))
-          | _ -> (v, k, dom)
-      end bs in
-      let hs = List.map begin
-        fun (v, k, _) -> Fresh (v, Shape_expr, k, Unbounded) @@ v
-      end bs in
-      let scx = self#adjs scx hs in
-      (scx, bs)
-
-    method bound scx b =
-      match self#bounds scx [b] with
-        | (scx, [b]) -> (scx, b)
-        | _ -> assert false
-    *)
-
-    method bounds cx1 cx2 bs cs = match bs, cs with
-      | [], [] -> true
-      | b :: bs, c :: cs ->
-          self#bound cx1 cx2 b c
-          && self#bounds cx1 cx2 bs cs
-      | _ -> false
-
-    method bound cx1 cx2 (_, j, jd) (_, k, kd) =
-    j = k
-    && self#bdom cx1 cx2 jd kd
-
-    method bdom cx1 cx2 d e = match d, e with
-      | No_domain, No_domain -> true
-      | Domain d, Domain e -> self#expr cx1 cx2 d e
-      | Ditto, Ditto -> true
-      | _ -> false
-
-    method opt_expr cx1 cx2 eo fo = match eo, fo with
-      | None, None -> true
-      | Some e, Some f -> self#expr cx1 cx2 e f
-      | _ -> false
-
-    (*
-    method defns scx = function
-      | [] -> (scx, [])
-      | df :: dfs ->
-          let df = self#defn scx df in
-          let scx = self#adj scx (Defn (df, User, Visible, Local) @@ df) in
-          let (scx, dfs) = self#defns scx dfs in
-          (scx, df :: dfs)
-    *)
-
-    method defns_cx cx ds = (* TODO *)
-        match ds with
-        | [] -> cx
-        | df :: dfs ->
-            (* TODO: Hidden ? if called after visible definitions
-            have been expanded.
-            *)
-            let hyp = Defn (df, User, Visible, Local) @@ df in
-            let cx = Deque.snoc cx hyp in
-            let cx = self#defns_cx cx dfs in
-            cx
-
-    method defns cx1 cx2 ds es = match ds, es with
-      | [], [] -> true
-      | d :: ds, e :: es ->
-          (* each definition is in the scope of the previous ones *)
-          self#defn cx1 cx2 d e
-          && self#defns
-              (self#defns_cx cx1 [d]) (self#defns_cx cx2 [e]) ds es
-      | _ -> false
-
-    method defn cx1 cx2 d e = match d.core, e.core with
-      | Operator (_, e), Operator (_, f) ->
-          self#expr cx1 cx2 e f
-      | Instance (_, i), Instance (_, j) ->
-          self#instance cx1 cx2 i j
-      | Bpragma (_, e, _), Bpragma (_, f, _) ->
-          self#expr cx1 cx2 e f
-      | _ -> false
-
-    (*
-    method defn scx df =
-      let df = match df.core with
-        | Recursive (nm, shp) -> df
-        | Operator (nm, e) ->
-            { df with core = Operator (nm, self#expr scx e) }
-        | Instance (nm, i) ->
-            { df with core = Instance (nm, self#instance scx i) }
-        | Bpragma(nm,e,l) ->
-            { df with core = Bpragma (nm, self#expr scx e, l) }
-      in
-      df
-    *)
-
-    method sequent cx1 cx2 s t =
-        let cx1_ = self#hyps_cx cx1 s.context in
-        let cx2_ = self#hyps_cx cx2 t.context in
-        self#context cx1 cx2 s.context t.context
-        && self#expr cx1_ cx2_ s.active t.active
-    (*
-    method sequent scx sq =
-      let (scx, hyps) = self#hyps scx sq.context in
-      (scx, { context = hyps ; active = self#expr scx sq.active })
-    *)
-
-    method context cx1 cx2 cx dx =
-        match Deque.front cx, Deque.front dx with
-        | None, None -> true
-        | Some (h, cx), Some (g, dx) ->
-            let cx1_ = self#hyp_cx cx1 h in
-            let cx2_ = self#hyp_cx cx2 g in
-            self#hyp cx1 cx2 h g
-            && self#context cx1_ cx2_ cx dx
-        | _ -> false
-
-    method hyps_cx cx hyps =
-        match Deque.front hyps with
-        | None -> cx
-        | Some (h, hs) ->
-            let cx = Deque.snoc cx h in
-            let cx = self#hyps_cx cx hs in
-            cx
-
-    (*
-    method hyps scx hs = match Dq.front hs with
-      | None -> (scx, Dq.empty)
-      | Some (h, hs) ->
-          let (scx, h) = self#hyp scx h in
-          let (scx, hs) = self#hyps scx hs in
-          (scx, Dq.cons h hs)
-    *)
-
-    method hyp cx1 cx2 h g = match h.core, g.core with
-      | Fresh (_, hsh, l, b), Fresh (_, gsh, m, c) ->
-          l = m
-          && hsh = gsh
-          && begin
-            match b, c with
-              | Unbounded, Unbounded -> true
-              | Bounded (b, _), Bounded (c, _) -> self#expr cx1 cx2 b c
-              | _ -> false
-          end
-      | Flex _, Flex _ -> true
-      | Defn (d, _, _, dx), Defn (e, _, _, ex) ->
-          self#defn cx1 cx2 d e
-          && dx = ex
-      | Fact (e, _, _), Fact (f, _, _) ->
-          self#expr cx1 cx2 e f
-      | _ -> false
-
-    method hyp_cx cx h =
-        Deque.snoc cx h
-
-    (*
-    method hyp scx h = match h.core with
-      | Fresh (nm, shp, lc, dom) ->
-          let dom = match dom with
-            | Unbounded -> Unbounded
-            | Bounded (r, rvis) -> Bounded (self#expr scx r, rvis)
-          in
-          let h = Fresh (nm, shp, lc, dom) @@ h in
-          (self#adj scx h, h)
-      | Flex s ->
-          let h = Flex s @@ h in
-          (self#adj scx h, h)
-      | Defn (df, wd, vis, ex) ->
-          let df = self#defn scx df in
-          let h = Defn (df, wd, vis, ex) @@ h in
-          (self#adj scx h, h)
-      | Fact (e, vis, tm) ->
-          let h = Fact (self#expr scx e, vis, tm) @@ h in
-          (self#adj scx h, h)
-    *)
-
-    method instance cx1 cx2 i j =
-        let f cx v = Deque.snoc cx (
-            Fresh (v, Shape_expr, Unknown, Unbounded) @@ v) in
-        let cx1_ = List.fold_left f cx1 i.inst_args in
-        let cx2_ = List.fold_left f cx2 j.inst_args in
-        i.inst_args = j.inst_args
-        && i.inst_mod = j.inst_mod
-        && self#sub cx1_ cx2_ i.inst_sub j.inst_sub
-
-    (*
-    method instance scx i =
-      let scx = List.fold_left begin
-        fun scx v ->
-          self#adj scx (Fresh (v, Shape_expr, Unknown, Unbounded) @@ v)
-      end scx i.inst_args in
-      { i with inst_sub = List.map
-        (fun (v, e) -> (v, self#expr scx e))
-        i.inst_sub }
-    *)
-
-    method sub cx1 cx2 ss tt =
-      let umap = digestv ss in
-      let tmap = digestv tt in
-        StringMap.equal (self#expr cx1 cx2) umap tmap
-
-    method sel cx1 cx2 s t = match s, t with
-        | Sel_down, Sel_down -> true
-        | Sel_num n, Sel_num m -> n = m
-        | Sel_left, Sel_left
-        | Sel_right, Sel_right
-        | Sel_at, Sel_at -> true
-        | Sel_inst es, Sel_inst fs ->
-            self#exprs cx1 cx2 es fs
-        | Sel_lab (s, es), Sel_lab (t, fs) ->
-            s = t
-            && self#exprs cx1 cx2 es fs
-        | _ -> false
-    (*
-    method sel scx sel = match sel with
-      | Sel_inst args ->
-          Sel_inst (List.map (self#expr scx) args)
-      | Sel_lab (l, args) ->
-          Sel_lab (l, List.map (self#expr scx) args)
-      | _ -> sel
-      *)
-end
-
-
-(*
-method pform scx pf = pf
-
-method exspec scx (trail, res) =
-  let do_trail = function
-    | Except_dot s -> Except_dot s
-    | Except_apply e -> Except_apply (self#expr scx e)
-  in
-  (List.map do_trail trail, self#expr scx res)
-*)
-
-
-let check_level_change cx expr =
-    let expr = E_levels.compute_level cx expr in
-    let found = ref false in
-    let check_context checker hyps =
-        (* f cx_hyps hyp *)
-        let visitor = object (self: 'self)
-            inherit [unit] E_visit.iter_visible_hyp
-
-            method hyp (((), cx2) as scx) h =
-                begin match h.core with
-                    | Fact (expr, Visible, _) ->
-                        begin match expr.core with
-                        | Sequent sq ->
-                            let inner_hyps = sq.context in
-                            let active = sq.active in
-                            let visitor = object (self: 'self)
-                                inherit [unit] E_visit.iter_visible_hyp
-                            end in
-                            let (_, cx_goal) = visitor#hyps
-                                ((), cx2) inner_hyps in
-                            found := !found || (
-                                checker inner_hyps cx_goal active)
-                        | _ -> ()
-                        end
-                    | _ -> ()
-                end;
-                E_visit.adj scx h
-        end in
-        let (_, cx3) = visitor#hyps ((), cx) hyps in
-        ignore cx3
-        (*
-        print_string (E_fmt.string_of_expr cx3 a);
-        print_string (E_fmt.string_of_expr cx3 b);
-        *)
-        in
-    match expr.core with
-    | Sequent sq -> begin
-        let hyps = sq.context in
-        let active = sq.active in
-        let visitor = object (self: 'self)
-            inherit [unit] E_visit.iter_visible_hyp
-        end in
-        let (_, cx_goal) = visitor#hyps ((), cx) hyps in
-        let visitor = new level_comparison in
-        (* cx_hyps: context of source sequent
-        hyp: goal of source sequent
-
-        cx_goal: context of target sequent
-        active: goal of target sequent
-        *)
-        let f inner_hyps cx_hyps hyp = visitor#compare
-            inner_hyps cx_hyps cx_goal hyp active in
-        check_context f hyps;
-        let proved = !found in
-        begin if proved then begin
-            if !Params.verbose then
-            Util.printf ~at:expr ~prefix:"[INFO]" "%s"
-                ("Proved level comparison\n")
-            end
-        else
-            failwith "LevelComparison proof directive did not succeed.\n" end;
-        let core = (if proved then Internal TRUE else expr.core) in
-        let active = noprops core in
-        let sq = {sq with active=active} in
-        noprops (Sequent sq)
+(* The operator declared at the position `pos` of `cx`, and its arity. The
+result is nothing for a declaration that is not renamed and does not replace
+another. *)
+let operator_at (cx: ctx) (pos: int): (operator * int) option =
+    let arity = function
+        | Shape_expr -> 0
+        | Shape_op n -> n in
+    let n = Deque.size cx - pos in
+    match (get_val_from_id cx n).core with
+    | Fresh (_, _, Unknown, _) -> None
+    | Fresh (_, shp, kind, _) ->
+        Some (Declared (E_levels.kind_to_level kind), arity shp)
+    | Flex name ->
+        Some (Variable name.core, 0)
+    | Defn ({core=Operator (_, e)}, _, _, _) ->
+        let level = E_levels.level_of (cx_front cx n) e in
+        begin match e.core with
+        | Lambda (params, _) ->
+            (* a declared operator takes only expressions *)
+            if List.for_all (fun (_, shp) -> arity shp = 0) params then
+                Some (Defined level, List.length params)
+            else
+                None
+        | _ -> Some (Defined level, 0)
         end
-    | _ -> assert false
+    | Defn ({core=Recursive _ | Instance _ | Bpragma _}, _, _, _)
+    | FreshTuply _ | Fact _ -> None
+
+
+(* Whether the identifier declared at `pos1` of `cx1`, in the nested sequent,
+can be renamed to the one declared at `pos2` of `cx2`. *)
+let can_rename (cx1: ctx) (cx2: ctx) (pos1: int) (pos2: int): bool =
+    match operator_at cx1 pos1, operator_at cx2 pos2 with
+    | Some (Declared level1, arity1),
+      Some ((Declared level2 | Defined level2), arity2) ->
+        arity1 = arity2 && level2 <= level1
+    | Some (Variable x, _), Some (Variable y, _) -> x = y
+    | _ -> false
+
+
+(* Whether each variable of the nested sequent is renamed to a variable that is
+independent of what replaces the declarations before it. `mapping` goes from
+the positions of `expr` to those of `goal`. *)
+let variables_independent
+        ~(n_shared: int) (cx2: ctx) (mapping: int IntMap.t): bool =
+    IntMap.for_all (fun v w ->
+        match operator_at cx2 w with
+        | Some (Variable _, _) when v >= n_shared ->
+            IntMap.for_all (fun pos1 pos2 ->
+                pos1 >= v || pos2 < w
+                || match operator_at cx2 pos2 with
+                    | Some ((Declared 0 | Defined 0), _) -> true
+                    | _ -> false) mapping
+        | _ -> true) mapping
+
+
+(* Whether `goal`, in the context `cx2`, results from the conclusion of `sq`,
+in the context of the first `n_shared` hypotheses of `cx2`, by a renaming. *)
+let compare ~(n_shared: int) (cx2: ctx) (sq: sequent) (goal: expr): bool =
+    let cx1 = Deque.append (Deque.first_n cx2 n_shared) sq.context in
+    let mapping = ref IntMap.empty in
+    let correspond ~depth i j =
+        let pos1 = Deque.size cx1 + depth - i in
+        let pos2 = Deque.size cx2 + depth - j in
+        match IntMap.find_opt pos1 !mapping with
+        | Some pos -> pos = pos2
+        | None ->
+            let ok =
+                if pos1 < n_shared then pos1 = pos2
+                else can_rename cx1 cx2 pos1 pos2 in
+            if ok then mapping := IntMap.add pos1 pos2 !mapping;
+            ok in
+    (* The assumptions of the nested sequent would have to be proved. So it
+    must have none, and then its declarations can be instantiated one after
+    the other, in the order in which they appear. *)
+    let assumes h = match h.core with
+        | Fact _ | Fresh (_, _, _, Bounded _) | FreshTuply _ -> true
+        | Fresh (_, _, _, Unbounded) | Flex _ | Defn _ -> false in
+    Deque.find sq.context assumes = None
+    && E_eq.expr_with correspond sq.active goal
+    && variables_independent ~n_shared cx2 !mapping
+
+
+let check_level_change (cx: ctx) (e: expr): expr =
+    match (E_levels.compute_level cx e).core with
+    | Sequent sq ->
+        let cx_goal = Deque.append cx sq.context in
+        let proved = ref false in
+        Deque.iter (fun i h ->
+            match h.core with
+            | Fact ({core=Sequent nested}, Visible, _) ->
+                if not !proved then
+                    proved := compare ~n_shared:(Deque.size cx + i)
+                        cx_goal nested sq.active
+            | _ -> ()) sq.context;
+        if not !proved then
+            failwith "LevelComparison proof directive did not succeed.\n";
+        noprops (Sequent {sq with active = noprops (Internal TRUE)})
+    | _ -> invalid_arg "Expr.LevelComparison.check_level_change"

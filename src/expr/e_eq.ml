@@ -1,4 +1,5 @@
-(* Alpha-equivalence of expressions.
+(* Equality of expressions up to the names of bound variables. See the
+interface.
 
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
@@ -9,190 +10,188 @@ open E_t
 module M = Map.Make (String)
 
 
-let digest l =
-  List.fold_right (fun (v, t) m -> M.add v t m) l M.empty
+type identifiers = depth:int -> int -> int -> bool
 
-let digestv l =
-  List.fold_right (fun (v, t) m -> M.add v.core t m) l M.empty
 
-let rec expr e f = match e.core, f.core with
+let rec for_all2 f xs ys = match xs, ys with
+  | [], [] -> true
+  | x :: xs, y :: ys -> f x y && for_all2 f xs ys
+  | _ -> false
+
+let option f x y = match x, y with
+  | None, None -> true
+  | Some x, Some y -> f x y
+  | _ -> false
+
+(* Lists of named components, in any order. *)
+let named name f xs ys =
+  let digest l =
+    List.fold_right (fun (v, x) m -> M.add (name v) x m) l M.empty in
+  List.length xs = List.length ys && M.equal f (digest xs) (digest ys)
+
+
+(* `n` is the number of declarations around the two expressions, in the
+expressions that are compared. *)
+let rec expr_ (eq : identifiers) n e f =
+  let expr = expr_ eq n in
+  let under k = expr_ eq (n + k) in
+  let exprs = for_all2 expr in
+  match e.core, f.core with
   | Parens (e, _), _ -> expr e f
   | _, Parens (f, _) -> expr e f
-  | Ix m, Ix n ->
-      m = n
+  | Ix i, Ix j ->
+      if i <= n || j <= n then i = j else eq ~depth:n i j
   | Opaque p, Opaque q ->
       p = q
   | Internal b, Internal c ->
       b = c
   | Lambda (us, e), Lambda (vs, f) ->
-      List.length us = List.length vs && expr e f
+      for_all2 (fun (_, s) (_, t) -> s = t) us vs
+      && under (List.length us) e f
   | Apply (p, es), Apply (q, fs) ->
       expr p q && exprs es fs
   | Sequent s, Sequent t ->
-      sequent s t
-  | Bang (e,ss), Bang (f,tt) ->
-      expr e f && List.for_all2 sel ss tt
-  | With (e,_), With (f,_) ->
+      sequent_ eq n s t
+  | Bang (e, ss), Bang (f, tt) ->
+      expr e f && for_all2 (sel_ eq n) ss tt
+  | With (e, _), With (f, _) ->
       expr e f
-  | Let (xi, a), Let (phi, b) ->
-      defns xi phi && expr a b
-  | If (c1, t1, e1), If (c2, t2, e2) ->
-      expr c1 c2 && expr t1 t2 && expr e1 e2
+  | Let (ds, e), Let (es, f) ->
+      defns_ eq n ds es && under (List.length ds) e f
+  | If (e1, e2, e3), If (f1, f2, f3) ->
+      expr e1 f1 && expr e2 f2 && expr e3 f3
   | List (q, es), List (r, fs) ->
       q = r && exprs es fs
   | Quant (q, bs, e), Quant (r, cs, f) ->
-      q = r && bounds bs cs && expr e f
+      q = r && bounds_ eq n bs cs && under (List.length bs) e f
   | Tquant (q, us, e), Tquant (r, vs, f) ->
-      q = r && List.length us = List.length vs && expr e f
-  | Choose (_, Some edom, e), Choose (_, Some fdom, f) ->
-      expr edom fdom && expr e f
-  | Choose (_, None, e), Choose (_, None, f) ->
-      expr e f
-  | SetSt (_, r, e), SetSt (_, s, f) ->
-      expr r s && expr e f
-  | SetOf (e, bs), SetOf (f, cs) ->
-      expr e f && bounds bs cs
-  | SetEnum es, SetEnum fs ->
+      q = r && List.length us = List.length vs
+      && under (List.length us) e f
+  | Choose (_, dom, e), Choose (_, dom', f) ->
+      option expr dom dom' && under 1 e f
+  | SetSt (_, dom, e), SetSt (_, dom', f) ->
+      expr dom dom' && under 1 e f
+  | SetOf (e, bs), SetOf (f, cs)
+  | Fcn (bs, e), Fcn (cs, f) ->
+      bounds_ eq n bs cs && under (List.length bs) e f
+  | SetEnum es, SetEnum fs
+  | Tuple es, Tuple fs
+  | Product es, Product fs ->
       exprs es fs
   | Arrow (a, b), Arrow (c, d) ->
       expr a c && expr b d
-  | Fcn (bs, e), Fcn (cs, f) ->
-      bounds bs cs && expr e f
   | FcnApp (f, es), FcnApp (g, fs) ->
       exprs (f :: es) (g :: fs)
-  | Tuple es, Tuple fs ->
-      exprs es fs
-  | Product es, Product fs ->
-      exprs es fs
-  | Rect fs, Rect gs ->
-      let fmap = digest fs in
-      let gmap = digest gs in
-        M.equal expr fmap gmap
+  | Rect fs, Rect gs
   | Record fs, Record gs ->
-      let fmap = digest fs in
-      let gmap = digest gs in
-        M.equal expr fmap gmap
+      named Fun.id expr fs gs
   | Except (e, xs), Except (f, ys) ->
-      let rec exspecs xs ys = match xs, ys with
-        | [], [] -> true
-        | x :: xs, y :: ys ->
-            exspec x y && exspecs xs ys
-        | _ -> false
-      and exspec (tr, e) (ur, f) =
-        trail tr ur && expr e f
-      and trail tr ur = match tr, ur with
-        | [], [] -> true
-        | Except_dot x :: tr, Except_dot y :: ur ->
-            x = y && trail tr ur
-        | Except_apply e :: tr, Except_apply f :: ur ->
-            expr e f && trail tr ur
+      let point p q = match p, q with
+        | Except_dot x, Except_dot y -> x = y
+        | Except_apply e, Except_apply f -> expr e f
         | _ -> false
       in
-        expr e f && exspecs xs ys
+      expr e f
+      && for_all2 (fun (p, e) (q, f) -> for_all2 point p q && expr e f) xs ys
   | Dot (e, x), Dot (f, y) ->
       expr e f && x = y
-  | Sub (m, e, f), Sub (n, g, h) ->
-      m = n && expr e g && expr f h
-  | Tsub (m, e, f), Tsub (n, g, h) ->
-      m = n && expr e g && expr f h
-  | Fair (m, e, f), Fair (n, g, h) ->
-      m = n && expr e g && expr f h
-  | Case (is, o), Case (js, p) ->
-      let rec arms is js = match is, js with
-        | [], [] -> true
-        | (e, f) :: is, (g, h) :: js ->
-            expr e g && expr f h && arms is js
-        | _ -> false
-      in
-        arms is js && opt_expr o p
+  | Sub (m, e, v), Sub (m', f, w)
+  | Tsub (m, e, v), Tsub (m', f, w) ->
+      m = m' && expr e f && expr v w
+  | Fair (m, v, e), Fair (m', w, f) ->
+      m = m' && expr v w && expr e f
+  | Case (xs, e), Case (ys, f) ->
+      for_all2 (fun (p, e) (q, f) -> expr p q && expr e f) xs ys
+      && option expr e f
   | String x, String y -> x = y
   | Num (i, j), Num (k, l) ->
       i = k && j = l
   | At b, At c -> b = c
-  | ec, fc ->
+  | (Ix _ | Opaque _ | Internal _ | Lambda _ | Apply _ | Sequent _ | Bang _
+    | With _ | Let _ | If _ | List _ | Quant _ | Tquant _ | Choose _ | SetSt _
+    | SetOf _ | Fcn _ | SetEnum _ | Tuple _ | Product _ | Arrow _ | FcnApp _
+    | Rect _ | Record _ | Except _ | Dot _ | Sub _ | Tsub _ | Fair _ | Case _
+    | String _ | Num _ | At _
+    (* not compared: these are removed by `Expr.Tuply_declarations` *)
+    | QuantTuply _ | ChooseTuply _ | SetStTuply _ | SetOfTuply _
+    | FcnTuply _), _ ->
       false
 
-and exprs es fs = match es, fs with
-  | [], [] -> true
-  | e :: es, f :: fs ->
-      expr e f && exprs es fs
-  | _ -> false
+(* The domains are outside the scope of the bounds. *)
+and bounds_ eq n bs cs =
+  for_all2 (bound_ eq n) bs cs
 
-and bounds bs cs = match bs, cs with
-  | [], [] -> true
-  | b :: bs, c :: cs ->
-      bound b c && bounds bs cs
-  | _ -> false
+and bound_ eq n (_, k, dom) (_, k', dom') =
+  k = k' && match dom, dom' with
+    | No_domain, No_domain
+    | Ditto, Ditto -> true
+    | Domain d, Domain e -> expr_ eq n d e
+    | (No_domain | Ditto | Domain _), _ -> false
 
-and bound (_, j, jd) (_, k, kd) =
-  j = k && bdom jd kd
-
-and bdom d e = match d, e with
-  | No_domain, No_domain -> true
-  | Domain d, Domain e -> expr d e
-  | Ditto, Ditto -> true
-  | _ -> false
-
-and opt_expr eo fo = match eo, fo with
-  | None, None -> true
-  | Some e, Some f -> expr e f
-  | _ -> false
-
-and defns ds es = match ds, es with
+(* Each definition is in the scope of the previous ones. *)
+and defns_ eq n ds es = match ds, es with
   | [], [] -> true
   | d :: ds, e :: es ->
-      defn d e && defns ds es
+      defn_ eq n d e && defns_ eq (n + 1) ds es
   | _ -> false
 
-and defn d e = match d.core, e.core with
-  | Operator (_, e), Operator (_, f) ->
-      expr e f
-  | Instance (_, i), Instance (_, j) ->
-      instance i j
+and defn_ eq n d e = match d.core, e.core with
+  | Operator (_, e), Operator (_, f)
   | Bpragma (_, e, _), Bpragma (_, f, _) ->
-      expr e f
-  | _ -> false
+      expr_ eq n e f
+  | Instance (_, i), Instance (_, j) ->
+      instance_ eq n i j
+  | (Operator _ | Bpragma _ | Instance _ | Recursive _), _ -> false
 
-and sequent s t =
-  context s.context t.context && expr s.active t.active
+and sequent_ eq n s t =
+  let rec hyps n hs gs = match Deque.front hs, Deque.front gs with
+    | None, None -> expr_ eq n s.active t.active
+    | Some (h, hs), Some (g, gs) -> hyp_ eq n h g && hyps (n + 1) hs gs
+    | _ -> false
+  in
+  hyps n s.context t.context
 
-and context cx dx = match Deque.front cx, Deque.front dx with
-  | None, None -> true
-  | Some (h, cx), Some (g, dx) ->
-      hyp h g && context cx dx
-  | _ -> false
-
-and hyp h g = match h.core, g.core with
-  | Fresh (_, hsh, l, b), Fresh (_, gsh, m, c) ->
-      l = m && hsh = gsh && begin
-        match b, c with
-          | Unbounded, Unbounded -> true
-          | Bounded (b, _), Bounded (c, _) -> expr b c
-          | _ -> false
+and hyp_ eq n h g = match h.core, g.core with
+  | Fresh (_, shp, k, dom), Fresh (_, shp', k', dom') ->
+      k = k' && shp = shp' && begin match dom, dom' with
+        | Unbounded, Unbounded -> true
+        | Bounded (d, _), Bounded (e, _) -> expr_ eq n d e
+        | (Unbounded | Bounded _), _ -> false
       end
   | Flex _, Flex _ -> true
-  | Defn (d, _, _, dx), Defn (e, _, _, ex) ->
-      defn d e && dx = ex
+  | Defn (d, _, _, ex), Defn (e, _, _, ex') ->
+      defn_ eq n d e && ex = ex'
   | Fact (e, _, _), Fact (f, _, _) ->
-      expr e f
-  | _ -> false
+      expr_ eq n e f
+  | (Fresh _ | Flex _ | Defn _ | Fact _ | FreshTuply _), _ -> false
 
-and instance i j =
-  i.inst_args = j.inst_args
+and instance_ eq n i j =
+  let n = n + List.length i.inst_args in
+  for_all2 (fun v w -> v.core = w.core) i.inst_args j.inst_args
   && i.inst_mod = j.inst_mod
-  && sub i.inst_sub j.inst_sub
+  && named (fun v -> v.core) (expr_ eq n) i.inst_sub j.inst_sub
 
-and sub ss tt =
-  let umap = digestv ss in
-  let tmap = digestv tt in
-    M.equal expr umap tmap
+and sel_ eq n s t =
+  let exprs = for_all2 (expr_ eq n) in
+  match s, t with
+  | Sel_down, Sel_down
+  | Sel_left, Sel_left
+  | Sel_right, Sel_right
+  | Sel_at, Sel_at -> true
+  | Sel_num i, Sel_num j -> i = j
+  | Sel_inst es, Sel_inst fs -> exprs es fs
+  | Sel_lab (l, es), Sel_lab (l', fs) -> l = l' && exprs es fs
+  | (Sel_down | Sel_left | Sel_right | Sel_at | Sel_num _ | Sel_inst _
+    | Sel_lab _), _ -> false
 
-and sel s t = match s, t with
-    | Sel_down, Sel_down -> true
-    | Sel_num n, Sel_num m -> n = m
-    | Sel_left, Sel_left
-    | Sel_right, Sel_right
-    | Sel_at, Sel_at -> true
-    | Sel_inst es, Sel_inst fs -> exprs es fs
-    | Sel_lab (s, es), Sel_lab (t, fs) -> s = t && exprs es fs
-    | _ -> false
+
+let expr_with identifiers e f = expr_ identifiers 0 e f
+
+let same ~depth:_ (i : int) j = i = j
+
+let expr = expr_ same 0
+let exprs = for_all2 expr
+let bounds = bounds_ same 0
+let defn = defn_ same 0
+let sequent = sequent_ same 0
+let hyp = hyp_ same 0
