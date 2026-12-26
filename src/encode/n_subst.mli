@@ -5,6 +5,7 @@
  * Copyright (C) 2022  INRIA and Microsoft Corporation
  *)
 
+open Expr.T
 open Expr.Subst
 
 (** A modified version of substitution for the {!Encode} package *)

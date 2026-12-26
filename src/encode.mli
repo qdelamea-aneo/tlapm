@@ -10,6 +10,7 @@ module Rewrite : sig
   val elim_flex : sequent -> sequent
   val elim_notmem : sequent -> sequent
   val elim_compare : sequent -> sequent
+  val elim_except : sequent -> sequent
   val elim_multiarg : sequent -> sequent
   val elim_except : sequent -> sequent
   val elim_tuples : sequent -> sequent
@@ -130,6 +131,7 @@ module Standardize : sig
 end
 
 module Axiomatize : sig
+  open Property
   open Expr.T
   val main : solver:string -> disable_arithmetic:bool -> smt_set_extensionality:bool -> sequent -> sequent
 end

@@ -90,7 +90,7 @@ let pp_box fmt ff x =
 let pp_print_sexpr fmt ff v =
   fprintf ff "@[<hov 2>(%a@])" fmt v
 
-let pp_print_sort ff ty =
+let rec pp_print_sort ff ty =
   begin match ty with
   | TAtm TABol -> pp_print_string ff "Bool"
   | TAtm TAInt -> pp_print_string ff "Int"

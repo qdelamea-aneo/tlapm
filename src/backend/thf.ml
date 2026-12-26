@@ -9,9 +9,11 @@ open Format
 
 open Ext
 open Property
+open Fmtutil
 
 open Expr.T
 open Type.T
+open Util.Coll
 
 module B = Builtin
 
@@ -24,6 +26,8 @@ let primed s = s ^ "__prime"
 
 
 (* {3 Context} *)
+
+let init_cx = Ctx.dot
 
 let repls = Smtlib.repls
 

@@ -147,11 +147,6 @@ let rec add_expr key cx depth e =
                 add key " "; add_hyp key cx depth h; depth + 1)
                 depth sq.context in
             sub depth sq.active)
-    | Apply ({core=Internal Builtin.Unprimable}, [e])
-            when Expr.Levels.has_level e && Expr.Levels.get_level e = 0 ->
-        (* `Unprimable` marks the value of an expression in the current
-        state, which is the value of the expression if it is constant. *)
-        add_expr key cx depth e
     | Apply (op, args) ->
         nary "apply" (op :: args)
     | With (e, _)
@@ -665,8 +660,21 @@ class coalesce_modal_visitor = object (self)
 end
 
 
+let unmark_constants cx e =
+    let visitor = object
+        inherit [unit] Expr.Visit.map as super
+
+        method expr ((_, cx) as scx) e =
+            match e.core with
+            | Apply ({core=Internal Builtin.Unprimable}, [arg])
+                    when Expr.Rigid.is_rigid Obligation cx arg ->
+                super#expr scx arg
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), cx) e
+
+
 let coalesce_modal cx e =
-    let e = rename_with_kind cx e in
     let visitor = new coalesce_modal_visitor in
     try visitor#expr (0, cx) e with Cannot_coalesce msg ->
         Errors.warn ~at:e "Obligation not translated: %s." msg;

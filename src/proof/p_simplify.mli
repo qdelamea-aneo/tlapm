@@ -7,6 +7,7 @@
 
 (** Simplify proofs *)
 
+open Property
 open Deque
 
 open Expr.T

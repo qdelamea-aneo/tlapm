@@ -6,6 +6,7 @@
  *)
 
 open Expr.T
+open Type.T
 
 (** This module removes all builtins and other TLA+ primitives from
     expressions.  All primitives are replaced by constants or operators

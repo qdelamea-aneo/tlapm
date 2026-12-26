@@ -226,8 +226,19 @@ let random_obligation
             apply B.Eq [instance f; instance g])) in
     let template = Random.State.int st 8 in
     let said = ref None in
+    (* a goal that is a sequent, with a fact about the identifiers of the
+    context that says what the goal says of its declaration *)
+    let sequent_goal =
+        if sequents && template = 5 then begin
+            let (e, implication) =
+                random_sequent st scope ~level ~depth:(depth - 1) in
+            Some (e, Expr.Subst.app_expr (Expr.Subst.scons (small ())
+                (Expr.Subst.shift 0)) implication)
+        end else None in
     let facts = List.init (Random.State.int st 3) (fun k ->
         let e = match Random.State.int st 4 with
+            | (1 | 2) when sequent_goal <> None ->
+                snd (Option.get sequent_goal)
             | 0 when sequents ->
                 let (e, implication) =
                     random_sequent st scope ~level ~depth:(depth - 1) in
@@ -281,6 +292,7 @@ let random_obligation
             (* an instance of what a sequent says *)
             Expr.Subst.app_expr (Expr.Subst.scons (small ())
                 (Expr.Subst.shift 0)) (Option.get !said)
+        | 5 when sequent_goal <> None -> fst (Option.get sequent_goal)
         | 4 when level >= 3 && domain <> None ->
             apply (B.Box true)
                 [apply B.Mem [noprops (Ix 1); Option.get domain]]
@@ -437,70 +449,247 @@ let same_value ?axiom ?(depth=3) rewrite st =
         else Wrong (Printf.sprintf "%s\nvalue before: %s, after: %s"
             (show_sequent sq) (show_value before) (show_value after)))
 
+(* A module of a random specification.  The units are in the order in which
+they are written, the declarations, definitions and expressions of a
+substitution as well.  An `INSTANCE` with a parameter is
+`I(a) == INSTANCE ...`. *)
+type specification = {
+    variables : string list ;
+    constants : string list ;
+    operator : string ;  (* a constant operator with one argument *)
+    units : unit_ list ;
+}
+and unit_ =
+    | Define of string * expr
+    | Instantiate of {
+        name : string ;
+        parameter : bool ;
+        states : expr list ;  (* for the variables of the module *)
+        values : expr list ;  (* for its constants *)
+        operation : expr ;
+        module_name : string ;
+        instantiated : specification ;
+        }
+
+(* What a unit defines: the names, and what is known of the operators,
+in the order of the definitions.  In the name of a definition of an instance
+with a parameter, "()" is the place of the argument, see `Generate.text`.
+Operators with an operator argument are `None`: another operator cannot be
+substituted in the meaning of their application, see `instance`. *)
+let rec defined scope unit_ =
+    match unit_ with
+    | Define (name, e) -> [(name, Generate.definition scope e)]
+    | Instantiate {name; parameter; instantiated; _} ->
+        let (_, all) = all_defined instantiated in
+        List.map (fun (nm, (id: identifier)) ->
+            let id = if not parameter then id else {
+                id with arity = id.arity + 1 ;
+                max_argument = min 1 id.max_argument } in
+            (name ^ (if parameter then "()!" else "!") ^ nm, id)) all
+
+and declared_scope spec =
+    { constant with arity = 1 ; max_argument = 2 }
+    :: List.map (fun _ -> constant) spec.constants
+    @ List.map (fun _ -> variable) spec.variables
+
+(* The scope at the end of the module, and the definitions. *)
+and all_defined spec =
+    let visible (id: identifier) = if id.first_order then None else Some id in
+    List.fold_left (fun (scope, all) unit_ ->
+        let found = defined scope unit_ in
+        (List.rev_append (List.map (fun (_, id) -> visible id) found) scope,
+         all @ found))
+        (List.map Option.some (declared_scope spec), []) spec.units
+
+let declared_names spec =
+    spec.operator :: List.rev_append spec.constants (List.rev spec.variables)
+
+(* The meanings of the definitions of a module, innermost first, given those
+of its declarations.  An instance is evaluated in a behavior whose states
+have the values of the substituted expressions as additional components.  So
+`ENABLED` and `\cdot` in the instantiated module bind the values of its
+variables in the other states, and those of the variables of the enclosing
+module in the arguments, independently (see `Expr.Wrapper`). *)
+let rec meanings i spec declarations =
+    List.fold_left (fun env unit_ -> match unit_ with
+        | Define (name, e) ->
+            Semantics.define i env (noprops (Operator (hint name, e))) :: env
+        | Instantiate {parameter; states; values; operation; instantiated; _} ->
+            let (_, all) = all_defined instantiated in
+            let count = List.length all in
+            let definition n = Meaning (fun args w ->
+                let (env, args) = match args with
+                    | a :: args when parameter -> (a :: env, args)
+                    | _ -> (env, args) in
+                let width = List.length (current w) in
+                let w = map_states (fun w ->
+                    current w @ List.map (fun e -> eval i env e w) states) w in
+                let declarations =
+                    meaning i env operation
+                    :: List.rev_map (meaning i env) values
+                    @ List.rev (List.mapi (fun k _ ->
+                        Semantics.variable (width + k)) states) in
+                let Meaning f =
+                    List.nth (meanings i instantiated declarations) n in
+                f args w) in
+            List.init count definition @ env)
+        declarations spec.units
+
+(* The declarations and the other units. *)
+let specification_text spec =
+    let (_, text) = List.fold_left (fun (names, text) unit_ ->
+        let line = match unit_ with
+            | Define (name, e) ->
+                let (parameters, body) = Generate.definition_text names e in
+                Printf.sprintf "%s%s == %s\n" name parameters body
+            | Instantiate {name; parameter; states; values; operation;
+                    module_name; instantiated} ->
+                let names = if parameter then "a" :: names else names in
+                let substitution = List.filter_map (fun (nm, e) ->
+                        let e = Generate.text names e in
+                        (* `INSTANCE` replaces a parameter by the identifier
+                        with the same name if nothing is said *)
+                        if e = nm then None else Some (nm ^ " <- " ^ e))
+                    (List.combine
+                        (instantiated.variables @ instantiated.constants
+                            @ [instantiated.operator])
+                        (states @ values @ [operation])) in
+                Printf.sprintf "%s%s == INSTANCE %s%s\n" name
+                    (if parameter then "(a)" else "") module_name
+                    (if substitution = [] then "" else
+                        " WITH " ^ String.concat ", " substitution) in
+        let found = match unit_ with
+            | Define (name, _) -> [name]
+            | Instantiate {instantiated; name; parameter; _} ->
+                List.map (fun (nm, _) ->
+                    name ^ (if parameter then "()!" else "!") ^ nm)
+                    (snd (all_defined instantiated)) in
+        (List.rev_append found names, text ^ line))
+        (declared_names spec, "") spec.units in
+    (Printf.sprintf "VARIABLES %s\nCONSTANTS %s, %s(_)\n"
+        (String.concat ", " spec.variables)
+        (String.concat ", " spec.constants) spec.operator, text)
+
+let random_instance st scope name module_name instantiated =
+    let parameter = Random.State.bool st in
+    let scope = if parameter then Some constant :: scope else scope in
+    let expr level = Generate.expr st scope ~level ~depth:2 in
+    let index (p: identifier -> bool) =
+        fst (List.find (fun (_, id) -> Option.fold ~none:false ~some:p id)
+            (List.mapi (fun k id -> (k + 1, id)) scope)) in
+    Instantiate { name ; parameter ; module_name ; instantiated ;
+        (* the difference between a variable of the module and the expression
+        that replaces it is greatest for a constant *)
+        states = List.map (fun _ ->
+            expr (if Random.State.int st 3 = 0 then 0 else 1))
+            instantiated.variables ;
+        values = List.map (fun _ ->
+            (* often a declared constant or the parameter *)
+            if Random.State.bool st then
+                noprops (Ix (index (fun id -> id = constant)))
+            else expr 0) instantiated.constants ;
+        operation = noprops (Ix (index (fun id ->
+            id = { constant with arity = 1 ; max_argument = 2 }))) }
+
+let random_definitions st spec ~count =
+    let rec go k spec =
+        if k > count then spec
+        else begin
+            let (scope, _) = all_defined spec in
+            let instances =
+                List.length scope - List.length (declared_scope spec)
+                - (k - 1) in
+            (* preferably a definition that mentions one of an instance *)
+            let rec search n =
+                let e = Generate.body st scope ~level:2 ~depth:3 in
+                let parameters = match e.core with
+                    | Lambda (vs, _) -> List.length vs
+                    | _ -> 0 in
+                let mentions = ref (instances = 0 || n = 0) in
+                let visitor = object
+                    inherit [unit] Expr.Visit.iter as super
+                    method expr (((), cx) as scx) e =
+                        (match e.core with
+                        | Ix j ->
+                            let j = j - parameters - Deque.size cx in
+                            if j >= k && j < k + instances then
+                                mentions := true
+                        | _ -> ());
+                        super#expr scx e
+                end in
+                visitor#expr ((), Deque.empty) (match e.core with
+                    | Lambda (_, body) -> body
+                    | _ -> e);
+                if !mentions then e else search (n - 1) in
+            let e = search 5 in
+            go (k + 1) { spec with units = spec.units
+                @ [Define (Printf.sprintf "D%d" k, e)] }
+        end in
+    go 1 spec
+
 (* The definitions of an instantiated module.
 
 A random module `Inner` is instantiated in a random module, by the parser and
-the elaborator of tlapm. The definition `I!D` is applied to random arguments.
-Its meaning is that of `D` in states that have the values of the substituted
-expressions for the variables of `Inner`. The operators `ENABLED` and `\cdot`
-of `D` bind the values of the variables of `Inner` in the other states, and
-those of the outer variables in the arguments, independently (see
-`Expr.Wrapper`). *)
-let instance after st =
+the elaborator of tlapm, directly or through another random module
+`Middle`.  The instances may have a parameter.  The last definition is
+applied to random arguments, and its value is compared to its meaning (see
+`meanings`). *)
+let instance ~nested after st =
     (* An operator that is not Leibniz is applied to the substituted
-    expressions, not to the variables of `Inner`: this is not what is
+    expressions, not to the variables of the module: this is not what is
     computed here. *)
     let rec leibniz_operator st scope =
         let e = Generate.operator st scope ~level:1 ~depth:2 in
         if (Generate.definition scope e).max_argument = 2 then e
         else leibniz_operator st scope in
-    let name = Printf.sprintf in
-    let outer_scope = List.rev_map (fun (_, id) -> Some id)
-        (declared ~parameters:false) in
     let outer_cx = Deque.of_list (List.map (fun (h, _) -> noprops h)
         (declared ~parameters:false)) in
-    let inner_declared = [
-        (Flex (hint "u"), variable);
-        (Flex (hint "v"), variable);
-        (Fresh (hint "k", Shape_expr, Constant, Unbounded), constant);
-        (Fresh (hint "H", Shape_op 1, Constant, Unbounded),
-            { constant with arity = 1 ; max_argument = 2 });
-        ] in
-    let inner_scope = List.rev_map (fun (_, id) -> Some id) inner_declared in
-    let outer_names = ["G"; "d"; "c"; "y"; "x"] in
-    (* the definitions of the inner module, and its text *)
-    let rec define k scope names definitions text =
-        if k > 2 then (scope, List.rev definitions, text)
+    let empty = { variables = ["x"; "y"] ; constants = ["c"; "d"] ;
+        operator = "G" ; units = [] } in
+    let inner = random_definitions st ~count:2 { empty with
+        variables = (if nested then ["u"] else ["u"; "v"]) ;
+        constants = ["k"] ; operator = "H" } in
+    let (used, modules) =
+        if not nested then ("Inner", [("Inner", inner)])
         else begin
-            let nm = name "D%d" k in
-            let e = Generate.body st scope ~level:2 ~depth:3 in
-            let (parameters, body) = Generate.definition_text names e in
-            define (k + 1)
-                (Some (Generate.definition scope e) :: scope)
-                (nm :: names)
-                (noprops (Operator (hint nm, e)) :: definitions)
-                (text ^ name "%s%s == %s\n" nm parameters body)
+            let middle = { empty with
+                variables = ["p"] ; constants = ["m"; "k"] ; operator = "K" } in
+            let (scope, _) = all_defined middle in
+            let middle = random_definitions st ~count:1 { middle with
+                units = [random_instance st scope "J" "Inner" inner] } in
+            ("Middle", [("Inner", inner); ("Middle", middle)])
         end in
-    let (scope, definitions, text) =
-        define 1 inner_scope ["H"; "k"; "v"; "u"] [] "" in
-    let u = Generate.expr st outer_scope ~level:1 ~depth:2 in
-    let v = Generate.expr st outer_scope ~level:1 ~depth:2 in
-    let k = Generate.expr st outer_scope ~level:0 ~depth:2 in
-    let h = noprops (Ix 1) in  (* G *)
-    let content = name
-        "---- MODULE Outer ----\nVARIABLES x, y\nCONSTANTS c, d, G(_)\n\
-         ---- MODULE Inner ----\nVARIABLES u, v\nCONSTANTS k, H(_)\n%s====\n\
-         I == INSTANCE Inner WITH u <- (%s), v <- (%s), k <- (%s), H <- G\n\
-         ====\n" text
-        (Generate.text outer_names u) (Generate.text outer_names v)
-        (Generate.text outer_names k) in
-    (* the application of the last definition *)
-    let id = match scope with Some id :: _ -> id | _ -> assert false in
-    let argument () = Generate.expr st outer_scope ~level:1 ~depth:2 in
-    let arguments =
-        if id.first_order then
-            leibniz_operator st outer_scope :: [argument ()]
-        else List.init id.arity (fun _ -> argument ()) in
+    let instantiated = List.assoc used modules in
+    let outer =
+        let (scope, _) = all_defined empty in
+        { empty with
+            units = [random_instance st scope "I" used instantiated] } in
+    let content =
+        let (declarations, units) = specification_text outer in
+        let submodules = List.map (fun (name, spec) ->
+            let (declarations, units) = specification_text spec in
+            Printf.sprintf "---- MODULE %s ----\n%s%s====\n" name
+                declarations units) modules in
+        let submodules = String.concat "" submodules in
+        (* SANY rejects a submodule that declares a name again *)
+        let first = Random.State.bool st || !Tlapm_lib__.Params.parser_backend = Sany in
+        "---- MODULE Outer ----\n"
+        ^ (if first then submodules ^ declarations
+            else declarations ^ submodules)
+        ^ units ^ "====\n" in
+    let (outer_scope, all) = all_defined outer in
+    (* one of the last definitions *)
+    let position = Random.State.int st (min 2 (List.length all)) in
+    let (name, (id: identifier)) =
+        List.nth all (List.length all - 1 - position) in
+    let outer_scope =
+        List.filteri (fun k _ -> k >= List.length all) outer_scope in
+    let parameters = List.length (String.split_on_char '(' name) - 1 in
+    let argument _ = Generate.expr st outer_scope ~level:1 ~depth:2 in
+    let arguments = List.init parameters argument
+        @ if id.first_order then
+            [leibniz_operator st outer_scope; argument ()]
+        else List.init (id.arity - parameters) argument in
     let (declarations, point) = random_model ~parameters:false st in
     let case = {
         sq = { context = outer_cx ; active = noprops (String content) } ;
@@ -508,22 +697,11 @@ let instance after st =
     (case, fun () ->
         let i = intended case in
         (* the meanings of the outer declarations; `e` is not one here *)
-        let outer = match List.rev case.declarations with
+        let outer_env = match List.rev case.declarations with
             | _ :: env -> env
             | [] -> assert false in
-        let value e w = eval i outer e w in
-        let combined = map_states (fun w ->
-            current w @ [value u w; value v w]) point in
-        let inner = [
-            meaning i outer h;
-            meaning i outer k;
-            Semantics.variable 3;
-            Semantics.variable 2 ] in
-        let env = List.fold_left (fun env d -> Semantics.define i env d :: env)
-            inner definitions in
-        let Meaning d = List.hd env in
-        let arguments_meaning = List.map (meaning i outer) arguments in
-        let expected = d arguments_meaning combined in
+        let Meaning d = List.nth (meanings i outer outer_env) position in
+        let expected = d (List.map (meaning i outer_env) arguments) point in
         let m = match modctx_of_string ~content ~filename:"Outer.tla"
             ~loader_paths:[] ~prefer_stdlib:false with
             | Result.Ok (_, m) -> m
@@ -537,7 +715,9 @@ let instance after st =
             | None -> failwith ("no definition " ^ nm) in
         (* everything is defined after the declarations of the outer module *)
         let shift = Expr.Subst.shift (Deque.size cx - 5) in
-        let op = noprops (Ix (find "I!D2")) in
+        let op = noprops (Ix (find (String.concat "" (
+            List.concat_map (String.split_on_char ')')
+                (String.split_on_char '(' name))))) in
         let e = match arguments with
             | [] -> op
             | _ -> noprops (Apply (op,
@@ -545,7 +725,7 @@ let instance after st =
         let e = after cx e in
         let env = Deque.fold_left (fun env h -> match h.core with
             | Defn (d, _, _, _) -> Semantics.define i env d :: env
-            | _ -> env) outer cx in
+            | _ -> env) outer_env cx in
         let actual = eval i env e point in
         if actual = expected then Ok
         else Wrong (Printf.sprintf "%s\nvalue: %s, expected: %s"
@@ -630,6 +810,93 @@ let levels = analysis (fun cx e _ value _ points ->
         | 1 -> current w = current w'
         | 2 -> current w = current w' && current (next w) = current (next w')
         | _ -> false) value points)
+
+(* The levels recorded in the expressions of `e`, in a fixed order, after they
+have been computed. The computation does not visit an expression that has a
+record. *)
+let levels_in e =
+    let levels = ref [] in
+    let visitor = object
+        inherit [unit] Expr.Visit.iter as super
+        method expr ((_, cx) as scx) e =
+            let record =
+                if Expr.Levels.has_level e then
+                    Some (Expr.Levels.get_level e,
+                        Expr.Levels.get_level_weights e)
+                else None in
+            levels := (cx, e, record) :: !levels ;
+            super#expr scx e
+    end in
+    visitor#expr ((), Deque.empty) (Expr.Levels.compute_level Deque.empty e) ;
+    !levels
+
+(* `Ok` if all levels, and dependencies on arguments, of `levels` are at least
+those of `others`. *)
+let not_smaller levels others =
+    let smaller ((_, _, record), (_, _, record')) =
+        match record, record' with
+        | Some (level, weights), Some (level', weights') ->
+            level < level'
+            || List.length weights = List.length weights'
+            && List.exists2 (fun w w' -> not w && w') weights weights'
+        | _ -> false in
+    match List.find_opt smaller (List.combine levels others) with
+    | Some ((cx, e, Some (level, weights)), (_, _, Some (level', weights'))) ->
+        let show level weights = Printf.sprintf "%d (%s)" level
+            (String.concat ", " (List.map string_of_bool weights)) in
+        Wrong (Format.asprintf "level %s instead of %s for@.%a"
+            (show level weights) (show level' weights')
+            (Expr.Fmt.pp_print_expr (cx, Ctx.dot)) e)
+    | _ -> Ok
+
+(* The computation of levels identifies declarations and parameters by name. If
+all have the same name, then the levels and the dependencies on arguments that
+it finds can only be larger, for each expression in the obligation. *)
+let level_names st =
+    let case = random_case st
+        ~level:3 ~depth:4 ~definitions:3 ~sequents:true ~visibility:Hidden in
+    (case, fun () ->
+        let same = "a" in
+        let renaming = object
+            inherit [unit] Expr.Visit.map_rename
+            method rename _ h name =
+                let h = match h.core with
+                    | Fresh (nm, shp, k, dom) ->
+                        Fresh (same @@ nm, shp, k, dom) @@ h
+                    | Flex nm -> Flex (same @@ nm) @@ h
+                    | _ -> h in
+                (h, same @@ name)
+        end in
+        let e = noprops (Sequent case.sq) in
+        let renamed = renaming#expr ((), Deque.empty) e in
+        let (levels, others) = (levels_in e, levels_in renamed) in
+        not_smaller others levels)
+
+(* The levels are recorded in the expressions, and a function that rewrites an
+expression can leave a record in the result. No record is smaller than what
+is computed without them. *)
+let recorded_levels st =
+    let case = random_case st
+        ~level:3 ~depth:4 ~definitions:3 ~sequents:true ~visibility:Hidden in
+    let rewrite = choose st [(fun _ e -> e); expand; lambdify;
+        Expr.Enabled_rules.rewrites] in
+    (case, fun () ->
+        let cx = Deque.empty in
+        let e = Expr.Levels.compute_level cx (noprops (Sequent case.sq)) in
+        (* as `Backend.Prep` does *)
+        let e = Expr.Levels.rm_expr_level cx (Expr.Elab.normalize cx e) in
+        let e = rewrite cx (Expr.Wrapper_normal.normalize cx e) in
+        let without_records = object
+            inherit [unit] Expr.Visit.map as super
+            method expr scx e =
+                super#expr scx (Expr.Levels.rm_level e)
+            method hyp scx h =
+                let (scx, h) = super#hyp scx h in
+                (scx, Expr.Levels.rm_level h)
+            method defn scx df = Expr.Levels.rm_level (super#defn scx df)
+        end in
+        let clean = without_records#expr ((), cx) e in
+        not_smaller (levels_in e) (levels_in clean))
 
 let rigid = analysis (fun cx e _ value _ points ->
     if Expr.Rigid.is_rigid Obligation cx e then
@@ -718,19 +985,21 @@ let all_models =
 (* Two obligations with the same fingerprint are both valid, or none is. *)
 let fingerprints st =
     let case = random_case st
-        ~level:2 ~depth:2 ~definitions:0 ~sequents:false ~visibility:Hidden in
+        ~level:2 ~depth:2 ~definitions:(Random.State.int st 2)
+        ~sequents:false ~visibility:Hidden in
     let e = noprops (Sequent case.sq) in
     (case, fun () ->
-        let e' = edit st e in
-        let sequent e =
-            match (Expr.Levels.recompute_level Deque.empty e).core with
+        let sq = case.sq and sq' = match (edit st e).core with
             | Sequent sq -> sq
             | _ -> assert false in
-        let sq = sequent e and sq' = sequent e' in
         let fingerprint sq = Backend.Fingerprints.fingerprint {
             Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
             kind = Ob_main } in
-        if fingerprint sq <> fingerprint sq' then Vacuous
+        let edited = match fingerprint sq' with
+            | fingerprint -> Some fingerprint
+            (* incorrect level or number of arguments *)
+            | exception Failure _ -> None in
+        if Some (fingerprint sq) <> edited then Vacuous
         else begin
             let g = Meaning (fun _ _ -> raise (Unsupported "G")) in
             let valid sq =
@@ -747,6 +1016,8 @@ let fingerprints st =
 
 let properties = [
     ("fingerprints", fingerprints);
+    ("levels, equal names", level_names);
+    ("levels, records", recorded_levels);
     ("levels", levels);
     ("rigid expressions", rigid);
     ("state-level expressions", state_level);
@@ -756,9 +1027,13 @@ let properties = [
     ("first-order translation", first_order);
     ("temporal translation", temporal);
     ("normalization", same_value Expr.Elab.normalize);
-    ("INSTANCE", instance unchanged);
-    ("INSTANCE, normal form", instance normalized);
-    ("INSTANCE, expansion", instance (fun cx e ->
+    ("INSTANCE", instance ~nested:false unchanged);
+    ("INSTANCE, normal form", instance ~nested:false normalized);
+    ("INSTANCE, expansion", instance ~nested:false (fun cx e ->
+        expand cx (normalized cx e)));
+    ("INSTANCE of INSTANCE", instance ~nested:true unchanged);
+    ("INSTANCE of INSTANCE, normal form", instance ~nested:true normalized);
+    ("INSTANCE of INSTANCE, expansion", instance ~nested:true (fun cx e ->
         expand cx (normalized cx e)));
     ("expansion of ENABLED and \\cdot", same_value ~depth:4 expand);
     ("binding of ENABLED and \\cdot", same_value lambdify);
@@ -785,7 +1060,10 @@ let run name property ~count ~seed =
             | result -> result
             | exception ((Assert_failure _ | Not_found | Invalid_argument _
                     | Match_failure _ | Util.Bug) as exn) ->
-                Wrong ("exception " ^ Printexc.to_string exn)) with
+                Wrong ("exception " ^ Printexc.to_string exn)
+            (* the arities are correct in all random expressions *)
+            | exception Failure msg when msg = "Expr.Levels: ARITY" ->
+                Wrong msg) with
         | Ok -> incr ok
         | Vacuous -> incr vacuous
         | Wrong after ->
@@ -802,6 +1080,8 @@ let run name property ~count ~seed =
         | exception Unsupported msg -> skip ("not evaluated: " ^ msg)
         | exception Too_many -> skip "too many interpretations"
         | exception Failure msg ->
+            if Sys.getenv_opt "REFUSED" = Some msg then
+                print_endline (show_sequent case.sq);
             skip ("refused: " ^ String.sub msg 0 (min 60 (String.length msg)))
     done;
     Printf.printf "%-34s ok %d, vacuous %d, skipped %d, WRONG %d\n%!"

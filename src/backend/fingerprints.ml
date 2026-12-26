@@ -39,6 +39,8 @@ end = struct
 
   let create n a il = {stack = (Array.make n a); length = 0; ignore_levels = il}
 
+  let copy h = let cp = Array.copy h.stack in {stack=cp; length = h.length; ignore_levels = h.ignore_levels}
+
   let get h i = Array.get h.stack (h.length -i)
 
   let set h i v = Array.set h.stack (h.length -i) v
@@ -58,6 +60,12 @@ end = struct
           h.length <- h.length + 1
       end
 
+  let rec pushn h v n =
+    if n = 0 then () else push h v; pushn h v (n-1)
+
+  let pushl h l =
+    List.iter (push h) l
+
   let pop h = let res = get h 1 in h.length <- h.length -1; res
 
   let rec popn h m =
@@ -68,6 +76,20 @@ end = struct
         | n -> (pop h)::(popn h (n-1))
 
 end
+
+
+let print_stack h =
+  let l = h.Stack.length in
+  Printf.printf "\n (%d)" l;
+  let to_st v n = begin match v with
+    | Identvari i -> Printf.sprintf " @%d@ Identvari [%d]" (l-n) i
+    | Identhypi i -> Printf.sprintf " @%d@ Identhypi [%d]" (l-n) i
+    | Identhyp (kind, s) -> Printf.sprintf " @%d@ Identhyp [%s,%s]" (l-n) kind s
+    | Identvar s -> Printf.sprintf " @%d@ Identvar [%s]" (l-n) s
+    | IdentBPragma s -> Printf.sprintf "Identpragma [%s]" s
+    | No -> Printf.sprintf " @%d@ [NO]" (l-n) end in
+    Array.iteri (fun i (v,r) -> Printf.printf "%s (%s);" (to_st v i) (string_of_bool !r)) h.Stack.stack;
+    Printf.printf "\n%!"
 
 
 let pushlvars h l = (*assert false;*)
@@ -81,6 +103,7 @@ let pushlvars h l = (*assert false;*)
 open Ext
 open Property
 open Expr.T
+open Expr.Subst
 
 (* Warning: never change the numbers.  If you add a new built-in, add it
    at the end. Otherwise, the old fingerprints will become wrong. *)
@@ -184,7 +207,7 @@ let fairness_op_to_int f =
   | Strong -> 1
 
 
-let time_to_string = function
+let rec time_to_string = function
   | Now -> "now"
   | Always -> "always"
   | NotSet -> assert false
@@ -603,9 +626,21 @@ and fp_expoint counthyp countvar stack buf = function
 and fp_arm counthyp countvar stack buf (p, e) =
   bprintf buf "(%a,%a)" (fp_expr counthyp countvar stack) p (fp_expr counthyp countvar stack) e
 
+let print_fp sq buf =
+    (* Print the buffer contents, which are the string from which the
+    fingerprint is computed.
+    *)
+    print_string "\nExpression:\n";
+    let cx = Deque.empty in
+    print_string (Expr.Fmt.string_of_expr cx (noprops (Sequent sq)) );
+    print_string "\nString used to create fingerprint:\n";
+    Buffer.output_buffer stdout buf;
+    print_string "\nEnd of string used to create fingerprint\n\n"
+
 let fp_sequent sq ignore_levels =
   let buf = Buffer.create 17 in
   fp_sequent (ref 1) (ref 1) (Stack.create 5 (No, ref false) ignore_levels) buf sq ;
+  (* print_fp sq buf; *)
   buf
 
 
@@ -621,7 +656,11 @@ let fingerprint ?(ignore_levels=false) ob =
         | None -> "" in
     let sq =
         let e = noprops (Sequent ob.Proof.T.obl.core) in
-        match (Expr.SubstOp.compute_subst Deque.empty e).core with
+        let e = Expr.SubstOp.compute_subst Deque.empty e in
+        let e =
+            if ignore_levels then e
+            else Expr.Levels.compute_level Deque.empty e in
+        match e.core with
         | Sequent sq -> sq
         | _ -> assert false in
     let buf = fp_sequent sq ignore_levels in

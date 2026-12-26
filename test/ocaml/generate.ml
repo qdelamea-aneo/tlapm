@@ -350,13 +350,26 @@ let infix = function
     | B.Leadsto -> "~>" | B.Mem -> "\\in"
     | b -> failwith (B.builtin_to_string b)
 
-(* `n` makes the names of the bound identifiers different. *)
+(* A name `I()!D`: the parts around the parentheses. *)
+let instance_name name =
+    match String.index_opt name '(' with
+    | None -> None
+    | Some n -> Some (String.sub name 0 n,
+        String.sub name (n + 2) (String.length name - n - 2))
+
 let rec text names e =
     let sub = text names in
     let fresh () = Printf.sprintf "b%d" (List.length names) in
     let juxtapose sep es = "(" ^ String.concat sep (List.map sub es) ^ ")" in
     match e.core with
-    | Ix n -> List.nth names (n - 1)
+    | Ix n ->
+        (* the definition of an instance with a parameter, as an operator *)
+        begin match instance_name (List.nth names (n - 1)) with
+        | Some (before, after) ->
+            let b = fresh () in
+            Printf.sprintf "LAMBDA %s : %s(%s)%s" b before b after
+        | None -> List.nth names (n - 1)
+        end
     | Num (n, _) -> n
     | Internal B.TRUE -> "TRUE"
     | Internal B.FALSE -> "FALSE"
@@ -372,7 +385,16 @@ let rec text names e =
         end
     | Apply ({core = Internal b}, es) -> juxtapose (" " ^ infix b ^ " ") es
     | Apply (op, args) ->
-        sub op ^ "(" ^ String.concat ", " (List.map sub args) ^ ")"
+        let applied name args = if args = [] then name else
+            name ^ "(" ^ String.concat ", " (List.map sub args) ^ ")" in
+        let name = match op.core with
+            | Ix n -> instance_name (List.nth names (n - 1))
+            | _ -> None in
+        begin match name, args with
+        | Some (before, after), a :: args ->
+            applied (applied before [a] ^ after) args
+        | _ -> applied (sub op) args
+        end
     | List (And, es) -> juxtapose " /\\ " es
     | List (Or, es) -> juxtapose " \\/ " es
     | If (p, a, b) ->

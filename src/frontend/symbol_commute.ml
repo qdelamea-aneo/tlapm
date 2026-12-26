@@ -14,9 +14,15 @@
  * Copyright (C) 2014  INRIA and Microsoft Corporation
  *)
 
+open Ext
+open Format
+open Tla_parser
 open Property
 
 open Expr.T
+open Expr.Visit
+open Proof.T
+open Expr.Subst
 
 (* all symbols must be idempotent? *)
 module OrderedSymbol =

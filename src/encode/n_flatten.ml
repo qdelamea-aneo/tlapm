@@ -154,6 +154,13 @@ let global_adj (k, cx as ctx) (h : hyp) =
     let mssg = "Cannot append in global context from a local context" in
     error ~at:h mssg
 
+(* For debugging *)
+let pp_print_ctx ff (k, cx) =
+  Format.fprintf ff "(%d, %a)"
+  k
+  (fun ff a -> Fmtutil.pp_print_delimited_fold Expr.Fmt.pp_print_hyp (cx, Ctx.dot) ff a |> ignore) (Deque.to_list cx)
+
+
 (* {3 Blueprints} *)
 
 (** A blueprint is a record of all information relevant
@@ -172,6 +179,16 @@ let bp_prop = make "Encode.Flatten.bp_prop"
 let bp_count = ref 0
 let init_bp_count () = (bp_count := 0)
 let new_bp_id () = incr bp_count; !bp_count
+
+(* For debugging *)
+let pp_print_bp ff bp =
+  Format.fprintf ff "{ bp_id = %d@ ; bp_ctx = %a@ ; bp_orig_ix = %d@ ; bp_ho_args = %a@ ; bp_lf_vars = %a@ }"
+  bp.bp_id
+  pp_print_ctx bp.bp_ctx
+  bp.bp_orig_ix
+  (Fmtutil.pp_print_delimited (Expr.Fmt.pp_print_expr (snd bp.bp_ctx, Ctx.dot))) bp.bp_ho_args
+  (Fmtutil.pp_print_delimited Format.pp_print_int) bp.bp_lf_vars
+
 
 (* {3 Functions} *)
 

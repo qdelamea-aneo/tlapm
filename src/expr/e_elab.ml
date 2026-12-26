@@ -70,6 +70,32 @@ let non_temporal =
     visitor#expr (good, Deque.empty) e ;
     !good
 
+let rec box e = match e.core with
+  | Sequent sq ->
+      Sequent { sq with active = box sq.active } @@ e
+  | _ ->
+      if non_temporal e then
+        Apply (Internal (Builtin.Box false) @@ e, [e]) @@ e
+      else e
+
+let fake_box =
+  let visitor = object (self : 'self)
+    inherit [unit] Visit.map as super
+    method sequent scx sq =
+      if non_temporal sq.active then
+        super#sequent scx sq
+      else  (*begin Errors.set sq.active ("TLAPM does not handle yet temporal logic");failwith "temporal logic" end*)
+        let sqcx = Deque.map begin
+          fun _ h -> match h.core with
+            | Fact (f, Visible, tm) ->
+                Fact (box f, Visible, tm) @@ f
+            | _ ->
+                h
+        end sq.context in
+          super#sequent scx { sq with context = sqcx }
+  end in
+  fun e -> visitor#expr ((), Deque.empty) e
+
 let except_normalize =
   let visitor = object (self : 'self)
     inherit [unit] Visit.map as super
@@ -237,6 +263,8 @@ let%test_module _ = (module struct
     Tla_parser.Fu.pp_print_minimal
     Format.str_formatter (E_fmt.fmt_expr nullctx exp);
     Format.flush_str_formatter ()
+
+  let prn_str str = str
 
   let%test_unit "test_case_1" =
     let (flex, _) = Alexer.lex_string "[f EXCEPT ![0] = 0, ![1] = 1][0] = f[0]" in

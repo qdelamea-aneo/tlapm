@@ -4,6 +4,7 @@ Copyright (C) 2008-2013  INRIA and Microsoft Corporation
 *)
 open Property
 open M_t
+open Proof.T
 
 
 let isglobal: unit pfuncs =

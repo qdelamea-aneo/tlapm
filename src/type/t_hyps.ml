@@ -14,6 +14,10 @@ open T_t
 module B = Builtin
 
 
+let error ?at mssg =
+  let mssg = "Type.Hyps: " ^ mssg in
+  failwith mssg
+
 type 'a ret = 'a option Lazy.t
 
 let (||>) (f : 'a option) (g : 'a ret) : 'a option =

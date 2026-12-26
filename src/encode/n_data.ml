@@ -21,11 +21,13 @@ let error ?at mssg =
 let t_idv = TAtm TAIdv
 let t_bol = TAtm TABol
 let t_int = TAtm TAInt
+let t_str = TAtm TAStr
 
 let t_fs s = TFSet s
 
 let t_cst ty = Ty1 ([], ty)
 let t_una ty1 ty2 = Ty1 ([ ty1 ], ty2)
+let t_bin ty1 ty2 ty3 = Ty1 ([ ty1 ; ty2 ], ty3)
 
 
 (* {3 Types} *)
