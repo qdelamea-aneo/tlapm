@@ -176,6 +176,11 @@ let check_arg_level op arg level max_level =
     end
 
 
+let not_supported e what =
+    Util.eprintf ~at:e "%s are not supported here." what;
+    failwith ("Expr.Levels: " ^ what)
+
+
 class virtual ['s] level_computation = object (self : 'self)
     inherit ['s] Visit.map
 
@@ -315,24 +320,11 @@ class virtual ['s] level_computation = object (self : 'self)
                     let (_, e_) = self#hyp hyp_scx hyp in
                     get_level_info e_
                 | FreshTuply _ ->
-                    assert false  (* not implemented *)
-                | Fact (e_, _, _) ->
-                    (*
-                    E_t.print_cx cx;
-                    print_string "Index in context:\n";
-                    print_int n;
-                    Util.eprintf ~at:e "%s"
-                        (let hyp_cx = E_t.cx_front cx n in
-                        (E_fmt.string_of_expr hyp_cx e));
-                    *)
+                    not_supported hyp "Declarations of tuples"
+                | Fact _ ->
                     let hyp_scx = E_t.scx_front scx n in
                     let (_, e_) = self#hyp hyp_scx hyp in
                     get_level_info e_
-                    (*
-                    assert false  (* A de Bruijn index
-                        refers to a declared or defined operator.
-                        *)
-                    *)
                 in
             assign e exprlevel e_level_info
             end
@@ -432,8 +424,8 @@ class virtual ['s] level_computation = object (self : 'self)
               (* special *)
             | Builtin.Unprimable ->
                 make_level_info_arity 0 1
-            | Builtin.Irregular -> assert false
-                (* make_level_info_arity 0 1 *)
+            | Builtin.Irregular ->
+                not_supported e "Irregular expressions"
             in
             assign e exprlevel e_level_info
             end
@@ -465,8 +457,9 @@ class virtual ['s] level_computation = object (self : 'self)
             (* Opaque operator with arity `_` *)
             let level_info = make_level_info 0 in
             assign e exprlevel level_info
-        | Bang (e, sels) -> assert false  (* subexpression references are
-                expanded before expanding `ENABLED` and `\cdot`. *)
+        | Bang _ ->
+            (* expanded before levels are computed *)
+            not_supported e "Subexpression references"
         | Lambda (vs, e2) ->
             (* Note: 2nd-order operators (signified via `shp` below) are
             handled by the declarations in `e_scx` below and the call to
@@ -973,14 +966,9 @@ class virtual ['s] level_computation = object (self : 'self)
             let new_case = Case (efs_, oth_) in
             let new_e = new_case @@ e in
             assign new_e exprlevel level_info
-        | At b ->
-            assert false
-            (*
-            let level_info = make_level_info 0 in
-            let new_at = At b in
-            let new_e = new_at @@ e in
-            assign new_e exprlevel level_info
-            *)
+        | At _ ->
+            (* removed by `Expr.Elab.desugar` *)
+            not_supported e "Occurrences of `@`"
         | Parens (e, pf) ->
             let e_ = self#expr scx e in
             let e_level_info = get_level_info e_ in
@@ -994,20 +982,18 @@ class virtual ['s] level_computation = object (self : 'self)
         | SetStTuply _
         | SetOfTuply _
         | FcnTuply _ ->
-            assert false  (* not implemented *)
+            (* removed by `Expr.Tuply_declarations` *)
+            not_supported e "Declarations of tuples"
         in
         e_
         end
 
     method defn scx df =
         match df.core with
-        | Recursive (nm, shp) ->
-                Util.eprintf ~at:df "%s" (
-                    "Recursive operator definitions are " ^
-                    "not supported. ");
-                assert false
-            (* Reasoning about recursive operator definitions
-            is unimplemented. *)
+        | Recursive _ ->
+            Util.eprintf ~at:df "%s"
+                "Recursive operator definitions are not supported.";
+            failwith "Expr.Levels: Recursive operator definitions"
         | Operator (nm, e) ->
             (* Operator signatures are represented as `Lambda`.
             So the `Lambda` parameters will have kind `Unknown`.
@@ -1029,11 +1015,9 @@ class virtual ['s] level_computation = object (self : 'self)
             let df_ = {df with core = core} in
             let level_info = get_level_info e_ in
             assign df_ exprlevel level_info
-        | Instance (nm, i) -> assert false
-            (* Operators from instantiation are expanded before
-            generating proof obligations. See the function
-            `normalize` in the module `module/m_elab`.
-            *)
+        | Instance _ ->
+            (* expanded by `Module.Elab.normalize` *)
+            not_supported df "INSTANCE definitions"
 
     method hyp scx h =
         let level_info h = begin match h.core with
@@ -1074,7 +1058,7 @@ class virtual ['s] level_computation = object (self : 'self)
                 LevelInfo (level, weights, level_args)
                 end
             | FreshTuply _ ->
-                assert false  (* not implemented *)
+                not_supported h "Declarations of tuples"
             (* defined operator of any arity *)
             | Defn (df, _, _, _) ->
                 get_level_info df
@@ -1099,7 +1083,7 @@ class virtual ['s] level_computation = object (self : 'self)
                 let h = Fresh (nm, shp, lc, dom) @@ h in
                 (adj scx h, h)
             | FreshTuply _ ->
-                assert false  (* not implemented *)
+                not_supported h "Declarations of tuples"
             | Flex s ->
                 let h = Flex s @@ h in
                 (adj scx h, h)
