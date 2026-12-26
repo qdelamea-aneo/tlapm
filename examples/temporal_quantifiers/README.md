@@ -171,8 +171,6 @@ take a few minutes; every other module takes less than one.
   expression:
   `ASSUME NEW VARIABLE y PROVE [](y = ybar) => High(y)!Spec BY ...`, then
   `EEIntro` (`DiskRefine`, `HourRefine`).
-- An expression that is a conjunction may not be recognized inside another
-  conjunction. Write it as one equality, `<<a, b>> = <<u, v>>` (`MaxRefine`).
 - To rename a quantified variable, or to weaken a quantified formula, use
   `EEElim` and `EEIntro` (`QuantifierLaws`).
 
