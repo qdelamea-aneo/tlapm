@@ -9,9 +9,9 @@ type position = Bound | Current | Free
 let min (a: position) (b: position): position = Stdlib.min a b
 
 
-(* `operator_arguments` is the function `arguments` below. *)
+(* `operator_arguments` is the function `application_arguments` below. *)
 class virtual visitor_with
-        (operator_arguments: ctx -> int -> int -> position list) =
+        (operator_arguments: ctx -> expr -> expr list -> position list option) =
     object (self: 'self)
     inherit [position * position] E_visit.iter as super
 
@@ -58,18 +58,25 @@ class virtual visitor_with
             self#expr ((Bound, Bound), cx) v
         | Ix n ->
             self#leaf (u, p) cx n e
-        | Apply ({core=Ix n}, args) ->
-            self#leaf (u, p) cx n e;
+        | Apply ({core=Ix _ | Lambda _} as op, args) ->
             (* An operator can itself put an argument in the scope of
             `ENABLED` or `\cdot`. *)
+            let bound = (Bound, Bound) in
+            let (state, positions) = match operator_arguments cx op args with
+                | Some positions -> ((u, p), positions)
+                | None -> (bound, List.map (fun _ -> Bound) args) in
+            begin match op.core with
+            | Ix n -> self#leaf state cx n e
+            | _ -> self#expr (state, cx) op
+            end;
             List.iter2
                 (fun position arg ->
-                    let scx = match position with
-                        | Free -> scx
-                        | Current -> (inner, cx)
-                        | Bound -> ((Bound, Bound), cx) in
-                    self#expr scx arg)
-                (operator_arguments cx n (List.length args)) args
+                    let state = match position with
+                        | Free -> (u, p)
+                        | Current -> inner
+                        | Bound -> bound in
+                    self#expr (state, cx) arg)
+                positions args
         | _ -> super#expr scx e
 end
 
@@ -116,7 +123,7 @@ let rec lambda_arguments (memo: memo) cx params body: position list =
     List.mapi
         (fun i _ ->
             let visitor =
-                new least_position (arguments_memo memo) (base + i) in
+                new least_position (application_arguments memo) (base + i) in
             visitor#expr ((Free, Free), cx) body;
             visitor#result)
         params
@@ -126,7 +133,7 @@ and arguments_memo memo cx n n_args =
     match (get_val_from_id cx n).core with
     (* a function of the values of its arguments *)
     | Fresh (_, _, Constant, _) -> all Free
-    (* a parameter that is an operator: see `binds_argument` *)
+    (* a parameter that is an operator: see `application_arguments` *)
     | Fresh (_, _, Unknown, _) -> all Free
     | Defn ({core=Operator (_, {core=Lambda (params, body)})
             | Bpragma (_, {core=Lambda (params, body)}, _)}, _, _, _)
@@ -137,14 +144,21 @@ and arguments_memo memo cx n n_args =
     | FreshTuply _ | Flex _ | Defn _ | Fact _ -> all Bound
 
 
-let new_memo () = E_context_memo.create ()
-let arguments = arguments_memo
+(* The positions of the arguments of an application, where the operators among
+the arguments are known. If one of them binds, nothing is known about the
+application: the operator `op` can apply it to its other arguments, or to
+anything that is mentioned in the definition of `op`. *)
+and application_arguments memo cx op args: position list option =
+    if List.exists (binds_argument memo cx) args then
+        None
+    else match op.core with
+    | Ix n ->
+        Some (arguments_memo memo cx n (List.length args))
+    | Lambda (params, body) when List.length params = List.length args ->
+        Some (lambda_arguments memo cx params body)
+    | _ -> None
 
-
-class virtual visitor memo = visitor_with (arguments_memo memo)
-
-
-let binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
+and binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
     let any = List.exists (fun position -> position <> Free) in
     match e.core with
     | Lambda (params, body) ->
@@ -153,7 +167,7 @@ let binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
         begin match (get_val_from_id cx n).core with
         | Defn ({core=Operator (_, {core=Lambda (params, _)})
                 | Bpragma (_, {core=Lambda (params, _)}, _)}, _, _, _) ->
-            any (arguments memo cx n (List.length params))
+            any (arguments_memo memo cx n (List.length params))
         | Fresh (_, Shape_op _, (State | Action | Temporal), _) -> true
         | Fresh (_, Shape_op _, (Constant | Unknown), _)
         | Fresh (_, Shape_expr, _, _)
@@ -161,3 +175,10 @@ let binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
         end
     | Internal b -> Builtin.is_modal b
     | _ -> false
+
+
+let new_memo () = E_context_memo.create ()
+let arguments = arguments_memo
+
+
+class virtual visitor memo = visitor_with (application_arguments memo)

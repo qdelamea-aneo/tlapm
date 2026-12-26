@@ -24,7 +24,8 @@ val new_memo : unit -> memo
     pair of the position of what is not under a prime, and of what is. The
     argument of an operator is visited with the positions at which the
     operator evaluates it. An argument of an operator about which nothing is
-    known is visited as [Bound]. *)
+    known is visited as [Bound], and so are the operator and the arguments of
+    an application in which {!binds_argument} holds for an argument. *)
 class virtual visitor : memo -> object
     inherit [position * position] E_visit.iter
 
