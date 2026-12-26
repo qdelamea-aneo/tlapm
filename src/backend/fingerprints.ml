@@ -252,6 +252,15 @@ let fp_bools buf bs =
   List.iter (fun b -> Buffer.add_char buf (if b then '1' else '0')) bs
 
 
+(* When a definition is Leibniz in its arguments. *)
+let fp_leibniz_args buf (args: Expr.SubstOp.leibniz_args) =
+  Array.iter (function
+    | Expr.SubstOp.Never -> Buffer.add_char buf '0'
+    | If [] -> Buffer.add_char buf '1'
+    | If ps -> bprintf buf "{%s}"
+        (String.concat "," (List.map string_of_int ps))) args
+
+
 (* The pragmas of the module TLAPS are all defined as TRUE. *)
 let is_pure_pragma e =
   match e.core with
@@ -498,8 +507,8 @@ and fp_sequent counthyp countvar stack buf sq =
                        fp_bools
                        (if stack.ignore_levels then []
                         else Expr.Levels.get_level_weights e)
-                       fp_bools
-                       (Array.to_list (Expr.SubstOp.leibniz_args op))
+                       fp_leibniz_args
+                       (Expr.SubstOp.leibniz_args op)
           | Defn ({core = Bpragma (nm, _, _)}, _, Hidden, _) ->
              Stack.push stack (IdentBPragma nm.core, ref false);
              spin stack cx;

@@ -503,25 +503,27 @@ class coalesce_modal_visitor = object (self)
         add_expr key cx 0 e;
         self#symbol e key
 
-    (* Whether an argument of the operator `Ix n` can remain an argument: it
-    is constant, or the operator is Leibniz in it. *)
-    method private remains cx n i arg =
-        Expr.Rigid.is_rigid Obligation cx arg
-        || Expr.SubstOp.is_leibniz_arg cx n i
+    (* Which arguments of the operator `index` can remain arguments: those
+    that are constant, or in which the operator is Leibniz, given the
+    operators that are among the arguments. *)
+    method private remain cx index args =
+        List.map2 (fun arg leibniz ->
+            leibniz || Expr.Rigid.is_rigid Obligation cx arg)
+            args (Expr.SubstOp.are_leibniz_args cx index args)
 
-    method private coalesce_operator ((_, cx) as scx) e index n args =
-        (* Coalesce the application `e` of the non-Leibniz operator `Ix n`.
+    method private coalesce_operator ((_, cx) as scx) e index args remain =
+        (* Coalesce the application `e` of the non-Leibniz operator `index`.
         The arguments that cannot remain arguments are part of the identity
         of the symbol. *)
         let key = new_key ~closed:false in
         add key "(apply ";
         add_expr key cx 0 index;
-        List.iteri (fun i arg ->
+        List.iter2 (fun arg remains ->
             add key " ";
-            if self#remains cx n i arg then
+            if remains then
                 add_hole key (self#expr scx arg)
             else
-                add_expr key cx 0 arg) args;
+                add_expr key cx 0 arg) args remain;
         add key ")";
         self#symbol e key
 
@@ -580,13 +582,14 @@ class coalesce_modal_visitor = object (self)
             begin match (get_val_from_id cx n).core with
             | Defn ({core = Operator _}, _, _, _)
             | Fresh (_, _, Constant, _) ->
-                if List.for_all Fun.id
-                        (List.mapi (self#remains cx n) args) then
+                let remain = self#remain cx index args in
+                if List.for_all Fun.id remain then
                     super#expr scx e
                 else
-                    self#coalesce_operator scx e index n args
+                    self#coalesce_operator scx e index args remain
             | Fresh (_, _, (State | Action | Temporal | Unknown), _) ->
-                self#coalesce_operator scx e index n args
+                self#coalesce_operator scx e index args
+                    (self#remain cx index args)
             | Defn ({core = Recursive _ | Instance _ | Bpragma _}, _, _, _)
             | Flex _ | FreshTuply _ | Fact _ ->
                 Util.eprintf ~at:e "This is not the application of a \

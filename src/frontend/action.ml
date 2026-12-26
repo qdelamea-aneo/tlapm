@@ -29,15 +29,14 @@ let expand_prime_defs scx ob =
 
 (* all symbols must be idempotent? *)
 
-(* Whether the prime of the application of the operator `Ix n` to `args` can
+(* Whether the prime of the application of the operator `op` to `args` can
 be applied to the operator and to the arguments. The conditions are those
 under which `Coalesce` keeps an argument of the application without prime. *)
-let prime_distributes cx n args =
-  let leibniz i = Expr.SubstOp.is_leibniz_arg cx n i in
-  let rigid arg = Expr.Rigid.is_rigid Obligation cx arg in
-  List.for_all Fun.id (List.mapi (fun i arg ->
+let prime_distributes cx op args =
+  List.for_all2 (fun arg leibniz ->
     not (Coalesce.is_non_leibniz_operator cx arg)
-    && (leibniz i || rigid arg)) args)
+    && (leibniz || Expr.Rigid.is_rigid Obligation cx arg))
+    args (Expr.SubstOp.are_leibniz_args cx op args)
 
 (* Prime commuter:
   * prime is commuted over an application only where the operator is Leibniz,
@@ -62,8 +61,8 @@ let prime_commuter =
           prime e
        (* `D(e)'` is a function of the value of `e'` only if `D` is Leibniz
        in this argument: `ENABLED (p' # p)` is not in `p`. *)
-       | Apply ({core=Ix n; _}, args)
-              when not (prime_distributes cx n args) ->
+       | Apply ({core=Ix _; _} as op, args)
+              when not (prime_distributes cx op args) ->
           prime e
        | Apply ({core=Internal (UNCHANGED | Cdot | Leadsto | Actplus | Box _
               | Diamond | Prime | StrongPrime); _}, _)
