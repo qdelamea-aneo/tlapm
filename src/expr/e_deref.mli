@@ -8,5 +8,8 @@ open E_t
 val resolve_bang:
     hyp Deque.dq -> expr ->
     expr list -> sel list -> expr
+(* Whether the expression mentions one of the last hypotheses of its context,
+of which the number is given. *)
+val mentions_last: int -> expr -> bool
 val is_badexp: expr -> bool
 val badexp: expr

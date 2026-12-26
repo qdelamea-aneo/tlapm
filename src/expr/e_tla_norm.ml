@@ -51,6 +51,8 @@ let expand_leadsto =
   fun scx e ->
     visitor#expr scx e
 
+let fairness : unit pfuncs = Property.make "Expr.Tla_norm.fairness"
+
 let expand_fairness =
   let visitor = object (self : 'self)
     inherit [unit] E_visit.map as super
@@ -61,7 +63,8 @@ let expand_fairness =
       let put_dia p = Apply (Internal (B.Diamond) @@ p, [p]) @@ p in
       let rhs f a = put_box (tsub_dia f a) in
       let en f a = Apply (Internal B.ENABLED @@ a, [sub_dia f a]) @@ a in
-      let imp p1 p2 = Apply (Internal B.Implies @@ p1, [p1;p2]) @@ p1 in
+      let imp p1 p2 = assign
+        (Apply (Internal B.Implies @@ p1, [p1;p2]) @@ p1) fairness () in
       match e.core with
       | Fair (Weak, f, a) -> imp (put_dia (put_box (en f a))) (rhs f a)
       | Fair (Strong, f, a) -> imp (put_box (put_dia (en f a))) (rhs f a)
@@ -69,6 +72,15 @@ let expand_fairness =
   end in
   fun scx e ->
     visitor#expr scx e
+
+let expanded_fairness e = match e.core with
+  | Apply ({core = Internal B.Implies}, [_ ; rhs]) when has e fairness ->
+      begin match rhs.core with
+      | Apply ({core = Internal (B.Box true)}, [{core = Tsub (Dia, a, v)}]) ->
+          Some (Some (v, a))
+      | _ -> Some None
+      end
+  | _ -> None
 
 let expand_unchanged =
   let visitor = object (self : 'self)

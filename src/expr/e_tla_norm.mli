@@ -22,3 +22,8 @@ val expand_leadsto : unit E_visit.scx -> expr -> expr
 
 (** `WF_v(A)` and `SF_v(A)` *)
 val expand_fairness : unit E_visit.scx -> expr -> expr
+
+(** Whether an expression is what `expand_fairness` makes of `WF_v(A)` or
+    `SF_v(A)`, possibly after a substitution. If it is, then `v` and `A`, unless
+    it has been changed so that they can not be found. *)
+val expanded_fairness : expr -> (expr * expr) option option

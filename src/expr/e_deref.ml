@@ -42,7 +42,6 @@ let is_badexp e = match e.core with
   | _ -> false
 
 exception Found
-(* Whether `e` mentions one of the last `k` hypotheses of its context. *)
 let mentions_last k e =
   let vtor = object (self : 'self)
     inherit [unit] Visit.iter as super
@@ -113,6 +112,9 @@ let recx cx ds fmt =
 
 exception Bad_index
 
+(* The subexpression that the selectors `sels` name is `e`, under the
+definitions `ds`, under the parameters `vss`. The arguments of the selectors
+are in the context of `e`; they do not mention `vss` or `ds`. *)
 let rec deref ~islab cx (vss, ds, e) sels =
   let orig_e = e in
   match sels with
@@ -195,7 +197,11 @@ let rec deref ~islab cx (vss, ds, e) sels =
               let (nvss, e) = deref_at cx (List.length ds, e) in
               (nvss, [], e, sels, false)
         in
-        let sels = List.map (app_sel (shift (List.length nds))) sels in
+        (* the new parameters are declared between `vss` and `ds` *)
+        let nparams = List.length nvss in
+        let (_, ds) = app_defns (shift nparams) ds in
+        let sels = List.map
+            (app_sel (shift (nparams + List.length nds))) sels in
         deref ~islab:islab cx (vss @ nvss, ds @ nds, e) sels
 
 and deref_letop cx (dslen, e) l args = match e.core with
@@ -272,8 +278,16 @@ and deref_num cx (ds, e) n =
         end else (ds, app_expr (shift (- k)) se)
       end
     | Apply (op, args) ->
-        check_lteq (List.length args) ;
-        (ds, List.nth args (n - 1))
+        begin match E_tla_norm.expanded_fairness e with
+        | None ->
+            check_lteq (List.length args) ;
+            (ds, List.nth args (n - 1))
+        | Some (Some (v, a)) ->
+            (* `WF_v(A)` or `SF_v(A)` in an instantiated module *)
+            check_lteq 2 ;
+            (ds, if n = 1 then v else a)
+        | Some None -> raise Bad_index
+        end
     | With (e, t) ->
         deref_num cx (ds, e) n
     | If (e, f, g) ->
@@ -399,6 +413,13 @@ and deref_inst cx e args =  match e.core with
       Util.eprintf ~at:e "Cannot instantiate non-binding expression" ;
       failwith "Expr.Deref.deref_inst"
 
+(* Declares `n` parameters outside the last `dslen` definitions of the context
+of `e`. *)
+and declare_params dslen n e = app_expr (bumpn dslen (shift n)) e
+
+(* These parameters, the first one first. *)
+and params ~at dslen n = List.init n (fun k -> Ix (dslen + n - k) @@ at)
+
 and deref_at cx (dslen, e) =
   let vss = match e.core with
     | ( Quant (_, bs, qe)
@@ -426,11 +447,8 @@ and deref_at cx (dslen, e) =
         failwith "Expr.Deref.deref_at"
   in
   let vsslen = List.length vss in
-  let vssub = List.init dslen (fun k -> Ix (k + 1) @@ e) in
-  let vssub = List.fold_left ssnoc (shift (dslen + vsslen)) vssub in
-  let e = app_expr vssub e in
-  let iargs = List.rev (List.init vsslen (fun n -> Ix (n + 1) @@ e)) in
-  let e = deref_inst cx e iargs in
+  let e = declare_params dslen vsslen e in
+  let e = deref_inst cx e (params ~at:e dslen vsslen) in
   (vss, e)
 
 and deref_label cx (dslen, e) l largs =
@@ -450,95 +468,51 @@ and deref_label cx (dslen, e) l largs =
             (List.length largs) ;
           failwith "Expr.Deref.deref_lsub"
         end ;
-        let (vss, largs) = match lpi, largs with
-          | _, [] ->
-              let vss = List.mapi (fun n (v, _) -> (v, Shape_expr)) lpi in
-              let largs = List.rev (List.mapi (fun n _ -> Ix (n + 1) @@ e) lpi) in
-              (vss, largs)
-          | _ ->
-              ([], largs)
-        in
-        (* A label must list the identifiers bound around it. This is checked
-        only in the scope of `\EE` or `\AA`, because of the placeholder that
-        `reify_cx` puts instead of them: if any identifier is missing, then
-        the arguments instantiate other quantifiers, and it can remain. *)
-        let is_flex hyp = match hyp.core with
-          | Flex _ -> true
-          | _ -> false in
-        if Option.is_some (Deque.find lcx is_flex) then
-          Deque.iter begin fun pos hyp ->
-            let index = Deque.size lcx - pos in
-            match hyp.core with
-            | (Fresh (v, _, _, _) | Flex v)
-              when not (List.exists (fun (_, n) -> n = index) lpi) ->
-                Errors.warning := true;
-                let msg = Printf.sprintf
-                    "Label %s must contain the identifier `%s' as parameter"
-                    l v.core in
-                Errors.set e msg;
-                Util.eprintf ~at:e "%s" msg ;
-                failwith "Expr.Deref.deref_label"
-            | _ -> ()
-          end lcx ;
+        (* `lcx` contains what is declared around the label in `e`. A label
+        must list the bound identifiers among it. *)
+        Deque.iter begin fun pos hyp ->
+          let index = Deque.size lcx - pos in
+          match hyp.core with
+          | (Fresh (v, _, _, _) | Flex v)
+            when not (List.exists (fun (_, n) -> n = index) lpi) ->
+              Errors.warning := true;
+              let msg = Printf.sprintf
+                  "Label %s must contain the identifier `%s' as parameter"
+                  l v.core in
+              Errors.set e msg;
+              Util.eprintf ~at:e "%s" msg ;
+              failwith "Expr.Deref.deref_label"
+          | _ -> ()
+        end lcx ;
+        let vss =
+          if largs = [] then List.map (fun (v, n) ->
+              match Deque.nth ~backwards:true lcx (n - 1) with
+              | Some {core = Fresh (_, shp, _, _)} -> (v, shp)
+              | _ -> (v, Shape_expr)) lpi
+          else [] in
         let vsslen = List.length vss in
-        let vssub = List.init dslen (fun k -> Ix (k + 1) @@ e) in
-        let vssub = List.fold_left ssnoc (shift (dslen + vsslen)) vssub in
-        let rec reify_cx cx e = match Deque.rear cx with
-          | Some (cx, {core = Defn (df, _, _, _)}) ->
-              let e = Let ([df], e) @@ e in
-              reify_cx cx e
-          | Some (cx, {core = Fresh (v, _, _, _)}) ->
-              let bounds = [E_t.From_hint.make_const_decl v] in
-              let forall = E_t.From_hint.make_forall bounds e in
-              let forall = forall $$ e in
-              reify_cx cx forall
-          | Some (cx, {core = Flex v}) ->
-              (* Bound by `\EE` or `\AA`. The `\A` is only a placeholder, to
-              be instantiated below with the label's argument for `v`, which
-              exists because of the check above. *)
-              let bounds = [E_t.From_hint.make_const_decl v] in
-              let forall = E_t.From_hint.make_forall bounds e in
-              let forall = forall $$ e in
-              reify_cx cx forall
-          | Some (cx, _) ->
-              let e = app_expr (shift (-1)) e in
-              reify_cx cx e
-          | None ->
-              e
-        in
-        let e = reify_cx lcx e in
-        let e = app_expr vssub e in
-        let perm xs es =
-          let xs = List.map snd xs in
-          let xsl = List.length xs in
-          let rec spin xs = function
-            | n when n < 0 -> xs
-            | n when List.exists ((=) (xsl - n)) xs ->
-                spin xs (n - 1)
-            | n ->
-                let xs = List.map (fun k -> if k + n < xsl then k else k - 1) xs in
-                spin xs (n - 1)
-          in
-          let xs = spin xs (xsl - 1) in
-          let xs = List.map (fun k -> xsl - k + 1) xs in
-          List.map (fun k -> List.nth es (k - 1)) xs
-        in
-        let largs = perm lpi largs in
-        let rec apply_largs e largs = match largs with
-          | [] -> ([], e)
-          | larg :: largs -> begin match e.core with
-              | Let ([df], e) ->
-                  let largs = List.map (app_expr (shift 1)) (larg :: largs) in
-                  let (dfs, e) = apply_largs e largs in
-                  (df :: dfs, e)
-              | Quant (q, [b], e) ->
-                  let e = app_expr (scons (assign larg atomic ()) (shift 0)) e in
-                  apply_largs e largs
-              | _ -> assert false
-            end
-        in
-        let (ds, e) = apply_largs e largs in
-        (vss, ds, e)
+        let largs =
+          if largs = [] then params ~at:e dslen vsslen else largs in
+        let largs = List.map2 (fun (_, n) larg ->
+            (n, assign larg atomic ())) lpi largs in
+        (* Moves `e` out of `lcx`: `sub` is applied to what is in the scope of
+        the `pos` first elements of `lcx`, of which the definitions remain.
+        The arguments of the label replace the bound identifiers. *)
+        let sub = bumpn dslen (shift vsslen) in
+        let (_, sub, ds) = Deque.fold_left begin fun (pos, sub, ds) hyp ->
+            let index = Deque.size lcx - pos in
+            let (sub, ds) = match hyp.core with
+              | Defn (df, _, _, _) ->
+                  (bumpn 1 sub, app_defn sub df :: ds)
+              | Fresh _ | Flex _ ->
+                  let larg = List.assoc index largs in
+                  (scons (app_expr (shift (List.length ds)) larg) sub, ds)
+              | Fact _ | FreshTuply _ ->
+                  (* not mentioned *)
+                  (scons badexp sub, ds) in
+            (pos + 1, sub, ds)
+          end (0, sub, []) lcx in
+        (vss, List.rev ds, app_expr sub e)
 
 let resolve_bang cx op opargs sels = match opargs with
   | [] -> begin match op.core with
