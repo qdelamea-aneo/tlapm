@@ -1019,6 +1019,14 @@ let declare known origin ~exported size hyps =
     { known with names }
 
 
+let same_declaration earlier later =
+    match earlier.core, later.core with
+    | Flex _, Flex _ -> true
+    | Fresh (_, shp, Constant, Unbounded),
+      Fresh (_, shp', Constant, Unbounded) -> shp = shp'
+    | _ -> false
+
+
 (* Several modules that are extended, or a module and one that it extends, can
 declare the same constant or variable.  This is one declaration.  The position
 of the first one, if there is one in the context `cx` of a module whose
@@ -1027,11 +1035,10 @@ let earlier_declaration known ~outer cx decl =
     let nm = hyp_name decl in
     let same position =
         position >= Deque.size outer &&
-        match (hyp_at cx position).core, decl.core with
-        | Flex _, Flex _ -> true
-        | Fresh (_, shp, Constant, Unbounded),
-          Fresh (_, shp', Constant, Unbounded) when shp = shp' -> true
-        | (Flex _ | Fresh _), _ ->
+        let earlier = hyp_at cx position in
+        same_declaration earlier decl ||
+        match earlier.core with
+        | Flex _ | Fresh _ ->
             Errors.err ~at:decl
                 "%s is declared twice, and the two declarations are \
                  different." nm;
@@ -1243,7 +1250,15 @@ and normalize_in mcx known origin cx m =
                 match earlier_declaration known ~outer:gencx cx decl with
                 | None ->
                     let name = hyp_name decl in
-                    if positions known origin name <> [] then
+                    (* A submodule can declare a constant or variable of an
+                    enclosing module again.  SANY warns that the name still
+                    has the first meaning.  Here it is a new one within the
+                    submodule, about which less is known. *)
+                    let of_enclosing position =
+                        position < Deque.size gencx
+                        && same_declaration (hyp_at cx position) decl in
+                    if not (List.for_all of_enclosing
+                            (positions known origin name)) then
                         already_defined ~at:decl "name" name ;
                     (known, true :: keep)
                 | Some position ->
