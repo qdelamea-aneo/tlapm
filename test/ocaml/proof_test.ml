@@ -181,15 +181,14 @@ let declarations = constants ^ "D == T(0)\n"
 
 let specification random =
     let s = {random ; text = Buffer.create 1000 ; last = 0 ; leaves = []} in
-    (* SANY rejects a submodule that declares a name again *)
-    let first = !Params.parser_backend = Sany in
-    emit s "---- MODULE Outer ----\n%s---- MODULE Inner ----\n"
-        (if first then "" else constants) ;
+    (* The declarations follow the submodule, which cannot declare a name
+    again. *)
+    emit s "---- MODULE Outer ----\n---- MODULE Inner ----\n" ;
     emit s "%sCONSTANT c\nASSUME Q == X(%d)\nASSUME X(%d)\n" declarations (fresh s) (fresh s) ;
     let inner = theorems s ["Q"] (below s 3) in
     let parametrised = below s 2 = 0 in
     emit s "====\n%sI%s == INSTANCE Inner WITH c <- %s\nD == T(0)\n"
-        (if first then constants else "")
+        constants
         (if parametrised then "(b)" else "") (if parametrised then "b" else "0") ;
     let instance name =
         (if parametrised then "I(1)!" else "I!") ^ name in
