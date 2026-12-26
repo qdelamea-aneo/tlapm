@@ -1,3 +1,12 @@
+(* GENERATED FILE, DO NOT EDIT.
+   Isabelle has generated this code from the definitions of the theories in
+   verified/temporal_quantifiers/checker, where the soundness of `check` is
+   proved (theorem `checker_sound`).
+   To write this file again:   verified/temporal_quantifiers/export.sh
+   To compare it with what Isabelle generates:   export.sh --check
+     (or: dune build @verified) *)
+[@@@ocaml.warning "-a"]
+
 module Ee_checker : sig
   type nat = Zero_nat | Suc of nat
   type num

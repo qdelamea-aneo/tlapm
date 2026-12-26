@@ -23,8 +23,8 @@ Tags: [PROVED] by Isabelle2025/HOL in this session; [RUN] observed; [ARG] hand a
 **What remains trusted:** the translation from tlapm's expressions (prototype: 238 lines), the marking of facts as derived, Isabelle's kernel and code generator, OCaml, and the argument that the values of TLA+ satisfy the assumptions of section 3. **Not done:** integration in tlapm (pragma for the two axioms, messages, removal of the old rules).
 
     ./check.sh                              # both sessions from scratch: 49 s with start-up [RUN]
-    ./export.sh                             # writes checker/ocaml/ee_checker.ml
-    cd checker/ocaml && dune test           # 46 tests, 0 failures [RUN]
+    ./export.sh                             # writes src/expr/temporal_quantifiers/ee_checker.ml
+    dune build @test/ocaml/runtest          # 46 tests, 0 failures [RUN]
     cd prototype && ./build.sh && ./compare.sh OUT File.tla ...
 
 I made a second session, `TLA_EE_Checker` in `checker/`, on top of `TLA_EE` in the same ROOT, instead of one session: a change in the checker does not recheck the semantics.
@@ -62,7 +62,7 @@ I made a second session, `TLA_EE_Checker` in `checker/`, on top of `TLA_EE` in t
 
 *ENABLED.* `x` may be replaced by `e` under ENABLED if `x'` does not occur there, or if `e` is a variable `y` and `y'` does not occur there. This also covers WF and SF. Two bound variables may therefore have the same witness, except under ENABLED.
 
-**Rules** (`Checker.thy`): `EEIntro es`, `EEIntroFrom es` (fact with hypotheses `[](x = e)`), `EEElim`, `AAIntro`, `AAElim es`, `TraceAxiom`, `InsertAxiom`. **The checker does not search:** the caller gives the witnesses `es`. `search.ml` (169 lines, *untrusted*) finds them by matching.
+**Rules** (`Checker.thy`): `EEIntro es`, `EEIntroFrom es` (fact with hypotheses `[](x = e)`), `EEElim`, `AAIntro`, `AAElim es`, `TraceAxiom`, `InsertAxiom`. **The checker does not search:** the caller gives the witnesses `es`. `src/expr/temporal_quantifiers/ee_search.ml` (*untrusted*) finds them by matching.
 
 A goal `A => G` or `~F` is read in all possible ways. Usable facts are closed under modus ponens, now in all rules. EEElim and AAIntro require that all assumptions, the hidden ones included, and the antecedents are insensitive.
 
@@ -106,7 +106,7 @@ The checker also requires `wf` of the quantified goal or fact. The theorem does 
 
 ## 5. Evidence outside Isabelle
 
-- **`test_checker.ml`** [RUN]: 46 obligations written by hand, 16 accepted and 30 refused. The refused ones include the shapes of 23 tests `tquant_*_stest`, among them `eeelim_action_goal`, `eeelim_action_assumption`, `eeelim_temporal_param`, `eeelim_lead_unavailable`, `eeintro_witness_in_body`, `eeintro_noninjective`, `eeintro_nonsi_body`, `eeintro_eq_self`, `aaintro_hyp_mentions_var`, `aaelim_noninjective`. Refusals are also tested with explicit wrong witnesses, so they do not rest on a failure of the search.
+- **`test/ocaml/ee_checker_test.ml`** [RUN]: 46 obligations written by hand, 16 accepted and 30 refused. The refused ones include the shapes of 23 tests `tquant_*_stest`, among them `eeelim_action_goal`, `eeelim_action_assumption`, `eeelim_temporal_param`, `eeelim_lead_unavailable`, `eeintro_witness_in_body`, `eeintro_noninjective`, `eeintro_nonsi_body`, `eeintro_eq_self`, `aaintro_hyp_mentions_var`, `aaelim_noninjective`. Refusals are also tested with explicit wrong witnesses, so they do not rest on a failure of the search.
 - **`compare.sh`** [RUN]: both checkers on the same obligation, one line per obligation, in `prototype/results/`. The other backends are stubs that fail, so these runs do not say whether the files still prove. The one test file whose first of several modules must be proved before the next is read (`LeadingFact_test`) was run with the real backends. One soundness test (`tquant_eeelim_enabled_lambda_prime`) is rejected by tlapm before any rule is tried. Both checkers use the same unfolding of definitions, so an error there would not show.
 - **Time** [RUN]: at most 7 ms per obligation, 0.08 s for the 579 obligations of the first three rows (translation, search and check).
 
@@ -129,7 +129,7 @@ These runs test the translation; they do not verify it. An independent test (pri
 | `checker/Checker_Soundness.thy` | 493 | one theorem per rule, `check_sound`, `proved_step_is_derived` |
 | `checker/Closed_Formulas.thy` | 209 | TRACE and INSERT, `checker_sound`, consistency |
 | `checker/Checker_Export.thy` | 41 | oracle check, export |
-| `checker/ocaml/` | | `ee_checker.ml` (generated, 1072 lines), `search.ml` (untrusted), `test_checker.ml` |
+| `src/expr/temporal_quantifiers/` | | `ee_checker.ml` (generated), `ee_search.ml` (untrusted) |
 | `prototype/` | | `translate.ml`, `apply.py`, `build.sh`, `compare.sh`, `results/` |
 
 To review the statement one must read `Syntax.thy` (terms only), `Evaluation.thy` (`eval`), `Checker.thy` (`hyp`, `rule`) and the definitions at the start of `Checker_Soundness.thy`. The functions of the checker need no review for soundness.

@@ -1,0 +1,12 @@
+; `dune build @verified` compares the committed code of the checker of the
+; rules for \EE and \AA with what Isabelle generates (about one minute; it
+; does nothing if `isabelle` is not installed).
+
+(rule
+ (alias verified)
+ (deps
+  (source_tree temporal_quantifiers)
+  ../src/expr/temporal_quantifiers/ee_checker.ml
+  (universe))
+ (action
+  (run bash temporal_quantifiers/export.sh --check)))
