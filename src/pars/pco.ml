@@ -254,10 +254,11 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
     let rep = exec ap pst in
       match rep.res with
         | Parsed a -> Some a
-        | Failed (fk, _, msg) ->
+        | Failed (fk, sev, msg) ->
             (* `<|>` goes back, so the failure can be before the mistake. *)
-            let (lastpos, fk) = match pst.refused with
-              | Some (loc, token) when not (before loc pst.lastpos) ->
+            let (lastpos, fk) = match fk, sev, pst.refused with
+              | (Message _ | Internal _), Abort, _ -> (pst.lastpos, fk)
+              | _, _, Some (loc, token) when not (before loc pst.lastpos) ->
                   (loc, Unexpected token)
               | _ -> (pst.lastpos, fk) in
             let err = Error.error lastpos in
