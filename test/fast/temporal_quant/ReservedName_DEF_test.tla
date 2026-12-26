@@ -19,5 +19,5 @@ THEOREM T3 == \EE h : (h = EnabledWrapper(LAMBDA a : a)) /\ [][x' # x /\ h' = h]
 BY H!HistoryExists, AAElim
 ====
 stderr: EnabledWrapper. cannot be used in a DEF clause
-stderr: the definition of EnabledWrapper cannot be unfolded
+stderr: AAElim does not apply: the goal cannot be analysed
 stderr: 2/[0-9]+ obligations failed

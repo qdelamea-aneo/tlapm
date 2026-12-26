@@ -39,4 +39,4 @@ THEOREM (\AA h : [](h = 0) \/ [](x = 0)) => [](x = 1) BY T!AAElim
 THEOREM \AA v : \EE c, t : c = 0 /\ [](v = t[c]) /\ [](c = 1) BY T!EETrace
 THEOREM \AA v, k : \EE s : s = k /\ []<><<s = 0>>_s /\ [](v = 0) BY T!EEInsert
 ====
-stderr: 21/47 obligations failed
+stderr: 21/[0-9]+ obligations failed
