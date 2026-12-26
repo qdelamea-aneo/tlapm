@@ -201,7 +201,7 @@ let parse_file ?clock gfn =
     end ()
 
 
-let complete_load ?clock ?root:(r="") mcx =
+let complete_load ?clock ?root:(r="") ~expand mcx =
     clocking clock
     begin fun () ->
         let requested = ref Hs.empty in
@@ -226,7 +226,7 @@ let complete_load ?clock ?root:(r="") mcx =
                         *)
                         if ((not !Params.prefer_stdlib) && (Sm.mem ed.core M_standard.initctx)) then
                             try
-                                let emule = load_module ~root:r ed in
+                                let emule = expand (load_module ~root:r ed) in
                                 mods := Deque.snoc !mods emule;
                                 Sm.add ed.core emule mcx
                             with Unknown_module_exception ->
@@ -244,7 +244,7 @@ let complete_load ?clock ?root:(r="") mcx =
                         else if (Sm.mem ed.core mcx) then mcx
                         else
                             try
-                                let emule = load_module ~root:r ed in
+                                let emule = expand (load_module ~root:r ed) in
                                 mods := Deque.snoc !mods emule;
                                 Sm.add ed.core emule mcx
                             with Unknown_module_exception ->
@@ -361,12 +361,12 @@ let%test_module _ = (module struct
                 (function
                     | {core = Variables ls} -> List.exists (fun x -> x.core = "m_save_t1") ls
                     | _ -> false )
-                (Sm.find "TLC" (complete_load ~root:rfold test_case)).core.body)
+                (Sm.find "TLC" (complete_load ~root:rfold ~expand:Fun.id test_case)).core.body)
 
     let%test "t2: load external modules correctly for external modules which has the same name as a standard module - load standard module" =
         Loader.Global.setup [];
         let test_case_list = [("a",["TLC"],"B")] in
         let test_case = create_test_case  test_case_list in
-            (Sm.mem "TLC" (complete_load test_case))
+            (Sm.mem "TLC" (complete_load ~expand:Fun.id test_case))
 
 end)
