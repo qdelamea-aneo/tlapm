@@ -1177,9 +1177,12 @@ let save_result fpout thyout record (r: package) =
     (* `record` is the function `Tlapm.process_obs.record` *)
     if r.proof <> "" then Isabelle.thy_write thyout r.final_form r.proof;
     (* write fingerprint and results to the fingerprints file `fpout` *)
-    let fingerprint: string = Option.get r.final_form.fingerprint in
-    Fpfile.fp_writes
-        fpout fingerprint r.results;
+    begin match r.final_form.fingerprint with
+    | Some fingerprint -> Fpfile.fp_writes fpout fingerprint r.results
+    | None -> ()
+        (* With `AutoUSE` the fingerprint is computed after the expansion of
+        definitions, which can fail. *)
+    end;
     (* write results to the internal table `Tlapm.process_obs.treated` and
     only those obligations whose proof succeeded in the internal table
     `Tlapm.process_obs.proved`
