@@ -44,8 +44,6 @@ let of_expr (e: expr): t option =
             Some {enabled; params; body; shifted}
         | _ -> None in
     match e.core with
-    | Apply ({core=Internal Builtin.ENABLED}, [lambda]) -> make true lambda
-    | Apply ({core=Internal Builtin.Cdot}, [lambda]) -> make false lambda
     | Apply ({core=Opaque s}, [lambda]) when s = enabled_name ->
         make true lambda
     | Apply ({core=Opaque s}, [lambda]) when s = cdot_name ->

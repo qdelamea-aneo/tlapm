@@ -43,7 +43,7 @@ type t = {
     shifted : bool ;
         (** Whether the indices in the body count the parameters. This is
             always the case, except within the function that produces the
-            wrappers (`Expr.Action.lambdify`). *)
+            wrappers (`Expr.Action`). *)
 }
 
 (** The wrapper that an expression is, if it is one. *)
@@ -59,8 +59,7 @@ val is_name : string -> bool
     argument of constant level. *)
 val level_of_name : string -> int option
 
-(** [make ~enabled params body]: the expression, for a body whose indices
-    count the parameters. *)
+(** [make ~enabled params body]: the expression for a wrapper. *)
 val make : enabled:bool -> (Util.hint * shape) list -> expr -> expr
 
 (** The context of the body, for a wrapper in the given context. The
@@ -81,14 +80,10 @@ val cdot_parts : expr -> (expr * expr) option
 val to_operator : t -> expr -> expr
 
 
-(** {2 Intermediate form}
-
-    `Expr.Action.lambdify` first applies the operators `ENABLED` and `\cdot`
-    themselves to a `LAMBDA` whose first parameter has a reserved name, and
-    whose body does not count the parameters. *)
-
-(** The reserved name. *)
+(** The name of the first parameter of the wrappers whose indices do not
+    count the parameters. *)
 val unshifted : string
+
 
 (** {2 Names} *)
 
