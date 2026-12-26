@@ -26,6 +26,23 @@ Copyright (C) 2008-2010  INRIA and Microsoft Corporation
     in
     raise (Error e)
 
+  (* The decimal notation, without leading zeros, of a numeral of any size in
+  the given base.  The list contains the decimal digits, the last one first. *)
+  let decimal ~base digits =
+    let digit c = match c with
+      | '0' .. '9' -> Char.code c - Char.code '0'
+      | 'a' .. 'f' -> Char.code c - Char.code 'a' + 10
+      | _          -> Char.code c - Char.code 'A' + 10 in
+    let rec add carry = function
+      | [] when carry = 0 -> []
+      | [] -> carry mod 10 :: add (carry / 10) []
+      | d :: ds ->
+          let n = base * d + carry in
+          n mod 10 :: add (n / 10) ds in
+    match String.fold_left (fun ds c -> add (digit c) ds) [] digits with
+    | [] -> "0"
+    | ds -> String.concat "" (List.rev_map string_of_int ds)
+
 }
 
 let whitesp  = [' ']
@@ -101,16 +118,13 @@ and token = parse
   | (numeral+ as ch) '.' (numeral+ as man)
       { [ NUM (ch, man) ] }
   | (numeral+ as i)
-      { [ NUM (i, "") ] }
+      { [ NUM (decimal ~base:10 i, "") ] }
   | "\\b" (['0' '1']+ as b)
-      { let b = "0b" ^ b in
-        [ NUM (string_of_int (int_of_string b), "") ] }
+      { [ NUM (decimal ~base:2 b, "") ] }
   | "\\o" (['0'-'7']+ as o)
-      { let o = "0o" ^ o in
-        [ NUM (string_of_int (int_of_string o), "") ] }
+      { [ NUM (decimal ~base:8 o, "") ] }
   | "\\h" ((numeral | ['a'-'f' 'A'-'F'])+ as h)
-      { let h = "0x" ^ h in
-        [ NUM (string_of_int (int_of_string h), "") ] }
+      { [ NUM (decimal ~base:16 h, "") ] }
 
   (* strings *)
   | '\"'
