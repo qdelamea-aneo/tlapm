@@ -129,6 +129,20 @@ let assumed_facts offset sq =
   scan offset sq.context ;
   List (Refs, !exprs)
 
+(* What the citation of `f` means. The name of a theorem of an instantiated
+   module stands for the statement of the theorem, but what is known, and
+   cited, is the fact after its definition: the statement under the
+   assumptions of the instantiated module. *)
+let cited_fact cx f = match f.core with
+  | Ix n when n > 1 ->
+      let hyp n = Deque.nth ~backwards:true cx (n - 1) in
+      begin match hyp n, hyp (n - 1) with
+      | Some df, Some {core = Fact (e, _, _)} when has df Props.conditional ->
+          (app_expr (shift (n - 1)) e).core @@ f
+      | _ -> f
+      end
+  | _ -> f
+
 (* The time of the cited fact `Ix n`, in a scope whose time is `time_flag`.
 
    A name (of a theorem, a step, an axiom) denotes a fact that holds at the
@@ -142,6 +156,7 @@ let cited_time cx n time_flag =
   let hyp n = Deque.nth ~backwards:true cx (n - 1) in
   match hyp n with
   | Some {core = Fact (_, _, tm)} -> tm
+  | Some h when has h Props.conditional -> Always
   | Some {core = Defn (df, wd, _, _)} ->
       begin match (if n > 1 then hyp (n - 1) else None) with
       | Some {core = Fact ({core = Ix 1}, _, tm)} -> tm
@@ -318,7 +333,8 @@ and gen_step (sq, inits, time_flag) stp =
                    end sq.context }
         in
         (sq, stp :: inits, time_flag)
-    | Use ({defs = []; facts = [f]}, _) ->
+    | Use ({defs = []; facts = [name]}, _) ->
+        let f = cited_fact sq.context name in
         let fob = obligate ({sq with active = f} @@ stp) Ob_support in
         (* since we might be in a Now scope but the fact from an earlier Always
          * scope, we must search for it in the context and take the right scope.
@@ -333,7 +349,7 @@ and gen_step (sq, inits, time_flag) stp =
          *   <1>1. [](x = x)  BY PTL
          *   <1> QED  BY <1>1
          *)
-        let tm = match f.core with
+        let tm = match name.core with
         | Ix n ->
             assert (n <= Deque.size sq.context && n > 0);
             cited_time sq.context n time_flag
@@ -343,7 +359,7 @@ and gen_step (sq, inits, time_flag) stp =
            it is `derived` (see `Expr.Provenance`), unless it is the
            name of the current step or of an enclosing one, which stands
            for the ASSUMPTIONS of that step (see `prove_assertion`). *)
-        let is_alias = match f.core with
+        let is_alias = match name.core with
           | Ix n ->
               begin match Deque.nth ~backwards:true sq.context (n - 1) with
               | Some {core = Defn ({core = Operator (_, {core = List (Refs, _)})},
@@ -368,7 +384,9 @@ and gen_step (sq, inits, time_flag) stp =
     | Use (_, _) -> assert false
     | Hide us ->
         let cx = List.fold_left (set_defn Hidden) sq.context us.defs in
-        let cx = List.fold_right (set_expr Hidden) us.facts cx in
+        let cx = List.fold_right begin fun f cx ->
+          set_expr Hidden (cited_fact cx f) cx
+        end us.facts cx in
         ({ sq with context = cx }, stp :: inits, time_flag)
     | Define dfs ->
         let sq = {

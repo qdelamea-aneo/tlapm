@@ -90,6 +90,10 @@ module Props: sig
     val orig_step: step pfuncs
     val orig_proof: proof pfuncs
     val use_location: Loc.locus pfuncs
+    (** On the definition of the name of a theorem. The fact after it has
+    assumptions that this definition lacks: those of the modules that
+    have been instantiated. *)
+    val conditional: unit pfuncs
 end
 
 

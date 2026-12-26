@@ -124,4 +124,7 @@ module Props = struct
     let use_location: Loc.locus Property.pfuncs =
         Property.make
             "Proof.Props.use_location"
+    let conditional: unit pfuncs =
+        Property.make
+            "Proof.Props.conditional"
 end

@@ -28,13 +28,17 @@ let rec generate cx m =
           | Theorem (nm, sq, naxs, prf, prf_orig, _) ->
              let cx = match nm with
                 | Some nm ->
-                    Deque.snoc cx (Defn (Operator (nm, exprify_sequent sq @@ nm)
-                    @@ mu, Proof Always , Visible, Export) @@ mu)
+                    let statement = theorem_statement sq naxs in
+                    let df = Defn (
+                        Operator (nm, exprify_sequent statement @@ nm) @@ mu,
+                        Proof Always, Visible, Export) @@ mu in
+                    Deque.snoc cx (if naxs = 0 then df
+                        else assign df Props.conditional ())
                 | _ ->
                     cx
               in
+              let psq = if nm = None then sq else app_sequent (shift 1) sq in
               let prf, summ =
-                let psq = if nm = None then sq else app_sequent (shift 1) sq in
                 (* the addition of the sequent context to the global context
                  * might invalidate the later generality. I.e. the added
                  * assumptions from the sequent might prevent the boxifying of
@@ -55,7 +59,8 @@ let rec generate cx m =
                   prf, summ in
                 rsumm := cat_summary !rsumm summ ;
                 let mu = { mu with core = Theorem (nm, sq, naxs, prf, prf_orig, summ) } in
-                let he = if nm = None then exprify_sequent sq else Ix 1 in
+                let he = if nm = None || naxs > 0
+                    then exprify_sequent psq else Ix 1 in
                 (* the theorem as a fact for what follows: proved, hence
                    `derived` (see `Expr.Provenance`) *)
                 let cx = Deque.snoc cx (Expr.Provenance.mark_derived

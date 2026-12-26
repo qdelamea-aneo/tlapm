@@ -88,6 +88,26 @@ let salt_prop: unit pfuncs =
         "Module.salt_prop"
 
 
+let theorem_statement (sq: sequent) naxs =
+    let rec drop sq = function
+        | 0 -> sq
+        | n -> begin
+            match Deque.front sq.context with
+            | Some (_, cx) -> drop {sq with context=cx} (n - 1)
+            | None ->
+                Errors.bug ~at:sq.active
+                    "`Module.theorem_statement`: naxs > #cx"
+            end in
+    let drop sq = app_sequent (shift (- naxs)) (drop sq naxs) in
+    match sq.active.core with
+    | _ when naxs = 0 -> sq
+    | Lambda (params, ({core=Sequent body} as e))
+            when Deque.null sq.context ->
+        let body = exprify_sequent (drop body) @@ e in
+        {sq with active = Lambda (params, body) @@ sq.active}
+    | _ -> drop sq
+
+
 let hyps_of_modunit
         (mu: modunit) =
     match mu.core with
@@ -131,40 +151,17 @@ let hyps_of_modunit
                 Hidden,
                 Always) @@ mu)]
     | Theorem (nm, sq, naxs, _, _, _) -> begin
-        let rec drop sq = function
-            | 0 -> sq
-            | n -> begin
-                match Deque.front sq.context with
-                | Some (_, cx) ->
-                    drop
-                        {sq with context=cx}
-                        (n - 1)
-                | None ->
-                    Errors.bug ~at:mu
-                        "`Module.hyps_of_modunit`: \
-                         naxs > #cx"
-                end in
-        let sq = app_sequent
-            (shift (- naxs))
-            (drop sq naxs) in
+        let fact e =
+            Expr.Provenance.mark_derived (Fact (e @@ mu, Hidden, Always) @@ mu)
+            in
         match nm with
-        | None ->
-            [Expr.Provenance.mark_derived (Fact (
-                exprify_sequent sq @@ mu,
-                Hidden,
-                Always) @@ mu)]
-        | Some nm -> [
-            Defn (
-                Operator (
-                    nm,
-                    exprify_sequent sq @@ nm) @@ mu,
-                User,
-                Visible,
-                Export) @@ mu;
-            Expr.Provenance.mark_derived (Fact (
-                Ix 1 @@ mu,
-                Hidden,
-                Always) @@ mu)]
+        | None -> [fact (exprify_sequent sq)]
+        | Some nm ->
+            let statement = theorem_statement sq naxs in
+            let df = Operator (nm, exprify_sequent statement @@ nm) @@ mu in
+            [Defn (df, User, Visible, Export) @@ mu;
+             fact (if naxs = 0 then Ix 1
+                else exprify_sequent (app_sequent (shift 1) sq))]
         end
     | Mutate (`Use _, us) ->
         List.mapi begin

@@ -76,8 +76,7 @@ let localize_axioms nparams body =
                   begin match mu.core with
                   | Theorem (nm, sq, naxs, prf,prf_orig, summ) ->
                       let sq = assume ~at:mu nparams (app_expr (shift n) e) sq in
-                      let naxs = if Deque.null sq.context then naxs
-                        else naxs + 1 in
+                      let naxs = naxs + 1 in
                       let mu =
                         Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu
                       in
@@ -615,12 +614,12 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
             not_complained := false;
           end;
           let e = lambdify e inst niargs in
-          let (sq, naxs) =
+          let sq =
             match e.core with
-            | Sequent sq -> (sq, naxs)
+            | Sequent sq -> sq
             (* The assumptions that the theorem got in the instantiated
                module are now in the `LAMBDA`. *)
-            | _ -> ({context = Deque.empty ; active = e}, 0)
+            | _ -> {context = Deque.empty ; active = e}
           in
           let prf = Omitted (Elsewhere (Util.get_locus mu)) @@ mu in
           let mu = Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu in
@@ -1042,14 +1041,15 @@ and normalize_in mcx known origin cx m =
             | None -> false
             | Some nm -> M_scope.own known.names origin nm.core <> None
         in
-        let map_proof cx nm sq pf mu m = begin
+        let map_proof cx nm sq naxs pf mu m = begin
         (* add a definition for the theorem if it is named,
         to the context `cx` within the theorem's proof
         *)
             let (cx, sq) =
                 match nm with
                     | Some nm ->
-                        let op_sq = exprify_sequent sq @@ nm in
+                        let op_sq =
+                            exprify_sequent (theorem_statement sq naxs) @@ nm in
                         let op = Operator (nm, op_sq) @@ mu in
                         (Deque.snoc
                             cx
@@ -1193,7 +1193,7 @@ and normalize_in mcx known origin cx m =
             begin
               let (_, sq) = anon#sequent ([], cx) sq in
               let (_, sq) = const_visitor#sequent ((),cx) sq in
-              let pf = map_proof cx nm sq pf mu m in
+              let pf = map_proof cx nm sq naxs pf mu m in
               let mu = Theorem (nm, sq, naxs, pf, pf_orig, summ) @@ mu in
               continue known cx mu "Theorem"
             end

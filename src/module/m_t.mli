@@ -64,6 +64,10 @@ type modctx = mule Coll.Sm.t
 val empty_summary: summary
 val cat_summary:
     summary -> summary -> summary
+(** What the name of a theorem means: its sequent, or the one in its `LAMBDA`,
+    without the given number of assumptions in front. These are the assumptions
+    of the instantiated modules that the theorem comes from. *)
+val theorem_statement: sequent -> int -> sequent
 val hyps_of_modunit:
     modunit ->
         Expr.T.hyp_ Property.wrapped list

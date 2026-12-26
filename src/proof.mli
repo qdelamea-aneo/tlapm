@@ -62,6 +62,10 @@ module T : sig
     val orig_step : step Property.pfuncs
     val orig_proof : proof Property.pfuncs
     val use_location : Loc.locus Property.pfuncs
+    (** On the definition of the name of a theorem. The fact after it has
+    assumptions that this definition lacks: those of the modules that
+    have been instantiated. *)
+    val conditional : unit pfuncs
   end
   val string_of_stepno: ?anonid:bool -> stepno -> string
   val get_qed_proof: qed_step_ Property.wrapped -> proof
