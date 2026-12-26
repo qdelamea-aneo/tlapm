@@ -807,6 +807,93 @@ let levels = analysis (fun cx e _ value _ points ->
         | 2 -> current w = current w' && current (next w) = current (next w')
         | _ -> false) value points)
 
+(* The levels recorded in the expressions of `e`, in a fixed order, after they
+have been computed. The computation does not visit an expression that has a
+record. *)
+let levels_in e =
+    let levels = ref [] in
+    let visitor = object
+        inherit [unit] Expr.Visit.iter as super
+        method expr ((_, cx) as scx) e =
+            let record =
+                if Expr.Levels.has_level e then
+                    Some (Expr.Levels.get_level e,
+                        Expr.Levels.get_level_weights e)
+                else None in
+            levels := (cx, e, record) :: !levels ;
+            super#expr scx e
+    end in
+    visitor#expr ((), Deque.empty) (Expr.Levels.compute_level Deque.empty e) ;
+    !levels
+
+(* `Ok` if all levels, and dependencies on arguments, of `levels` are at least
+those of `others`. *)
+let not_smaller levels others =
+    let smaller ((_, _, record), (_, _, record')) =
+        match record, record' with
+        | Some (level, weights), Some (level', weights') ->
+            level < level'
+            || List.length weights = List.length weights'
+            && List.exists2 (fun w w' -> not w && w') weights weights'
+        | _ -> false in
+    match List.find_opt smaller (List.combine levels others) with
+    | Some ((cx, e, Some (level, weights)), (_, _, Some (level', weights'))) ->
+        let show level weights = Printf.sprintf "%d (%s)" level
+            (String.concat ", " (List.map string_of_bool weights)) in
+        Wrong (Format.asprintf "level %s instead of %s for@.%a"
+            (show level weights) (show level' weights')
+            (Expr.Fmt.pp_print_expr (cx, Ctx.dot)) e)
+    | _ -> Ok
+
+(* The computation of levels identifies declarations and parameters by name. If
+all have the same name, then the levels and the dependencies on arguments that
+it finds can only be larger, for each expression in the obligation. *)
+let level_names st =
+    let case = random_case st
+        ~level:3 ~depth:4 ~definitions:3 ~sequents:true ~visibility:Hidden in
+    (case, fun () ->
+        let same = "a" in
+        let renaming = object
+            inherit [unit] Expr.Visit.map_rename
+            method rename _ h name =
+                let h = match h.core with
+                    | Fresh (nm, shp, k, dom) ->
+                        Fresh (same @@ nm, shp, k, dom) @@ h
+                    | Flex nm -> Flex (same @@ nm) @@ h
+                    | _ -> h in
+                (h, same @@ name)
+        end in
+        let e = noprops (Sequent case.sq) in
+        let renamed = renaming#expr ((), Deque.empty) e in
+        let (levels, others) = (levels_in e, levels_in renamed) in
+        not_smaller others levels)
+
+(* The levels are recorded in the expressions, and a function that rewrites an
+expression can leave a record in the result. No record is smaller than what
+is computed without them. *)
+let recorded_levels st =
+    let case = random_case st
+        ~level:3 ~depth:4 ~definitions:3 ~sequents:true ~visibility:Hidden in
+    let rewrite = choose st [(fun _ e -> e); expand; lambdify;
+        Expr.Enabled_rules.rewrites] in
+    (case, fun () ->
+        let cx = Deque.empty in
+        let e = Expr.Levels.compute_level cx (noprops (Sequent case.sq)) in
+        (* as `Backend.Prep` does *)
+        let e = Expr.Levels.rm_expr_level cx (Expr.Elab.normalize cx e) in
+        let e = rewrite cx (Expr.Wrapper_normal.normalize cx e) in
+        let without_records = object
+            inherit [unit] Expr.Visit.map as super
+            method expr scx e =
+                super#expr scx (Expr.Levels.rm_level e)
+            method hyp scx h =
+                let (scx, h) = super#hyp scx h in
+                (scx, Expr.Levels.rm_level h)
+            method defn scx df = Expr.Levels.rm_level (super#defn scx df)
+        end in
+        let clean = without_records#expr ((), cx) e in
+        not_smaller (levels_in e) (levels_in clean))
+
 let rigid = analysis (fun cx e _ value _ points ->
     if Expr.Rigid.is_rigid Obligation cx e then
         same_values "rigid" (fun _ _ -> true) value points
@@ -923,6 +1010,8 @@ let fingerprints st =
 
 let properties = [
     ("fingerprints", fingerprints);
+    ("levels, equal names", level_names);
+    ("levels, records", recorded_levels);
     ("levels", levels);
     ("rigid expressions", rigid);
     ("state-level expressions", state_level);

@@ -55,8 +55,13 @@ type level_info =  (* Stores information for computing the
             (* `LevelConstraintFields.levelParams` *)
 
 
-let exprlevel : level_info pfuncs =
+(* An annotation contains the `core` that it is about. A function that
+replaces the `core` often copies all properties to the result (`@@`), and the
+annotation is then not one of the result. *)
+let exprlevel : (Obj.t * level_info) pfuncs =
     Property.make "Expr.Levels.exprlevel"
+let assign x tag level_info =
+    Property.assign x tag (Obj.repr x.core, level_info)
 type elcache =
   | ELCache_full of hyp Deque.dq * expr_ * level_info
   | ELCache_empty
@@ -70,8 +75,15 @@ let assert_is_level (level: int) =
 let assert_is_arity (arity: int) =
     assert (arity >= 0)
 
-let has_level x = Property.has x exprlevel
-let get_level_info x = Property.get x exprlevel
+let query_level_info x =
+    match Property.query x exprlevel with
+    | Some (core, level_info) when core == Obj.repr x.core -> Some level_info
+    | _ -> None
+let has_level x = query_level_info x <> None
+let get_level_info x =
+    match query_level_info x with
+    | Some level_info -> level_info
+    | None -> raise Not_found
 let get_level x =
     let level_info = get_level_info x in
     let level = match level_info with
