@@ -1758,6 +1758,9 @@ and convert_definition_proof_step (node : Xml.node) (def_refs : int list) : Proo
   let mk_def (uid : int) : Expr.T.defn =
     match (resolve_ref node uid).kind with
     | UserDefinedOpKind op -> convert_user_defined_op_kind op
+    (* SANY gives neither the module nor the substitutions. *)
+    | ModuleInstanceKind m when m.module_name = "" ->
+      conversion_failure "INSTANCE in a DEFINE proof step is not supported with the SANY parser" node.location
     | ModuleInstanceKind m -> (
       match m.name with
       | Some name -> Instance (noprops name, convert_instance m) |> attach_props m.node

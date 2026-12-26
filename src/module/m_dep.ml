@@ -22,7 +22,7 @@ let external_deps m =
   let locals = ref Hs.empty in
   let submodules = ref Sm.empty in
   let mapper = object (self : 'self)
-    inherit [unit] Proof.Visit.iter as super
+    inherit [unit] Proof.Visit.iter_concrete as super
     method defn scx df = begin match df.core with
       | Recursive (_, _) -> ()
       | Operator (_, e) ->
@@ -50,7 +50,12 @@ let external_deps m =
     | _ ->
         List.iter begin
           fun h -> ignore (mapper#hyp ((), Deque.empty) h)
-        end (hyps_of_modunit mu)
+        end (hyps_of_modunit mu);
+        (* a DEFINE step can contain an INSTANCE *)
+        begin match mu.core with
+          | Theorem (_, _, _, prf, _, _) -> mapper#proof ((), Deque.empty) prf
+          | _ -> ()
+        end
   in
   List.iter visit m.core.body;
   deps := Hs.diff !deps !locals;

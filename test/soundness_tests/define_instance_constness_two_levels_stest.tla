@@ -11,4 +11,4 @@ THEOREM x = 1 => [](x = 1)
 <1> QED BY <1>1 DEF J!I!P
 ====
 \* With SANY, tlapm does not support INSTANCE in a DEFINE step at all.
-sany-rejects: Module "" unknown
+sany-rejects: INSTANCE in a DEFINE proof step is not supported
