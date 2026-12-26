@@ -117,8 +117,7 @@ let hyps_of_modunit
         [Defn (df, wd, vis, ex) @@ mu]
     (* The facts that stand for axioms, theorems and module-level `USE`
     facts are valid formulas, not assumptions about the current behavior:
-    they get the property `Expr.Provenance.derived` (used by the rules for
-    temporal quantifiers). *)
+    they are `derived`, see `Expr.Provenance`. *)
     | Axiom (None, e) ->
         [Expr.Provenance.mark_derived (Fact (e, Hidden, Always) @@ mu)]
     | Axiom (Some nm, e) -> [

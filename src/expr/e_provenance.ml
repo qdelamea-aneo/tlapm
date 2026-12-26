@@ -11,6 +11,8 @@ let mark_derived (h : hyp) : hyp =
   | Fact _ -> assign h derived ()
   | Fresh _ | FreshTuply _ | Flex _ | Defn _ -> h
 
+let mark_assumed (h : hyp) : hyp = remove h derived
+
 let is_derived (h : hyp) : bool =
   match h.core with
   | Fact _ -> has h derived
@@ -60,6 +62,11 @@ let%test_module "provenance" = (module struct
     is_derived (mark_derived (fact (ix 1)))
     && not (is_derived (fact (ix 1)))
     && not (is_derived (mark_derived (noprops (Flex x))))
+
+  let%test "an assumption is not marked, whatever its node was before" =
+    let h = mark_derived (fact (ix 1)) in
+    not (is_derived (mark_assumed h))
+    && not (is_derived (mark_assumed (Fact (ix 1, Hidden, Now) @@ h)))
 
   let%test "derived facts are not assumptions" =
     count [ noprops (Flex x) ; mark_derived (fact (ix 1)) ] = 0
