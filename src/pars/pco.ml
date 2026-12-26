@@ -202,6 +202,10 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
 
     (* user state *)
     mutable ustate : 's ;
+
+    (* the last token of the input that a rule has refused, and the end of the
+    token before it: for the error message *)
+    mutable refused : (Loc.locus * string) option ;
   }
 
   (* kind of failure *)
@@ -238,6 +242,10 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
   type ('s, 'a) prs = Prs of ('s pstate -> ('s, 'a) reply)
   (* type ('s, 'a) prs = (\* Prs of *\) 's pstate -> ('s, 'a) reply *)
 
+  let before loc1 loc2 = match loc1.Loc.start, loc2.Loc.start with
+    | Loc.Actual p, Loc.Actual q -> p.Loc.bol + p.Loc.col < q.Loc.bol + q.Loc.col
+    | _ -> true
+
   (* running a parser *)
 
   let exec (Prs ap) pst = ap pst
@@ -247,7 +255,12 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
       match rep.res with
         | Parsed a -> Some a
         | Failed (fk, _, msg) ->
-            let err = Error.error pst.lastpos in
+            (* `<|>` goes back, so the failure can be before the mistake. *)
+            let (lastpos, fk) = match pst.refused with
+              | Some (loc, token) when not (before loc pst.lastpos) ->
+                  (loc, Unexpected token)
+              | _ -> (pst.lastpos, fk) in
+            let err = Error.error lastpos in
             let err = match fk with
               | Unexpected un -> Error.err_set_unexpected un err
               | Message msg -> Error.err_add_message msg err
@@ -259,6 +272,7 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
   let run ap ~init ~source =
     let pst = { source = source ;
                 ustate = init ;
+                refused = None ;
                 lastpos = begin
                   match LL.expose source with
                     | LL.Nil -> failwith "No tokens in file"
@@ -574,6 +588,11 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
    * end
    *)
 
+  let refuse pst token =
+    match pst.refused with
+      | Some (loc, _) when before pst.lastpos loc -> ()
+      | _ -> pst.refused <- Some (pst.lastpos, token)
+
   let scan check = Prs begin
     fun pst ->
       match LL.expose pst.source with
@@ -586,11 +605,13 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
                     { res = Parsed a ;
                       loc = tloc }
                 | None ->
+                    refuse pst (Tok.rep t) ;
                     { res = Failed (Unexpected (Tok.rep t), Backtrack, None) ;
                       loc = tloc }
 
           end
         | LL.Nil ->
+            refuse pst "EOF" ;
             { res = Failed (Unexpected "EOF", Backtrack, None) ;
               loc = pst.lastpos }
   end

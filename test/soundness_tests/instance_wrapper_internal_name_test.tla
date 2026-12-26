@@ -11,5 +11,6 @@ OBVIOUS
 
 =====================================================
 result: 3
-stderr: Unexpected operator \$
+stderr: line 9, character 10
+stderr: Unexpected identifier EnabledWrapper
 sany-rejects: at line 9, column 10 and token
