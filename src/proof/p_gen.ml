@@ -73,30 +73,30 @@ let set_defn vis l df =
                 failwith "Proof.Gen.set_defn")
       l
 
-let domain_match f hran = match f.core with
-  | Apply ({core = Internal Builtin.Mem}, [{core = Ix 0} ; ran])
-      when Expr.Eq.expr hran ran ->
-      true
+(* Whether `f` is `x \in hran`, for the declaration `x` with the index `k` in
+the context of `f`. *)
+let domain_match k f hran = match f.core with
+  | Apply ({core = Internal Builtin.Mem}, [{core = Ix n} ; ran]) ->
+      n = k && Expr.Eq.earlier_expr k hran ran
   | _ -> false
 
 let set_expr vis f cx =
   let succ = ref false in
-  let rec doit f hs = match Deque.front hs with
+  let rec doit k hs = match Deque.front hs with
     | None -> Deque.empty
     | Some (h, hs) ->
-        let f = app_expr (shift (-1)) f in
         let h = begin match h.core with
-          | Fact (hf, hv, tm) when Expr.Eq.expr hf f ->
+          | Fact (hf, hv, tm) when Expr.Eq.earlier_expr k hf f ->
               succ := true ;
               Fact (hf, vis, tm)
-          | Fresh (hx, shp, hk, Bounded (hran, hv)) when domain_match f hran ->
+          | Fresh (hx, shp, hk, Bounded (hran, hv)) when domain_match k f hran ->
               succ := true ;
               Fresh (hx, shp, hk, Bounded (hran, vis))
           | h -> h
         end @@ h
-        in Deque.cons h (doit f hs)
+        in Deque.cons h (doit (k + 1) hs)
   in
-  let cx = Deque.rev (doit f (Deque.rev cx)) in
+  let cx = Deque.rev (doit 1 (Deque.rev cx)) in
     if !succ then cx else begin
       Util.eprintf ~at:f "This expression does not appear in the context and cannot be hidden.\n" ;
       failwith "proof.Gen.set_expr"

@@ -830,11 +830,20 @@ let anon = object (self : 'self)
           | mu :: mus ->
               begin match mu.core with
               | Definition (df, _, _, _) -> make_defs (df :: sofar) mus
+              | Theorem (Some _, _, _, _, _, _) ->
+                (* Later definitions can mention the name of the theorem, so
+                it is defined here too.  Nothing can mention the fact. *)
+                let (_, mus) = M_subst.app_modunits (shift (-1)) mus in
+                begin match M_t.hyps_of_modunit mu with
+                | {core = Defn (df, _, _, _)} :: _ ->
+                    make_defs (df :: sofar) mus
+                | _ -> Errors.bug ~at:mu "Module.Elab.anon#defns"
+                end
               | Constants _
               | Recursives _
               | Variables _
               | Axiom _
-              | Theorem _
+              | Theorem (None, _, _, _, _, _)
               | Submod _
               | Mutate _
               | Anoninst _ ->

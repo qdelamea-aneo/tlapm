@@ -41,18 +41,20 @@ let is_badexp e = match e.core with
   | Opaque "$Bad" -> true
   | _ -> false
 
-exception Negix
-let has_negix =
+exception Found
+(* Whether `e` mentions one of the last `k` hypotheses of its context. *)
+let mentions_last k e =
   let vtor = object (self : 'self)
     inherit [unit] Visit.iter as super
 
-    method expr scx e = match e.core with
-      | Ix n when n <= 0 -> raise Negix
+    method expr (((), cx) as scx) e = match e.core with
+      | Ix n ->
+          let n = n - Deque.size cx in
+          if 0 < n && n <= k then raise Found
       | _ -> super#expr scx e
   end in
-  fun e ->
-    try vtor#expr ((), Deque.empty) e ; false
-    with Negix -> true
+  try vtor#expr ((), Deque.empty) e ; false
+  with Found -> true
 
 (* The body of a wrapper of `ENABLED` or `\cdot` (`E_wrapper`) is not a
 subexpression of the instantiated formula: it does not denote the argument of
@@ -240,13 +242,11 @@ and deref_num cx (ds, e) n =
         check_lteq (Deque.size sq.context + 1) ;
         let rec spin k hs = begin
           match Deque.front hs with
-            | None ->
-                app_expr (shift (- k)) sq.active
+            | None -> (k, sq.active)
             | Some (h, hs) -> begin
                 match h.core with
                   | Fact (f, _, _) ->
-                      if k + 1 = n then
-                        app_expr (shift (- k)) f
+                      if k + 1 = n then (k, f)
                       else
                         spin (k + 1) hs
                   | _ ->
@@ -259,8 +259,8 @@ and deref_num cx (ds, e) n =
                         spin (k + 1) hs
               end
         end in
-        let se = spin 0 sq.context in
-        if has_negix se then begin
+        let (k, se) = spin 0 sq.context in
+        if mentions_last k se then begin
           Errors.warning := true;
           Errors.set e (
             "Subexpression of ASSUME/PROVE uses identifiers declared " ^
@@ -269,7 +269,7 @@ and deref_num cx (ds, e) n =
             "subexpression of ASSUME/PROVE uses identifiers declared therein" ^
             "\nTlapm does not handle yet such subexpression namings.");
           failwith "Expr.Deref.deref_num"
-        end else (ds, se)
+        end else (ds, app_expr (shift (- k)) se)
       end
     | Apply (op, args) ->
         check_lteq (List.length args) ;

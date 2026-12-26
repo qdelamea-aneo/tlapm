@@ -1006,7 +1006,7 @@ let simplify_sets_visitor ~disable_arithmetic = object (self : 'self)
             List.mapi begin fun i d ->
               Apply (
                 Internal B.Mem %% [],
-                [ Ix (i + 1) %% []
+                [ Ix (n - i) %% []
                 ; subst#expr (Subst.shift n) d
                 ]
               ) %% []

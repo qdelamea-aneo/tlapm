@@ -804,32 +804,28 @@ let tptp_solve ob org_ob f res_cont =
 
 exception Nontrivial
 
-let rec find_fact cx e rest =
-  match Deque.rear cx with
-  | Some (cx, ({core = Fact (f, _, tm)} as fac)) ->
-      let e = app_expr (shift (-1)) e in
-      if Expr.Eq.expr f e then
-        let cx = Deque.snoc cx (Fact (f, Visible, tm) @@ fac) in
-        let cx = Deque.append_list cx rest in
-        cx
-      else find_fact cx e (fac :: rest)
-  | Some (cx, ({core = Fresh (hx, shp, hk, Bounded (ran, _))} as frs)) ->
-      let f = Apply begin
-        Internal Builtin.Mem @@ nowhere,
-        [ Ix 1 @@ nowhere
-        ; app_expr (shift 1) ran]
-      end @@ nowhere in
-      if Expr.Eq.expr f e then
-        let cx =
-          Deque.snoc cx (Fresh (hx, shp, hk, Bounded (ran, Visible)) @@ frs)
-        in
-        let cx = Deque.append_list cx rest in
-        cx
-      else find_fact cx (app_expr (shift (-1)) e) (frs :: rest)
-  | Some (cx, h) ->
-      find_fact cx (app_expr (shift (-1)) e) (h :: rest)
-  | None ->
-      raise Nontrivial
+(* The context `cx` where a fact equal to `e` is visible.
+@raise Nontrivial if there is none *)
+let find_fact cx e =
+  (* `rest` contains the last `k - 1` hypotheses.  The expression `e` is not
+  moved to the shorter context, because it can mention these hypotheses. *)
+  let rec find cx k rest = match Deque.rear cx with
+    | Some (cx, ({core = Fact (f, _, tm)} as fac))
+        when Expr.Eq.earlier_expr k f e ->
+        Deque.append_list cx ((Fact (f, Visible, tm) @@ fac) :: rest)
+    | Some (cx, ({core = Fresh (hx, shp, hk, Bounded (ran, _))} as frs))
+        when is_member k ran ->
+        let frs = Fresh (hx, shp, hk, Bounded (ran, Visible)) @@ frs in
+        Deque.append_list cx (frs :: rest)
+    | Some (cx, h) -> find cx (k + 1) (h :: rest)
+    | None -> raise Nontrivial
+  (* whether `e` is `x \in ran`, for the declaration `x` with the index `k` *)
+  and is_member k ran =
+    let mem = Apply (Internal Builtin.Mem @@ nowhere,
+                     [Ix 1 @@ nowhere ; app_expr (shift 1) ran]) @@ nowhere in
+    Expr.Eq.earlier_expr (k - 1) mem e
+  in
+  find cx 1 []
 
 let trying_to_prove_true = function
   | Internal Builtin.TRUE -> true
@@ -851,7 +847,7 @@ let trivial ob =
       let sq = ob.obl.core in
       let cx = if (trying_to_prove_true sq.active.core)
         then sq.context
-        else find_fact sq.context sq.active [] in
+        else find_fact sq.context sq.active in
       vprintf "(* ... trivial *)\n" ;
       let sq = { sq with context = cx } in
       let prob = { ob with obl = sq @@ ob.obl } in

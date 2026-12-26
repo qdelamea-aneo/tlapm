@@ -12,6 +12,11 @@ open E_t
 
 
 val expr : expr -> expr -> bool
+
+(** [earlier_expr k e f]: whether [e] equals [f], where the context of [f] is
+    that of [e] with [k] more hypotheses at the end. *)
+val earlier_expr : int -> expr -> expr -> bool
+
 val exprs : expr list -> expr list -> bool
 val bounds : bounds -> bounds -> bool
 val defn : defn -> defn -> bool

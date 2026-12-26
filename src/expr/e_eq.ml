@@ -190,6 +190,9 @@ let expr_with identifiers e f = expr_ identifiers 0 e f
 let same ~depth:_ (i : int) j = i = j
 
 let expr = expr_ same 0
+
+let earlier_expr k =
+  expr_with (fun ~depth i j -> if i > depth then i + k = j else i = j)
 let exprs = for_all2 expr
 let bounds = bounds_ same 0
 let defn = defn_ same 0
