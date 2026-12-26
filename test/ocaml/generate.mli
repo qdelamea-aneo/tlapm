@@ -1,0 +1,30 @@
+(** Random expressions. *)
+open Tlapm_lib
+
+(** What is known about an identifier of the context. *)
+type identifier = {
+    level : int ;  (** of its application to constants *)
+    arity : int ;
+    first_order : bool ;  (** whether its first argument is an operator `F(_)` *)
+    max_argument : int ;  (** the greatest level of an argument *)
+}
+
+(** The identifiers in scope, innermost first; [None] for a fact. *)
+type scope = identifier option list
+
+val constant : identifier
+val variable : identifier
+
+(** [definition scope e]: the identifier that is defined by [e]. *)
+val definition : scope -> Expr.T.expr -> identifier
+
+(** [expr st scope ~level ~depth]: an expression of at most the given level and
+    depth. *)
+val expr : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
+
+(** An operator with one parameter: a `LAMBDA`. *)
+val operator : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
+
+(** A definition with zero, one or two parameters (an operator and an
+    expression). *)
+val body : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr

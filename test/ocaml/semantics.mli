@@ -1,0 +1,81 @@
+(** Evaluation of TLA+ expressions in finite models, directly from their
+    definitions: an independent reading of the syntax trees, to compare with
+    what the proof manager makes of them.
+
+    A model gives values from a small universe to the constants, and a
+    behavior that ends in a loop. *)
+open Tlapm_lib
+
+type value = Bool of bool | Num of int | Set of value list
+
+val show_value : value -> string
+
+(** The values of variables, bound identifiers and unknown functions. *)
+val universe : value list
+
+(** A state: the values of the variables in scope, in the order of their
+    declarations. *)
+type state = value list
+
+(** A point of a behavior. *)
+type world
+
+(** [world states loop i]: the behavior whose state number [k] is
+    [states.(k)], and that continues with the state number [loop] after the
+    last one; at the point [i]. *)
+val world : state array -> int -> int -> world
+
+(** The points after this one, this one included. *)
+val suffixes : world -> world list
+val current : world -> state
+val next : world -> world
+val index : world -> int
+
+(** The meaning of an identifier: a function of the meanings of its arguments
+    (which are functions of the point where they are evaluated) and of the
+    point. *)
+type meaning = Meaning of (meaning list -> world -> value)
+
+val constant : value -> meaning
+val variable : int -> meaning
+
+(** The expression is not supported, or not well-formed. *)
+exception Unsupported of string
+
+type interpretation = {
+    choose : value list -> value ;
+        (** the choice function of `CHOOSE`; its argument is sorted *)
+    symbol : string -> meaning ;  (** the meaning of `Opaque` identifiers *)
+    propositional : bool ;
+        (** Whether a sequent within the formula is read as the implication
+            from its facts to its conclusion, as the PTL back-end does.
+            Otherwise it is true for all values of what it declares. *)
+    rigid_variables : bool ;
+        (** Whether `NEW VARIABLE x` in a sequent within the formula declares
+            two constants, for `x` and for the symbol of `x'`, as the
+            first-order back-ends read it. *)
+}
+
+(** The values of the identifiers of a context, innermost first. *)
+type environment = meaning list
+
+(** [define i env df]: the meaning of the operator that is defined. *)
+val define : interpretation -> environment -> Expr.T.defn -> meaning
+
+val eval :
+    interpretation -> environment -> Expr.T.expr -> world -> value
+
+val holds :
+    interpretation -> environment -> Expr.T.expr -> world -> bool
+
+(** Whether an obligation is true at a point, for the given meanings of its
+    declarations: a visible fact is assumed there, or at all later points if
+    its time is `Always`. The definitions get their meanings from their
+    bodies. *)
+val obligation_holds :
+    interpretation -> meaning list -> Expr.T.sequent -> world -> bool
+
+(** The value of the goal of the obligation, or `TRUE` if an assumption is
+    false. *)
+val obligation_value :
+    interpretation -> meaning list -> Expr.T.sequent -> world -> value

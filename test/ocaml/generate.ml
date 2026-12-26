@@ -1,0 +1,222 @@
+(* Random expressions. See the interface. *)
+open Tlapm_lib
+module Deque = Util.Deque
+open Property
+open Expr.T
+
+module B = Builtin
+
+
+type identifier = {
+    level : int ;
+    arity : int ;
+    first_order : bool ;
+    max_argument : int ;
+}
+
+type scope = identifier option list
+
+let constant = { level = 0 ; arity = 0 ; first_order = false ; max_argument = 0 }
+let variable = { constant with level = 1 }
+
+
+let hint s: Util.hint = noprops s
+let apply b args = noprops (Apply (noprops (Internal b), args))
+
+let choose st xs = List.nth xs (Random.State.int st (List.length xs))
+let bool st = Random.State.bool st
+
+
+(* The indices of the identifiers that satisfy `p`. *)
+let identifiers scope p =
+    List.concat (List.mapi (fun k id -> match id with
+        | Some id when p id -> [(k + 1, id)]
+        | _ -> []) scope)
+
+
+let rec expr st scope ~level ~depth =
+    let sub ?(scope=scope) level = expr st scope ~level ~depth:(depth - 1) in
+    let atom () =
+        match identifiers scope (fun id -> id.arity = 0 && id.level <= level) with
+        | ids when ids <> [] && Random.State.int st 6 > 0 ->
+            noprops (Ix (fst (choose st ids)))
+        | _ ->
+            noprops (choose st [Internal B.TRUE; Internal B.FALSE; Num ("0", "")]) in
+    let bound = Some constant :: scope in
+    let domain level =
+        if bool st then No_domain
+        else Domain (noprops (SetEnum [sub level; sub level])) in
+    (* `=` does not take temporal formulas *)
+    let value = min level 2 in
+    let boolean = [
+        (3, fun () -> apply B.Eq [sub value; sub value]);
+        (1, fun () -> apply B.Neq [sub value; sub value]);
+        (2, fun () -> apply B.Conj [sub level; sub level]);
+        (2, fun () -> apply B.Disj [sub level; sub level]);
+        (1, fun () -> apply B.Implies [sub level; sub level]);
+        (1, fun () -> apply B.Equiv [sub level; sub level]);
+        (2, fun () -> apply B.Neg [sub level]);
+        (1, fun () -> noprops (List (And, [sub level; sub level; sub level])));
+        (1, fun () -> noprops (List (Or, [sub level; sub level])));
+        (1, fun () -> noprops (Quant (
+            (if bool st then Forall else Exists),
+            [(hint "b", Constant, domain value)], sub ~scope:bound level)));
+        ] in
+    let values = [
+        (1, fun () -> noprops (If (sub value, sub value, sub value)));
+        (1, fun () -> noprops (Case (
+            [(sub value, sub value); (sub value, sub value)],
+            if bool st then Some (sub value) else None)));
+        (1, fun () -> noprops (Choose (hint "b", None, sub ~scope:bound value)));
+        ] in
+    let applications =
+        match identifiers scope (fun id -> id.arity > 0 && id.level <= level) with
+        | [] -> []
+        | ids ->
+            [(5, fun () ->
+                let (n, id) = choose st ids in
+                let arg () = sub (min level id.max_argument) in
+                let args =
+                    if id.first_order then begin
+                        let ops = identifiers scope (fun id ->
+                            id.arity = 1 && id.level <= level) in
+                        let op =
+                            if ops <> [] && bool st then
+                                noprops (Ix (fst (choose st ops)))
+                            else
+                                operator st scope ~level:value
+                                    ~depth:(depth - 1) in
+                        op :: List.init (id.arity - 1) (fun _ -> arg ())
+                    end else
+                        List.init id.arity (fun _ -> arg ()) in
+                noprops (Apply (noprops (Ix n), args)))] in
+    let lets = [
+        (1, fun () ->
+            let e = body st scope ~level:value ~depth:(depth - 1) in
+            let d = noprops (Operator (hint "L", e)) in
+            let id = definition scope e in
+            if id.level > level then atom ()
+            else noprops (Let ([d], sub ~scope:(Some id :: scope) level)));
+        ] in
+    let modal = List.concat [
+        if level < 1 then [] else [
+            (2, fun () -> apply B.ENABLED [sub 2]);
+            ];
+        if level < 2 then [] else [
+            (4, fun () -> apply B.Prime [sub 1]);
+            (1, fun () -> apply B.UNCHANGED [sub 1]);
+            (1, fun () -> noprops (Sub (
+                (if bool st then Box else Dia), sub 2, sub 1)));
+            (1, fun () -> apply B.Cdot [sub 2; sub 2]);
+            ];
+        if level < 3 then [] else [
+            (3, fun () -> apply (B.Box true) [sub (choose st [1; 3])]);
+            (2, fun () -> apply B.Diamond [sub (choose st [1; 3])]);
+            (1, fun () -> apply B.Leadsto [sub 1; sub 1]);
+            (1, fun () -> noprops (Tsub (
+                (if bool st then Box else Dia), sub 2, sub 1)));
+            (1, fun () -> noprops (Fair (
+                (if bool st then Weak else Strong), sub 1, sub 2)));
+            ];
+        ] in
+    if depth = 0 || Random.State.int st 8 = 0 then
+        atom ()
+    else begin
+        let all = List.concat [boolean; values; applications; lets; modal] in
+        let total = List.fold_left (fun n (k, _) -> n + k) 0 all in
+        let rec pick n = function
+            | (k, f) :: rest -> if n < k then f () else pick (n - k) rest
+            | [] -> assert false in
+        pick (Random.State.int st total) all
+    end
+
+(* An expression in which the innermost identifier occurs in the scope of a
+modal operator, if the level allows it *)
+and modal_occurrence st scope ~level =
+    let p = noprops (Ix 1) in
+    let sub level = expr st scope ~level ~depth:1 in
+    let equal a b = apply B.Eq [a; b] in
+    let prime a = apply B.Prime [a] in
+    match level, Random.State.int st 4 with
+    | 0, _ -> equal p (sub 0)
+    | 1, 0 | _, 1 -> apply B.ENABLED [equal (prime (sub 1)) p]
+    | 1, _ -> apply B.ENABLED [equal (prime p) (sub 2)]
+    | 2, _ | 3, 0 -> equal (prime p) (sub 2)
+    | _, 2 -> apply (B.Box true) [equal p (sub 1)]
+    | _ -> noprops (Tsub (Box, sub 2, p))
+
+and operator st scope ~level ~depth =
+    let scope = Some constant :: scope in
+    let body =
+        if Random.State.int st 3 = 0 then modal_occurrence st scope ~level
+        else expr st scope ~level ~depth in
+    noprops (Lambda ([(hint "p", Shape_expr)], body))
+
+and body st scope ~level ~depth =
+    match Random.State.int st 4 with
+    | 0 -> expr st scope ~level ~depth
+    | 1 | 2 -> operator st scope ~level ~depth
+    | _ ->
+        let f = { constant with arity = 1 ; max_argument = 1 } in
+        noprops (Lambda (
+            [(hint "F", Shape_op 1); (hint "p", Shape_expr)],
+            expr st (Some constant :: Some f :: scope) ~level ~depth))
+
+(* Whether an argument of the operator can be under a modal operator. *)
+and has_modal scope e =
+    let found = ref false in
+    let visitor = object (self)
+        inherit [int] Expr.Visit.iter as super
+        method expr (((bound: int), cx) as scx) e =
+            match e.core with
+            | Internal b when B.is_modal b -> found := true
+            | Sub _ | Tsub _ | Fair _ -> found := true
+            | Ix n when n > Deque.size cx ->
+                begin match List.nth_opt scope (n - Deque.size cx - 1) with
+                | Some (Some id) when id.arity > 0 && id.max_argument < 2 ->
+                    found := true
+                | _ -> ()
+                end
+            | Apply (op, args) ->
+                self#expr scx op;
+                List.iter (self#expr scx) args
+            | _ -> super#expr (bound, cx) e
+    end in
+    visitor#expr (0, Deque.empty) e;
+    !found
+
+and definition scope e =
+    let (arity, first_order) = match e.core with
+        | Lambda (vs, _) -> (List.length vs, List.exists (fun (_, shp) ->
+            shp <> Shape_expr) vs)
+        | _ -> (0, false) in
+    (* the greatest level of what occurs in the body *)
+    let level = ref 0 in
+    let raise_to n = level := max n !level in
+    let visitor = object (self)
+        inherit [unit] Expr.Visit.iter as super
+        method expr (((), cx) as scx) e =
+            match e.core with
+            | Apply ({core = Internal B.ENABLED}, [a]) ->
+                raise_to 1;
+                let outer = !level in
+                self#expr scx a;
+                (* the levels above 1 are within ENABLED *)
+                level := min !level (max outer 1)
+            | Internal (B.Prime | B.StrongPrime | B.UNCHANGED | B.Cdot)
+            | Sub _ -> raise_to 2; super#expr scx e
+            | Internal (B.Box _ | B.Diamond | B.Leadsto | B.Actplus)
+            | Tsub _ | Fair _ -> raise_to 3; super#expr scx e
+            | Ix n when n > Deque.size cx ->
+                begin match List.nth_opt scope (n - Deque.size cx - 1) with
+                | Some (Some id) -> raise_to id.level
+                | _ -> ()
+                end
+            | Apply (op, args) ->
+                self#expr scx op;
+                List.iter (self#expr scx) args
+            | _ -> super#expr scx e
+    end in
+    visitor#expr ((), Deque.empty) e;
+    { level = !level ; arity ; first_order ;
+      max_argument = if first_order || has_modal scope e then 1 else 2 }

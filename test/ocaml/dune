@@ -1,0 +1,10 @@
+; Tests of the functions of tlapm on expressions, without back-ends.
+
+(tests
+ (names expr_test property_test)
+ (modules expr_test property_test generate semantics)
+ (flags
+  (:standard -w -7-9))
+ (deps
+  (glob_files_rec ../../library/*.tla))
+ (libraries tlapm_lib))

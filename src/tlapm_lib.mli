@@ -6,6 +6,7 @@ module Module = Module
 module Property = Property
 module Proof = Proof
 module Expr = Expr
+module Frontend = Frontend
 module Util = Util
 module Loc = Loc
 module Ctx = Ctx
