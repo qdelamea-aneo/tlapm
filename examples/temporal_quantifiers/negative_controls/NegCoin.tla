@@ -3,7 +3,7 @@
 (*   ProphecyOnly   the coin lands together with Toss.                         *)
 (*   StutterOnly    a step for Land exists, but the side is a guess.           *)
 (*   WrongStep      the prediction is for the step Toss instead of Show.       *)
-(*   OnlyAfterSide a side is shown only when a side is already shown.          *)
+(*   OnlyAfterSide  a side is shown only when a side is already shown.         *)
 EXTENDS CoinRefine
 
 THEOREM ProphecyOnly ==
@@ -19,13 +19,15 @@ THEOREM StutterOnly ==
   PROVE  High(c)!Next
 BY SideAssump DEF Low!Show, High!Next, High!Toss, High!Land, High!Show, High!Take, coinBar
 
-Q == INSTANCE AuxPredict WITH
-       Pi <- Side, C <- LAMBDA u, w : u = "ready" /\ w # "ready", P <- LAMBDA i, u, w : w = i
-THEOREM WrongStep == Low!Spec => \EE p : Q!Predict(x, p)
-<1>1. Q!Possible(x) => \EE p : Q!Predict(x, p)  BY Q!Prediction, AAElim
-<1>2. [Low!Next]_x => [x = "ready" /\ x' # "ready" => \E i \in Side : x' = i]_x
-  BY SideAssump DEF Low!Next, Low!Toss, Low!Show, Low!Take
-<1>3. Side # {}  BY SideAssump
+Q == INSTANCE AuxProphecy WITH
+       Values <- Side,
+       Uses   <- LAMBDA u, w : u = "ready" /\ w # "ready",
+       Good   <- LAMBDA i, u, w : w = i
+THEOREM WrongStep == Low!Spec => \EE p : Q!Prophecy(x, p)
+<1>1. Q!Possible(x) => \EE p : Q!Prophecy(x, p)  BY Q!ProphecyExists, AAElim
+<1>2. [Low!Next]_x => [Q!PossibleNext(x)]_x
+  BY SideAssump DEF Q!PossibleNext, Low!Next, Low!Toss, Low!Show, Low!Take
+<1>3. Q!PossibleInit  BY SideAssump DEF Q!PossibleInit
 <1>. QED BY <1>1, <1>2, <1>3, PTL DEF Low!Spec, Q!Possible
 
 THEOREM OnlyAfterSide == (\EE coin : High(coin)!Spec) => [][x' \in Side => x \in Side]_x

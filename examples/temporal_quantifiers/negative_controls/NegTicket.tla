@@ -32,13 +32,15 @@ THEOREM NoProphecy ==
   PROVE  High(h, n)!Next
 BY DEF Low!Print, High!Next, High!Print, High!Take, Low!Empty, High!Empty
 
-Q == INSTANCE AuxPredict WITH
-       Pi <- 0..9, C <- LAMBDA u, w : u = -1 /\ w # -1, P <- LAMBDA i, u, w : w = i
+Q == INSTANCE AuxProphecy WITH
+       Values <- 0..9,
+       Uses   <- LAMBDA u, w : u = -1 /\ w # -1,
+       Good   <- LAMBDA i, u, w : w = i
 THEOREM Unpredictable ==
-  ASSUME NEW VARIABLE last PROVE Low(last)!Spec => \EE p : Q!Predict(x, p)
-<1>1. Q!Possible(x) => \EE p : Q!Predict(x, p)  BY Q!Prediction, AAElim
-<1>2. [Low(last)!Next]_<<x, last>> => [x = -1 /\ x' # -1 => \E i \in 0..9 : x' = i]_x
-  BY DEF Low!Next, Low!Print, Low!Take, Low!Empty
-<1>3. 0..9 # {}  OBVIOUS
+  ASSUME NEW VARIABLE last PROVE Low(last)!Spec => \EE p : Q!Prophecy(x, p)
+<1>1. Q!Possible(x) => \EE p : Q!Prophecy(x, p)  BY Q!ProphecyExists, AAElim
+<1>2. [Low(last)!Next]_<<x, last>> => [Q!PossibleNext(x)]_x
+  BY DEF Q!PossibleNext, Low!Next, Low!Print, Low!Take, Low!Empty
+<1>3. Q!PossibleInit  BY DEF Q!PossibleInit
 <1>. QED BY <1>1, <1>2, <1>3, PTL DEF Low!Spec, Q!Possible
 ================================================================================
