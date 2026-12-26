@@ -558,17 +558,20 @@ let view (sq : E_t.sequent) : t =
 (* An assumption without translation is an arbitrary formula. It may be a
    formula of which nothing is known, not even that it is well-formed; then
    the proof of a fact that declares variables says nothing about their
-   values, and such facts are not sent. *)
+   values, and such facts are not sent. The number of the formula is not the
+   position of a hypothesis: the declaration NEW STATE s \in S has already a
+   parameter for s. *)
 let obligation (v : t) : C.obligation =
   let is_unknown = function
     | Unknown_assumption _ -> true
     | Nothing | Assumption _ | Proved _ | Omitted _ -> false in
   let unknown = Array.exists is_unknown v.contents in
+  let size = Array.length v.contents in
   let hypothesis p = function
     | Nothing | Omitted _ -> []
     | Assumption {usable ; formula} -> [C.Assumed (usable, formula)]
     | Unknown_assumption _ ->
-        [C.Assumed (false, C.TParam (C.PTemporal, C.Zero_nat, nat p))]
+        [C.Assumed (false, C.TParam (C.PTemporal, C.Zero_nat, nat (size + p)))]
     | Proved (_, _, C.Derived (_, C.Suc _, _, _)) when unknown -> []
     | Proved (_, _, hyp) -> [hyp] in
   C.Obligation

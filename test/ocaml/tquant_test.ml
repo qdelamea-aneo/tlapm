@@ -301,7 +301,8 @@ let () =
     let v0 = TVar (nat 0) in
     let about_variable = sequent [flex "h"; fact (ix 1)] (ix 3) in
     let derived_fact = Derived ([], nat 1, [v0], TVar (nat 1)) in
-    let unknown = Assumed (false, TParam (PTemporal, nat 0, nat 1)) in
+    (* the number of an unknown formula is not a position of the context *)
+    let unknown size p = Assumed (false, TParam (PTemporal, nat 0, nat (size + p))) in
     report "a hidden assumption is sent"
         (sent [flex "x"; fact ~vis:Hidden (ix 1)] = [Assumed (false, v0)]);
     report "a hidden proved fact is not sent"
@@ -309,12 +310,16 @@ let () =
     report "a proved fact about a variable"
         (sent [flex "x"; proved (fact about_variable)] = [derived_fact]);
     report "an assumed ASSUME NEW VARIABLE is an unknown assumption"
-        (sent [flex "x"; fact about_variable] = [unknown]);
+        (sent [flex "x"; fact about_variable] = [unknown 2 1]);
+    report "an unknown domain is not the parameter that it bounds"
+        (sent [flex "x"; fresh ~k:State ~dom:(Bounded (
+            app B.Cdot [ix 1; ix 1], Visible)) "s"; fact (ix 1)]
+        = [unknown 3 1; Assumed (true, TParam (PState, nat 0, nat 1))]);
     report "with an unknown assumption, facts about variables are not sent"
         (sent [flex "x"; fact ~vis:Hidden (app B.Cdot [ix 1; ix 1]);
             proved (fact (Expr.Subst.app_expr (Expr.Subst.shift 1) about_variable));
             proved (fact (ix 3))]
-        = [unknown; Derived ([], nat 0, [], v0)]);
+        = [unknown 4 1; Derived ([], nat 0, [], v0)]);
     report "a domain is an assumption" (List.for_all (fun vis ->
         sent [flex "x"; fresh ~dom:(Bounded (noprops (SetEnum [ix 1]), vis)) "c"]
         = [Assumed (vis = Visible, TOp (In,
