@@ -133,9 +133,9 @@ let rec pp_print_thf_atomic cx ff oe =
       (* FIXME Ad hoc trick that formats primed variables.
        * Would be cleaner to eliminate these beforehand *)
       let s =
-        match String.split_on_char '#' s with
-        | [ s ; "prime" ] -> primed (format_g s)
-        | _ ->
+        match Primed.base s with
+        | Some s -> primed (format_g s)
+        | None ->
             (* Allowing this would make the encoding unsound, as
              * Zipperposition may just take undeclared identifiers
              * for variables universally quantified on at top level. *)

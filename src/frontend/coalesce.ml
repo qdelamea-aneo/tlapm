@@ -356,7 +356,7 @@ let may_refer_to cx e pos =
 
 The name of a declaration identifies the declaration in the names of
 coalesced expressions (see above), in the symbol for a primed variable
-(`coalesce_primed_var`), and in several places of the back-ends. Different
+(`Primed.symbol`), and in several places of the back-ends. Different
 declarations of an obligation can have the same name, for example when a
 fact `ASSUME NEW x PROVE ...` is used where another `x` is declared.
 *)
@@ -458,18 +458,6 @@ let rename_with_kind cx e =
                 assert false  (* unexpected cases *)
     end in
     visitor#expr ((), cx) e
-
-
-let coalesce_primed_var cx index =
-    (* Append `"#prime"` to the identifier name. *)
-    let name =
-        let hyp = get_val_from_id cx index in
-        match hyp.core with
-        | Fresh (name, _, _, _) -> name.core
-        | Flex name -> name.core
-        | _ -> failwith "Expecting variable or constant but got a Fact or Def"
-        in
-    Printf.sprintf "%s" (name ^ "#prime")
 
 
 let has_free_parameter cx e =
@@ -601,14 +589,15 @@ class coalesce_modal_visitor = object (self)
                 | Flex _ -> true
                 | _ -> false)
                 ->
-            begin match (get_val_from_id cx n).core with
+            let hyp = get_val_from_id cx n in
+            begin match hyp.core with
             | Flex _ ->
                 (* the back-ends bind `x'` where they bind `x` *)
                 ()
             | _ ->
                 deps <- (Deque.size cx - n) :: deps
             end;
-            Opaque (coalesce_primed_var cx n) @@ e
+            Opaque (Primed.symbol (hyp_name hyp)) @@ e
         | Apply ({core = Internal (
                 Builtin.Prime | Builtin.StrongPrime
                 | Builtin.Box _ | Builtin.Diamond

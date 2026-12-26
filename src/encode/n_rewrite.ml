@@ -162,42 +162,30 @@ let elim_bounds sq =
 
 (* {3 Flex Elimination} *)
 
-let is_prime s =
-  let rgx = Str.regexp "#prime$" in
-  try
-    let _ = Str.search_forward rgx s 0 in
-    true
-  with Not_found ->
-    false
-
-let remove_prime s =
-  let rgx = Str.regexp "#prime$" in
-  Str.replace_first rgx "" s
-
-let mk_prime s =
-  s ^ "_prime"
+(* The name of the constant declared for `x'` next to the constant `x` *)
+let prime_name x =
+  x ^ "_prime"
 
 let elim_flex_visitor = object (self : 'self)
   inherit [unit] Expr.Visit.map as super
 
-  (* The declaration of the primed variable for the symbol `s` *)
-  method private primed scx s =
-    let s = mk_prime (remove_prime s) in
-    Deque.find ~backwards:true (snd scx) (fun h -> hyp_name h = s)
+  (* The declaration of the constant for `x'` *)
+  method private primed scx x =
+    Deque.find ~backwards:true (snd scx) (fun h -> hyp_name h = prime_name x)
 
   method expr scx oe =
+    let primed s = Option.map (self#primed scx) (Primed.base s) in
     match oe.core with
-    | Opaque s when is_prime s ->
-        begin match self#primed scx s with
-        | Some (n, _) -> Ix (n + 1) %% []
+    | Opaque s ->
+        begin match primed s with
+        | Some (Some (n, _)) -> Ix (n + 1) %% []
         (* The symbol for `P'`, where `P` is a declared state operator and
            not a variable, remains a symbol of its own. *)
-        | None -> oe
+        | Some None | None -> oe
         end
     (* With arguments, the symbol would be a function of the values of the
        arguments, which is not known for a declared operator. *)
-    | Apply ({ core = Opaque s }, _)
-      when is_prime s && Option.is_none (self#primed scx s) ->
+    | Apply ({ core = Opaque s }, _) when primed s = Some None ->
         error ~at:oe "Unsupported primed operator with arguments"
     | _ -> super#expr scx oe
 
@@ -209,7 +197,7 @@ let elim_flex_visitor = object (self : 'self)
 
       | Some ({ core = Flex v } as h, hs) ->
           let h1 = Fresh (v, Shape_expr, Constant, Unbounded) @@ h in
-          let v' = mk_prime v.core %% [] in
+          let v' = prime_name v.core %% [] in
           let h2 = Fresh (v', Shape_expr, Constant, Unbounded) %% [] in
           let scx = Visit.adj scx h1 in
           let sub = Subst.bump sub in

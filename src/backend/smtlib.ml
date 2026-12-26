@@ -192,9 +192,9 @@ let rec pp_apply cx ff op args =
           (* FIXME This code formats primed variables.
            * Would be cleaner to eliminate these beforehand *)
           let s =
-            match String.split_on_char '#' s with
-            | [ s ; "prime" ] -> primed (format_smt s)
-            | _ -> s
+            match Primed.base s with
+            | Some s -> primed (format_smt s)
+            | None -> s
           in
           pp_print_string ff (format_smt s)
       | _ ->
