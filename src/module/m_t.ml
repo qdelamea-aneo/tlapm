@@ -117,17 +117,17 @@ let hyps_of_modunit
         [Defn (df, wd, vis, ex) @@ mu]
     (* The facts that stand for axioms, theorems and module-level `USE`
     facts are valid formulas, not assumptions about the current behavior:
-    they get the property `Expr.Tquant.derived` (used by the rules for
+    they get the property `Expr.Provenance.derived` (used by the rules for
     temporal quantifiers). *)
     | Axiom (None, e) ->
-        [Expr.Tquant.mark_derived (Fact (e, Hidden, Always) @@ mu)]
+        [Expr.Provenance.mark_derived (Fact (e, Hidden, Always) @@ mu)]
     | Axiom (Some nm, e) -> [
             Defn (
                 Operator (nm, e) @@ mu,
                 User,
                 Visible,
                 Export) @@ mu;
-            Expr.Tquant.mark_derived (Fact (
+            Expr.Provenance.mark_derived (Fact (
                 Ix 1 @@ mu,
                 Hidden,
                 Always) @@ mu)]
@@ -150,7 +150,7 @@ let hyps_of_modunit
             (drop sq naxs) in
         match nm with
         | None ->
-            [Expr.Tquant.mark_derived (Fact (
+            [Expr.Provenance.mark_derived (Fact (
                 exprify_sequent sq @@ mu,
                 Hidden,
                 Always) @@ mu)]
@@ -162,7 +162,7 @@ let hyps_of_modunit
                 User,
                 Visible,
                 Export) @@ mu;
-            Expr.Tquant.mark_derived (Fact (
+            Expr.Provenance.mark_derived (Fact (
                 Ix 1 @@ mu,
                 Hidden,
                 Always) @@ mu)]
@@ -170,7 +170,7 @@ let hyps_of_modunit
     | Mutate (`Use _, us) ->
         List.mapi begin
             fun n f ->
-                Expr.Tquant.mark_derived (Fact (
+                Expr.Provenance.mark_derived (Fact (
                     app_expr (shift n) f,
                     Visible,
                     Always) @@ mu)

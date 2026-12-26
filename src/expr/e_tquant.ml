@@ -32,41 +32,12 @@ module B = Builtin
 module Dq = Deque
 module Subst = E_subst
 module Fmt = E_fmt
+open E_provenance
 
 module IntSet = Set.Make (struct
   type t = int
   let compare (a : int) (b : int) = Stdlib.compare a b
 end)
-
-
-(****************************************************************************)
-(* Provenance of facts                                                      *)
-(****************************************************************************)
-
-(* A `Fact` hypothesis carries this property when it stands for something
-   that has been PROVED from the hypotheses that precede it (a theorem, a
-   proved step, a fact cited in `BY` / `USE` for which a proof obligation
-   exists), as opposed to an ASSUMPTION (hypothesis of a theorem or of a
-   step, `HAVE`, `CASE`, `PICK`, ...).
-
-   Invariant: if a behavior satisfies all the facts WITHOUT this property
-   that precede a fact with the property, then it satisfies that fact too
-   (provided the other obligations of the proof are valid).
-
-   The property is assigned in `Module.T.hyps_of_modunit`,
-   `Module.Gen.generate` and `Proof.Gen`, and nowhere else.  Losing it is
-   harmless (the fact is then treated as an assumption). *)
-let derived : unit pfuncs = Property.make "Expr.Tquant.derived"
-
-let mark_derived (h : hyp) : hyp =
-  match h.core with
-  | Fact _ -> assign h derived ()
-  | _ -> h
-
-let is_derived (h : hyp) : bool =
-  match h.core with
-  | Fact _ -> has h derived
-  | _ -> false
 
 
 (****************************************************************************)
@@ -2800,11 +2771,6 @@ let%test_module "Expr.Tquant" = (module struct
     && (match check Method.AAIntro (aai_obligation (fun h -> h)) with
         | Accepted _ -> false
         | Refused _ -> true)
-
-  let%test "the property derived is only for facts" =
-    is_derived (mark_derived (fact x))
-    && not (is_derived (fact x))
-    && not (is_derived (mark_derived (variable "x")))
 
   let%test "an action-level assumption makes AAIntro refuse" =
     let sq = aai_obligation mark_derived in

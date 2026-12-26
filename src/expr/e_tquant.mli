@@ -8,21 +8,6 @@ open Property
 open E_t
 
 
-(** {2 Provenance of facts} *)
-
-(** Property of the `Fact` hypotheses that stand for something PROVED from
-    the hypotheses before them (theorems, proved steps, facts cited in `BY`
-    or `USE`), as opposed to assumptions.  It must only be assigned where
-    such a hypothesis is created. *)
-val derived : unit pfuncs
-
-(** [mark_derived h] is [h] with the property [derived] if [h] is a `Fact`,
-    and [h] otherwise. *)
-val mark_derived : hyp -> hyp
-
-val is_derived : hyp -> bool
-
-
 (** {2 The rules} *)
 
 type verdict =

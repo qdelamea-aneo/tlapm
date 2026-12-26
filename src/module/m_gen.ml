@@ -73,8 +73,8 @@ let rec generate cx m =
                 let mu = { mu with core = Theorem (nm, sq, naxs, prf, prf_orig, summ) } in
                 let he = if nm = None then exprify_sequent sq else Ix 1 in
                 (* the theorem as a fact for what follows: proved, hence
-                   `derived` (see `Expr.Tquant`) *)
-                let cx = Deque.snoc cx (Expr.Tquant.mark_derived
+                   `derived` (see `Expr.Provenance`) *)
+                let cx = Deque.snoc cx (Expr.Provenance.mark_derived
                     (Fact (he @@ mu, Hidden, Always) @@ mu)) in
                   mu :: visit cx mus
           | Submod m ->

@@ -1037,14 +1037,28 @@ module LevelComparison: sig
 end
 
 
-(* Checked proof rules for the temporal quantifiers `\EE` and `\AA`. *)
-module Tquant: sig
+(* What has been assumed, and what has been proved. *)
+module Provenance: sig
     open Property
     open T
 
     val derived: unit pfuncs
     val mark_derived: hyp -> hyp
     val is_derived: hyp -> bool
+
+    type assumption = {
+        cx: ctx;
+        formula: expr;
+        origin: hyp;
+    }
+    val assumptions: hyp Deque.dq -> assumption list
+end
+
+
+(* Checked proof rules for the temporal quantifiers `\EE` and `\AA`. *)
+module Tquant: sig
+    open Property
+    open T
 
     type verdict =
         | Accepted of string

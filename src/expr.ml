@@ -21,4 +21,5 @@ module Levels = E_levels
 module Action = E_action
 module SubstOp = E_substitutive
 module LevelComparison = E_level_comparison
+module Provenance = E_provenance
 module Tquant = E_tquant
