@@ -36,10 +36,7 @@ THEOREM \EE h : [](h = 0) /\ [](h = 1) BY T!EEIntro
 THEOREM (\EE h : [](h = 0) /\ [](h = x)) => [](x = 1) BY T!EEElim
 THEOREM \AA h : [](h = 0) BY T!AAIntro
 THEOREM (\AA h : [](h = 0) \/ [](x = 0)) => [](x = 1) BY T!AAElim
-THEOREM \EE h : h = 0 /\ [][h' = h + 1]_x BY T!EEHistory
-THEOREM \EE t : t = FALSE /\ [][t' = ~t]_t /\ []<><<t' = t>>_t BY T!EEClock
-THEOREM \EE t : t = FALSE /\ [][t' = ~t /\ t]_<<t, x>> /\ []<><<t' = ~t>>_t
-  BY T!EEPace
-THEOREM \EE p : [](p = 0) /\ [](p = 1) BY T!EEProphecy
+THEOREM \AA v : \EE c, t : c = 0 /\ [](v = t[c]) /\ [](c = 1) BY T!EETrace
+THEOREM \AA v, k : \EE s : s = k /\ []<><<s = 0>>_s /\ [](v = 0) BY T!EEInsert
 ====
-stderr: 23/47 obligations failed
+stderr: 21/47 obligations failed

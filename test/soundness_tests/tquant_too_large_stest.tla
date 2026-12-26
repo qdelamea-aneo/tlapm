@@ -1,11 +1,10 @@
----- MODULE tquant_history_too_large_stest ----
+---- MODULE tquant_too_large_stest ----
 (* A rule step on a formula that is too large to be expanded must be
    refused, whatever the way in which the check is given up (size limit
    or internal timeout).
 
-   The theorem is false: a step that changes x would have to satisfy
-   h' = IF h' = 0 THEN 1 ELSE 0, which no value of h' does.  So the
-   formula holds only for the behaviors in which x never changes. *)
+   The theorem is false: the conclusion requires that h is constant and
+   equal to <<x, y>> (in nested tuples), and x may change. *)
 EXTENDS TLAPS
 VARIABLES x, y
 D0 == <<x, y>>
@@ -50,6 +49,7 @@ D38 == <<D37, D37>>
 D39 == <<D38, D38>>
 D40 == <<D39, D39>>
 
-THEOREM \EE h : (h = D40) /\ [][x' # x /\ h' = (IF h' = 0 THEN 1 ELSE 0)]_<<h, x>>
-BY EEHistory
+THEOREM ASSUME NEW VARIABLE z, [](z = D40)
+        PROVE  \EE h : [](h = D40) /\ [][FALSE]_h
+BY EEIntro
 ====
