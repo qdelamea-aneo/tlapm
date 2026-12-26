@@ -542,9 +542,11 @@ class virtual ['s] level_computation = object (self : 'self)
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
             check_arg_level "'" arg arg_level 1;
-            let level_info = make_level_info_arity 2 1 in
-                (* the level of a primed expression is 2
-                (so independent of level parameters of `arg`) *)
+            (* The level of a primed expression is 2 (so independent of level
+            parameters of `arg`). `arg` can be the name of an operator, after
+            the prime of an application has been distributed. *)
+            let arity = List.length (get_level_weights arg_) in
+            let level_info = make_level_info_arity 2 arity in
             let new_apply = Apply (op_, [arg_]) in
             let new_e = new_apply @@ e in
             assign new_e exprlevel level_info
@@ -556,8 +558,9 @@ class virtual ['s] level_computation = object (self : 'self)
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
             check_arg_level "'" arg arg_level 1;
-            let level_info = make_level_info_arity 2 1 in
-                (* level is independent of level parameters of `arg` *)
+            (* level is independent of level parameters of `arg` *)
+            let arity = List.length (get_level_weights arg_) in
+            let level_info = make_level_info_arity 2 arity in
             let new_apply = Apply (op_, [arg_]) in
             let new_e = new_apply @@ e in
             assign new_e exprlevel level_info

@@ -34,9 +34,7 @@ val unmark_constants : ctx -> expr -> expr
 val coalesce : ctx -> expr -> expr
 
 (** Put the kind of each declaration, or the level of the definition, in its
-    name. To be done first: after the primes have been distributed (see
-    `Symbol_commute`), a prime can stand on the name of an operator, and the
-    levels cannot be computed any more. *)
+    name. *)
 val rename_with_kind : ctx -> expr -> expr
 
 (** [may_refer_to cx e pos]: whether the expression [e] may depend on the

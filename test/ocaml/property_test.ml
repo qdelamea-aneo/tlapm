@@ -996,7 +996,11 @@ let fingerprints st =
         let fingerprint sq = Backend.Fingerprints.fingerprint {
             Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
             kind = Ob_main } in
-        if fingerprint sq <> fingerprint sq' then Vacuous
+        let edited = match fingerprint sq' with
+            | fingerprint -> Some fingerprint
+            (* incorrect level or number of arguments *)
+            | exception Failure _ -> None in
+        if Some (fingerprint sq) <> edited then Vacuous
         else begin
             let g = Meaning (fun _ _ -> raise (Unsupported "G")) in
             let valid sq =
