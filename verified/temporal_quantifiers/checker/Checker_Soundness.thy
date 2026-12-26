@@ -231,7 +231,7 @@ proof (induction es G rule: ee_instance.induct)
   then have "holds \<xi> (replace 0 e G) \<sigma>" using "2.IH" "2.prems"(2) by blast
   then have "holds \<xi> G (Ins 0 (state_of \<xi> e \<circ> \<sigma>) \<sigma>)" by (simp only: allowed_sound[OF e])
   then show ?case unfolding holds_EE using stut_refl by blast
-qed (auto simp: regroup_holds)
+qed simp_all
 
 lemma aa_instance_sound: "aa_instance es G = Some F \<Longrightarrow> holds \<xi> G \<sigma> \<Longrightarrow> holds \<xi> F \<sigma>"
 proof (induction es G rule: aa_instance.induct)
@@ -242,7 +242,7 @@ proof (induction es G rule: aa_instance.induct)
     using "2.prems"(2) stut_refl[of \<sigma>] holds_AA[of \<xi> G \<sigma>] unfolding mk_AA_def by blast
   then have "holds \<xi> (replace 0 e G) \<sigma>" by (simp only: allowed_sound[OF e])
   then show ?case using "2.IH"[OF e F] by blast
-qed (auto simp: regroup_holds)
+qed simp_all
 
 
 subsection \<open>The rules\<close>
@@ -274,10 +274,12 @@ lemma EEIntro_sound:
   shows "holds \<xi> g \<sigma>"
 proof -
   from chk obtain F where F: "ee_instance es g = Some F"
-    and av: "list_all (\<lambda>c. among c (available \<Gamma> as)) (conjuncts F)"
+    and av: "list_all (\<lambda>c. among c (map regroup (available \<Gamma> as))) (conjuncts (regroup F))"
     by (auto simp: Let_def split: option.splits)
-  have "holds \<xi> F \<sigma>"
-    using among_all[OF av available_sound[OF D \<sigma> as]] by (simp only: conjuncts_sound)
+  have "all_hold \<xi> (map regroup (available \<Gamma> as)) \<sigma>"
+    using available_sound[OF D \<sigma> as] by (simp add: all_hold_def regroup_holds)
+  then have "holds \<xi> (regroup F) \<sigma>" using among_all[OF av] by (simp only: conjuncts_sound)
+  then have "holds \<xi> F \<sigma>" by (simp only: regroup_holds)
   with F show ?thesis by (rule ee_instance_sound)
 qed
 
@@ -417,11 +419,12 @@ lemma AAElim_sound:
     and D: "derived_facts_ok \<xi> \<Gamma>" and \<sigma>: "satisfies_assumptions \<xi> \<Gamma> \<sigma>" and as: "all_hold \<xi> as \<sigma>"
   shows "holds \<xi> g \<sigma>"
 proof -
-  from chk obtain a F where a: "a \<in> set (available \<Gamma> as)" and F: "aa_instance es a = Some F" "same F g"
+  from chk obtain a F where a: "a \<in> set (available \<Gamma> as)" and F: "aa_instance es a = Some F"
+    "same (regroup F) (regroup g)"
     by (auto simp: list_ex_iff split: option.splits)
   have "holds \<xi> a \<sigma>" using available_sound[OF D \<sigma> as] a by (simp add: all_hold_def)
   with F(1) have "holds \<xi> F \<sigma>" by (rule aa_instance_sound)
-  then show ?thesis by (simp only: same_holds[OF F(2)])
+  then show ?thesis using same_holds[OF F(2)] by (simp only: regroup_holds)
 qed
 
 

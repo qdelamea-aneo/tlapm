@@ -132,19 +132,18 @@ fun lifts :: "nat \<Rightarrow> tm \<Rightarrow> tm" where
   "lifts 0 F = F"
 | "lifts (Suc k) F = lift 0 (lifts k F)"
 
-text \<open>\<open>F[e\<^sub>1/x\<^sub>1, \<dots>, e\<^sub>k/x\<^sub>k]\<close>, if the \<open>e\<^sub>i\<close> are state functions and the replacement is allowed.
-  Conjunctions and disjunctions are regrouped (\<open>regroup\<close>).\<close>
+text \<open>\<open>F[e\<^sub>1/x\<^sub>1, \<dots>, e\<^sub>k/x\<^sub>k]\<close>, if the \<open>e\<^sub>i\<close> are state functions and the replacement is allowed.\<close>
 
 definition allowed :: "tm \<Rightarrow> tm \<Rightarrow> bool"
   where "allowed e F \<longleftrightarrow> level e \<le> 1 \<and> replaceable 0 e F"
 
 fun ee_instance :: "tm list \<Rightarrow> tm \<Rightarrow> tm option" where
-  "ee_instance [] F = Some (regroup F)"
+  "ee_instance [] F = Some F"
 | "ee_instance (e # es) (TEE F) = (if allowed e F then ee_instance es (replace 0 e F) else None)"
 | "ee_instance (e # es) _ = None"
 
 fun aa_instance :: "tm list \<Rightarrow> tm \<Rightarrow> tm option" where
-  "aa_instance [] F = Some (regroup F)"
+  "aa_instance [] F = Some F"
 | "aa_instance (e # es) (TNot (TEE (TNot F))) =
      (if allowed e F then aa_instance es (replace 0 e F) else None)"
 | "aa_instance (e # es) _ = None"
@@ -211,12 +210,13 @@ text \<open>
   One rule, for one reading \<open>(as, g)\<close> of the goal.  Every rule also requires that the quantified formula is
   well-formed: \<open>wf 0 g\<close> for a goal, \<open>wf 0 a\<close> for a fact.  Then its \<open>\<exists>\<exists>\<close> are those of equation (49), by the theorem
   \<open>denotes_EE\<close>.  For an ill-formed formula, a statement about \<open>eval\<close> would say nothing about TLA+.
+  An instance is compared with the facts and with the goal after \<open>regroup\<close>.
 \<close>
 
 fun check_reading :: "rule \<Rightarrow> hyp list \<Rightarrow> tm list \<times> tm \<Rightarrow> bool" where
   "check_reading (EEIntro es) \<Gamma> (as, g) =
      (wf 0 g \<and> (case ee_instance es g of None \<Rightarrow> False | Some F \<Rightarrow>
-        (let av = available \<Gamma> as in list_all (\<lambda>c. among c av) (conjuncts F))))"
+        (let av = map regroup (available \<Gamma> as) in list_all (\<lambda>c. among c av) (conjuncts (regroup F)))))"
 | "check_reading (EEIntroFrom es) \<Gamma> (as, g) =
      (wf 0 g \<and> (case ee_body (length es) g of None \<Rightarrow> False | Some F \<Rightarrow>
         list_all (\<lambda>e. level e \<le> 1) es \<and> list_all (wf 0) (assumptions \<Gamma>) \<and>
@@ -240,7 +240,8 @@ fun check_reading :: "rule \<Rightarrow> hyp list \<Rightarrow> tm list \<times>
                list_ex (\<lambda>(fs, f). same c f \<and>
                  list_all (\<lambda>h. among h fs \<or> outside av k h) hs) (readings F))) (sequents \<Gamma>)))"
 | "check_reading (AAElim es) \<Gamma> (as, g) =
-     list_ex (\<lambda>a. case aa_instance es a of None \<Rightarrow> False | Some F \<Rightarrow> wf 0 a \<and> same F g) (available \<Gamma> as)"
+     list_ex (\<lambda>a. case aa_instance es a of None \<Rightarrow> False | Some F \<Rightarrow> wf 0 a \<and> same (regroup F) (regroup g))
+       (available \<Gamma> as)"
 | "check_reading TraceAxiom \<Gamma> (as, g) = same g trace_formula"
 | "check_reading InsertAxiom \<Gamma> (as, g) = same g insert_formula"
 

@@ -199,8 +199,11 @@ let find (rq : request) (ob : obligation) : rule option =
 
 let closest (hyps : hyp list) (ants : tm list) (g : tm) =
   let av = available hyps ants in
+  let regrouped = List.map regroup av in
   let missing es = match ee_instance es g with
-    | Some f -> Some (es, List.filter (fun c -> not (among c av)) (conjuncts f))
+    | Some f ->
+        Some (es, List.filter (fun c -> not (among c regrouped))
+                    (conjuncts (regroup f)))
     | None -> None in
   let better a b = match a, b with
     | Some (_, m), Some (_, m') when List.length m' < List.length m -> b

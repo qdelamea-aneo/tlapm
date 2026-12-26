@@ -30,5 +30,19 @@ THEOREM ASSUME F7(st, st \/ x = 3) PROVE \EE b, c : F7(b, c)
 BY EEIntro
 THEOREM ASSUME \AA b : (F1(b) => F4(b)) PROVE F1(st) => F4(st)
 BY AAElim
+(* fairness of an action that is a conjunction *)
+F8(b) == WF_<<x, s>>(x = 1 /\ b /\ x' = 2 /\ s' = s)
+F9(b) == \/ b
+         \/ <><<x = 1 /\ x' = 2>>_x /\ []<>(x = 1 \/ (b \/ x = 2))
+THEOREM ASSUME F8(s) PROVE \EE b : F8(b)
+BY EEIntro
+THEOREM ASSUME F8(st) PROVE \EE b : F8(b)
+BY EEIntro
+THEOREM ASSUME F9(st) PROVE \EE b : F9(b)
+BY EEIntro
+THEOREM ASSUME F9(ds) PROVE \EE b : F9(b)
+BY EEIntro
+THEOREM ASSUME \AA b : F8(b) PROVE F8(st)
+BY AAElim
 ====
 stderr: All [0-9]+ obligations proved

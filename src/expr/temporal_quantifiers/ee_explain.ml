@@ -493,7 +493,8 @@ let aaelim pr ~gave_up hyps rs : string =
           match matching k (Option.to_list (body aa_body k a)) [g] with
           | Some es when aa_instance es a = None -> bad_witness pr xs es
           | Some es when not (wf (nat 0) a)
-                      && Option.fold ~none:false ~some:(same g) (aa_instance es a) ->
+                      && Option.fold ~none:false ~some:(fun f -> same (regroup f) (regroup g))
+                           (aa_instance es a) ->
               Option.value (bad_formula pr ~stutter:false "the fact" a) ~default:""
           | _ ->
               sprintf "the goal %s is not an instance of the body of %s, with \
