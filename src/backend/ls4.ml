@@ -6,10 +6,14 @@
 
 (** LS4 backend *)
 
+open Ext
 open Format
+open Fmtutil
+open Tla_parser
 open Property
 
 open Expr.T
+open Expr.Subst
 open Proof.T
 
 module B = Builtin

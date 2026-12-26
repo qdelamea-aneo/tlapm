@@ -589,6 +589,8 @@ and pp_print_sequent_inner cx ff sq = match Deque.front sq.context with
         | FreshTuply _ -> assert false  (* unexpected case *)
     end
 
+type obx = obligation * string list * int * int
+
 let thy_header ?(verbose=true) modname oc =
   Printf.fprintf oc "(* automatically generated -- do not edit manually *)\n";
   Printf.fprintf oc "theory %s imports Constant Zenon begin\n" modname;
@@ -611,7 +613,7 @@ let thy_header ?(verbose=true) modname oc =
     Printf.fprintf oc "  \"%s\" :: " p;
     if arity > 0 then begin
       Printf.fprintf oc "\"[c";
-      for _ = 2 to arity do Printf.fprintf oc ",c" done;
+      for i = 2 to arity do Printf.fprintf oc ",c" done;
       Printf.fprintf oc "] => c\"\n";
     end else
       Printf.fprintf oc "c\n";

@@ -1533,6 +1533,15 @@ and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing
   then [Recursives [convert_recursive_decl xml] |> attach_props xml.node; definition]
   else [definition]
 
+(** This type is redundant with the below TheoremNode type and its conversion
+    does not need to be handled. Probably the SANY XML exporter should be
+    refactored to combine these two types. The only difference is that this
+    type contains the name of the theorem, like in THEOREM thm == expr, while
+    the other does not.
+*)
+and convert_theorem_def_node (theorem_def_node : Xml.theorem_def_node) : Module.T.modunit =
+  todo "TheoremDefNode" "" theorem_def_node.node.location
+
 (** Converts theorem nodes. Oddly, SANY has two different theorem node types
     containing identical information except TheoremDefNode contains the name
     and TheoremNode does not. TLAPM's theorem node construction has some

@@ -115,6 +115,11 @@ let%test_module _ = (module struct
       Loc.stop = Loc.dummy }
 
   let stm x = Util.locate x stloc
+  let st = stm ()
+
+  let nullary what op =
+    Definition (Operator (what @@ st, Apply (Internal op @@ st, []) @@ st)
+      @@ st, Builtin, Visible, Export) @@ st
 
   let create_test_case ls =
     List.fold_left begin
