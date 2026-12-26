@@ -23,6 +23,11 @@ val defn : defn -> defn -> bool
 val sequent : sequent -> sequent -> bool
 val hyp : hyp -> hyp -> bool
 
+(** Equality of definitions that makes them interchangeable, also for the names
+    of their subexpressions: labels, the names of `LET` definitions, and the
+    order of the components of records are compared too. *)
+val same_text : defn -> defn -> bool
+
 
 (** Whether two free identifiers correspond to each other. [~depth] is the
     number of declarations around the occurrences within the expressions that

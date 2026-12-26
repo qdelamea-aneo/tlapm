@@ -22,6 +22,11 @@ type origin = {
 (** Property of the units of a flattened module. *)
 val origin_prop : origin Property.pfuncs
 
+(** Property of the assumptions and theorems that come from a `LOCAL INSTANCE`:
+    their names are not visible in the modules that instantiate the module that
+    contains it.  (A definition says itself that it is local.) *)
+val local_prop : unit Property.pfuncs
+
 (** The origin of a module that extends nothing. *)
 val root : string -> origin
 
@@ -41,11 +46,18 @@ val add : 'a names -> origin -> exported:bool -> string -> 'a -> 'a names
 (** The meaning that a module itself gives to a name. *)
 val own : 'a names -> origin -> string -> 'a option
 
+(** The names that the module with this identifier exports. *)
+val exported : 'a names -> string -> (string * 'a) list
+
 (** All meanings of a name, in all modules. *)
 val all : 'a names -> string -> 'a list
 
 (** [visible names origin name]: the meanings of [name] in the nearest scope
     that has one: the module itself, then the modules it extends, then the
-    enclosing module.  Several different ones are an ambiguity, which only
-    the caller can resolve, because it knows whether they are equal. *)
-val visible : 'a names -> origin -> string -> 'a list
+    enclosing module.  Several different ones are an ambiguity, which only the
+    caller can resolve, because it knows whether they are equal.
+    [accessible ~inside id x] says whether the meaning [x] in the module [id]
+    counts for a name that is written in the submodules [inside]. *)
+val visible :
+  ?accessible:(inside:string list -> string -> 'a -> bool) ->
+  'a names -> origin -> string -> 'a list

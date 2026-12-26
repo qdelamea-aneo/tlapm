@@ -15,6 +15,10 @@ let origin_prop : origin pfuncs =
   Property.make
     ~uuid:"5b1c7a52-6a0e-4f6b-9d5e-2f0f6f1a9c34" "Module.Scope.origin"
 
+let local_prop : unit pfuncs =
+  Property.make
+    ~uuid:"8d6a2a0e-3c1b-4a53-9a7f-6f0f2f7f2b11" "Module.Scope.local"
+
 let root id = { id ; extends = [] ; parent = None }
 
 (* `!` does not occur in the name of a module. *)
@@ -35,24 +39,34 @@ let add names origin ~exported name x =
 let own names origin name =
   Option.map fst (Sm.find_opt origin.id (modules names name))
 
+let exported names id =
+  Sm.fold (fun name modules found ->
+      match Sm.find_opt id modules with
+      | Some (x, true) -> (name, x) :: found
+      | _ -> found) names []
+
 let all names name =
   List.map (fun (_, (x, _)) -> x) (Sm.bindings (modules names name))
 
-let visible names origin name =
+let visible ?(accessible = fun ~inside:_ _ _ -> true) names origin name =
   let modules = modules names name in
-  let rec scope origin =
-    match Sm.find_opt origin.id modules with
+  let rec scope inside origin =
+    let find id =
+      match Sm.find_opt id modules with
+      | Some (x, _) as found when accessible ~inside id x -> found
+      | _ -> None in
+    match find origin.id with
     | Some (x, _) -> [x]
     | None ->
         let extended = List.filter_map (fun id ->
-            match Sm.find_opt id modules with
+            match find id with
             | Some (x, true) -> Some x
             | _ -> None) origin.extends in
         match extended, origin.parent with
-        | [], Some parent -> scope parent
+        | [], Some parent -> scope (origin.id :: inside) parent
         | xs, _ -> List.sort_uniq compare xs
   in
-  if Sm.is_empty modules then [] else scope origin
+  if Sm.is_empty modules then [] else scope [] origin
 
 
 let%test_module _ = (module struct
@@ -78,5 +92,10 @@ let%test_module _ = (module struct
   let%test "two modules export the name" = visible names main "Q" = [3 ; 4]
   let%test "a submodule sees the enclosing module" =
     visible names inner "R" = [5] && visible names inner "P" = [1]
+  let%test "but not what comes after it" =
+    visible names inner "R"
+      ~accessible:(fun ~inside _ x -> inside <> ["Main!Inner"] || x < 5) = []
+  let%test "what a submodule extends hides the enclosing module" =
+    visible names { inner with extends = ["M2"] } "Q" = [4]
   let%test "unknown name" = visible names main "S" = []
 end)
