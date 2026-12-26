@@ -89,12 +89,6 @@ let box_closure cx e =
   visitor#expr ((good,true), cx) e ;
   !good
 
-let diamond_closure cx e =
-  let good = ref true in
-  visitor#expr ((good,false), cx) e ;
-  !good
-
-
 (* we should generate box-level here using a expr-visitor and replacing
  * facts (with the known cost of duplicating the context for each
  * sequent. The steps are as follows:

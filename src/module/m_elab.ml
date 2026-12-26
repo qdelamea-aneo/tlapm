@@ -15,7 +15,6 @@ open Proof.T
 open M_t
 
 
-(* let debug = Printf.eprintf *)
 
 
 (******************************************************************************)
@@ -837,7 +836,6 @@ let rec normalize mcx cx m =
   let prefix = ref Deque.empty in
   let emit mu = prefix := Deque.snoc !prefix mu in
   let gencx = cx in
-  (* let submod_obs: Proof.T.obligation list ref = ref [] in *)
   let rec spin mcx cx = function
     | [] -> cx
     | (mu, is_anon) :: mus ->
@@ -902,14 +900,6 @@ let rec normalize mcx cx m =
                     (exprify_sequent sq @@ mu)
                     (Proof.Fmt.pp_print_proof (cx, Ctx.dot))
                     pf;
-            (*let pf =
-            let visitor1 = object
-            inherit [unit] Proof.Visit.map as proofer
-            inherit Expr.Constness.const_visitor
-            method proof scx pf = proofer#proof scx pf
-            end
-            in
-            visitor1#proof ((),cx) pf in*)
             let pf = anon#mproof mcx ([], cx) pf in
             (* comment this condition check to generate proofs for
             all modules, including submodules, even when the parser
@@ -1007,25 +997,6 @@ let rec normalize mcx cx m =
               let (_, sq) = anon#msequent mcx ([], cx) sq in
               let (_, sq) = const_visitor#sequent ((),cx) sq in
               let pf = map_proof cx nm sq pf mu m in
-              (* we apply it later to obligations so we can skip the proofs
-               * themselves *)
-              (*
-                let pf =
-                let visitor = object
-                  inherit [unit] Proof.Visit.map as proofer
-                  inherit Expr.Constness.const_visitor
-                  method proof scx pf = proofer#proof scx pf
-                end
-                in
-                visitor#proof ((),cx) pf in
-              let pf =
-                let visitor = object
-                  inherit [unit] Proof.Visit.map as proofer
-                  inherit Expr.Leibniz.leibniz_visitor
-                  method proof scx pf = proofer#proof scx pf
-                end
-                in
-                visitor#proof ((),cx) pf in *)
               let mu = Theorem (nm, sq, naxs, pf, pf_orig, summ) @@ mu in
               continue mcx cx mu "Theorem"
             end
@@ -1035,8 +1006,6 @@ let rec normalize mcx cx m =
             continue mcx cx mu "Mutate"
         | Submod m ->
             let (mcx, m, _) = normalize mcx cx m in
-            (* let (m, obs, summ) = M_gen.generate gencx m in
-            submod_obs := List.append !submod_obs obs; *)
             let mu = Submod m @@ mu in
             continue mcx cx mu "Submod"
         end
@@ -1070,12 +1039,10 @@ let rec normalize mcx cx m =
             sum_suppressed = 0, []
           })
   in
-  (* let all_obs = List.append obs !submod_obs in *)
   let m = match m.core.stage with
     | Special -> m
     | Flat ->
         let stage = Final { final_named  = origbody
-                          (* ; final_obs    = Array.of_list all_obs *)
                           ; final_obs    = Array.of_list obs
                           ; final_status = (Unchecked, summ)
                           }

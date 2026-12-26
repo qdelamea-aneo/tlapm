@@ -45,22 +45,6 @@ let rec generate cx m =
                 Proof.Gen.reset_stats () ;
                 let prf = Proof.Gen.generate psq prf time_flag in
                 let (obs, prf) = Proof.Gen.collect prf in
-                (*let obs =
-                  let process_ob ob =
-                    let visitor1 = object (self: 'self)
-                      inherit Expr.Constness.const_visitor
-                    end in
-                    let visitor2 = object (self: 'self)
-                      inherit Expr.Leibniz.leibniz_visitor
-                    end in
-                    let ob1 =  visitor1#expr ((),cx) ((Sequent
-                    ob.obl.core) @@ ob.obl) in
-                    let ob2 =  visitor2#expr ((),cx) ob1 in
-                    match ob2.core with
-                      | Sequent sq -> { ob with obl = { ob.obl with core = sq } }
-                      | _ -> failwith "Proof_prep.normalize"
-                  in
-                  List.map process_ob obs in *)
                 let sts = Proof.Gen.get_stats () in
                 let summ = { sum_total = sts.Proof.Gen.total
                            ; sum_absent = (List.length sts.Proof.Gen.absent, sts.Proof.Gen.absent)

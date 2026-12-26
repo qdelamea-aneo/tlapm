@@ -113,14 +113,6 @@ let make_level_info_arity (level: int) (arity: int) =
     LevelInfo (level, weights, level_args)
 
 
-let assert_has_correct_level expr =
-    let (e_level: int) = get_level expr in
-    (match expr.core with
-        | Sequent _ -> assert (e_level = 4)
-            (* notion of level undefined *)
-        | _ -> assert_is_level e_level)
-
-
 let kind_to_level (kind: kind): int =
     (* Return expression level of declared identifier with `kind`. *)
     match kind with

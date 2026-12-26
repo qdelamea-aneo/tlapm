@@ -1,9 +1,24 @@
-(* A set of normalization functions for expanding TLA built-in formulas.
+(** Expansion of operators of TLA+ to their definitions.
 
-Copyright (C) 2013  INRIA and Microsoft Corporation
+    Each function replaces all occurrences in an expression, by an expression
+    with the same value.
+
+    Copyright (C) 2013  INRIA and Microsoft Corporation
 *)
-val rewrite_unch : E_t.expr -> E_t.expr
-val expand_unchanged : unit E_visit.scx -> E_t.expr -> E_t.expr
-val expand_action : unit E_visit.scx -> E_t.expr -> E_t.expr
-val expand_leadsto : unit E_visit.scx -> E_t.expr -> E_t.expr
-val expand_fairness : unit E_visit.scx -> E_t.expr -> E_t.expr
+open E_t
+
+
+(** [rewrite_unch e] is `UNCHANGED e`, written with primes. *)
+val rewrite_unch : expr -> expr
+
+(** `UNCHANGED e` *)
+val expand_unchanged : unit E_visit.scx -> expr -> expr
+
+(** `[A]_v`, `<<A>>_v`, `[][A]_v` and `<><<A>>_v` *)
+val expand_action : unit E_visit.scx -> expr -> expr
+
+(** `F ~> G` *)
+val expand_leadsto : unit E_visit.scx -> expr -> expr
+
+(** `WF_v(A)` and `SF_v(A)` *)
+val expand_fairness : unit E_visit.scx -> expr -> expr
