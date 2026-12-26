@@ -635,9 +635,10 @@ the elaborator of tlapm, directly or through another random module
 applied to random arguments, and its value is compared to its meaning (see
 `meanings`).
 
-With `chain`, the module starts with an operator that primes its argument and
-with one that applies an operator, and has more definitions: what a
-definition does with its argument is then often hidden in others. *)
+With `chain`, the module starts with an operator that primes its argument,
+with one that applies an operator, and with one that does this within
+`ENABLED`, and has more definitions: what a definition does with its argument
+is then often hidden in others. The last one is applied to variables. *)
 let instance ?(chain=false) ~nested after st =
     (* An operator that is not Leibniz is applied to the substituted
     expressions, not to the variables of the module: this is not what is
@@ -657,12 +658,33 @@ let instance ?(chain=false) ~nested after st =
             apply (Internal B.Prime) [ix 1])));
           Define ("A", noprops (Lambda (
             [(hint "F", Shape_op 1); (hint "p", Shape_expr)],
-            apply (Ix 2) [ix 1]))) ]
+            apply (Ix 2) [ix 1])));
+          (* ENABLED (u' # F(p)) *)
+          Define ("E", noprops (Lambda (
+            [(hint "F", Shape_op 1); (hint "p", Shape_expr)],
+            apply (Internal B.ENABLED) [apply (Internal B.Neq) [
+                apply (Internal B.Prime) [ix 7];
+                apply (Ix 2) [ix 1]]]))) ]
     end in
     let inner = random_definitions st ~count:(if chain then 4 else 2) {
         units ;
         variables = (if nested then ["u"] else ["u"; "v"]) ;
         constants = ["k"] ; operator = "H" } in
+    (* apply the last definition, if it has parameters, to variables *)
+    let inner = if not chain then inner else begin
+        let (scope, all) = all_defined inner in
+        let (_, (id: identifier)) = List.nth all (List.length all - 1) in
+        let find p = List.filteri (fun k _ -> p (List.nth scope k))
+            (List.init (List.length scope) (fun k -> noprops (Ix (k + 1)))) in
+        let variables = find ((=) (Some variable)) in
+        let argument _ = List.nth variables
+            (Random.State.int st (List.length variables)) in
+        let arguments = if id.first_order
+            then [noprops (Ix (List.length all)); argument ()]
+            else List.init id.arity argument in
+        if arguments = [] then inner else { inner with units = inner.units
+            @ [Define ("Z", noprops (Apply (noprops (Ix 1), arguments)))] }
+    end in
     let (used, modules) =
         if not nested then ("Inner", [("Inner", inner)])
         else begin
