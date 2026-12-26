@@ -14,7 +14,7 @@ val fingerprint:
     its pragmas ask for and before the front-ends. It expands the usable
     definitions and the `LET`s, keeps the other hypotheses and their order,
     and does with a definition what depends only on the definitions
-    before it. The result depends on the level (and on similar properties)
+    that it refers to. The result depends on the level (and on similar properties)
     that a hidden definition has after [normalize]. *)
 
 val write_fingerprint:

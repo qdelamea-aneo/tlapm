@@ -458,9 +458,10 @@ let rec fp_expr counthyp countvar stack buf e =
     | FcnTuply _ -> assert false
 
 
-(* `summary i` stands for the body of the hidden definition at the position `i`
-   of the context, or is `None` if the body itself is to be written. *)
-and fp_sequent ?(summary = fun _ -> None) counthyp countvar stack buf sq =
+(* With `hidden`, the bodies of the hidden definitions of `sq` are not written.
+   Instead, for each of these definitions that is used, its number and its
+   position in the context are added to `hidden`. *)
+and fp_sequent ?hidden counthyp countvar stack buf sq =
   (* The counters are those of the enclosing sequent, if any: with counters of
      its own, a nested sequent would give to the identifiers that it uses first
      the numbers of other identifiers of the enclosing sequent. *)
@@ -513,8 +514,8 @@ and fp_sequent ?(summary = fun _ -> None) counthyp countvar stack buf sq =
              let v,r = Stack.pop stack in
              if !r then begin
                let i = match v with Identhypi i -> i | _ -> assert false in
-               match summary position with
-               | Some summary -> bprintf buf "$Def(%d,%s)" i summary
+               match hidden with
+               | Some used -> used := (i, position) :: !used
                | None ->
                    bprintf buf "$Hidden(%d;%a)" i
                      (fp_expr counthyp countvar stack) e
@@ -656,9 +657,9 @@ let print_fp sq buf =
     Buffer.output_buffer stdout buf;
     print_string "\nEnd of string used to create fingerprint\n\n"
 
-let fp_sequent ~summary sq =
+let fp_sequent ?hidden sq =
   let buf = Buffer.create 17 in
-  fp_sequent ~summary (ref 1) (ref 1) (Stack.create 5 (No, ref false)) buf sq ;
+  fp_sequent ?hidden (ref 1) (ref 1) (Stack.create 5 (No, ref false)) buf sq ;
   (* print_fp sq buf; *)
   buf
 
@@ -688,50 +689,53 @@ let is_hidden_operator h = match h.core with
      D == S(LAMBDA u : 0, y)
 
    for a variable `y`, `D` has level 1, and level 0 where `S` is expanded. So
-   they are computed for the normalized body. The result is the summary for
-   the position of a definition in the context. *)
-let definition_summaries ~normalize (ob: obligation) =
+   they are computed for the normalized body. The result is a list of summaries
+   for the definitions at the given positions of the context.
+
+   In an obligation with temporal formulas, `normalize` leaves the `EXCEPT`s
+   as they are, here it simplifies them. The summary can then say more than
+   what is read, for instance level 0 for `[[a |-> x] EXCEPT !.a = 0]`. This is
+   correct: what is said holds for the value of the definition, so another
+   definition with the same summary has at least the properties that were read
+   for the first one. *)
+let definition_summaries ~normalize (ob: obligation) positions =
   let sq = ob.obl.core in
-  let normalized = lazy begin
-    (* only the definitions of the context matter for a definition *)
-    let context = Deque.map (fun _ h ->
-      match h.core with
-      | Fact (_, _, tm) ->
-          Fact (noprops (Internal Builtin.TRUE), Hidden, tm) @@ h
-      | Fresh (hint, shp, kind, Bounded _) ->
-          Fresh (hint, shp, kind, Unbounded) @@ h
-      | Fresh (_, _, _, Unbounded) | FreshTuply _ | Flex _ | Defn _ -> h)
-      sq.context in
-    let active = noprops (Internal Builtin.TRUE) in
-    let ob = normalize {ob with obl = {context; active} @@ ob.obl} in
-    let e = noprops (Sequent ob.obl.core) in
-    let e = Expr.SubstOp.compute_subst Deque.empty e in
-    let e = Expr.Levels.compute_level Deque.empty e in
-    let cx = (sequent_of e).context in
-    (* No declaration is added, removed or moved, except the definitions that
-       are expanded. *)
-    let positions cx =
-      Deque.to_list cx
-      |> List.mapi (fun i h -> if is_hidden_operator h then Some i else None)
-      |> List.filter_map Fun.id in
-    let table = Hashtbl.create 16 in
-    List.iter2 (Hashtbl.add table) (positions sq.context) (positions cx);
-    (cx, table)
-  end in
+  let hyps = Deque.to_list sq.context in
+  (* The normalized body and its properties depend only on the definition and
+     on those that it refers to, directly or not. *)
+  let needed = Array.make (List.length hyps) false in
+  List.iter (fun position -> needed.(position) <- true) positions;
+  List.iteri (fun k h ->
+    let position = Array.length needed - 1 - k in
+    match h.core with
+    | Defn ({core = Operator (_, e) | Bpragma (_, e, _)}, _, _, _)
+          when needed.(position) ->
+        Util.Coll.Is.iter (fun n -> needed.(position - n) <- true)
+          (Expr.Collect.fvs e)
+    | _ -> ()) (List.rev hyps);
+  let nothing = noprops (Internal Builtin.TRUE) in
+  let context = Deque.of_list (List.mapi (fun position h ->
+    match h.core with
+    | Fact (_, _, tm) -> Fact (nothing, Hidden, tm) @@ h
+    | Fresh (hint, shp, kind, Bounded _) ->
+        Fresh (hint, shp, kind, Unbounded) @@ h
+    | Defn ({core = Operator (hint, _)}, wd, vis, ex)
+          when not needed.(position) ->
+        Defn (noprops (Operator (hint, nothing)), wd, vis, ex) @@ h
+    | Fresh (_, _, _, Unbounded) | FreshTuply _ | Flex _ | Defn _ -> h)
+    hyps) in
+  let ob =
+    normalize {ob with obl = {context; active = nothing} @@ ob.obl} in
+  let e = noprops (Sequent ob.obl.core) in
+  let e = Expr.SubstOp.compute_subst Deque.empty e in
+  let e = Expr.Levels.compute_level Deque.empty e in
+  let cx = (sequent_of e).context in
   let memo = Expr.Evaluation.new_memo () in
-  fun position ->
-    match Lazy.force normalized with
-    (* A level error that only the normalized body has. The front-ends will
-       find it too, the body tells this obligation from others. *)
-    | exception Failure _ -> None
-    | (cx, table) ->
-    let i = Hashtbl.find table position in
-    match (Option.get (Deque.nth cx i)).core with
+  let summary position h = match h.core with
     | Defn ({core = Operator (_, e)} as op, _, _, _) ->
         let evaluation = match e.core with
           | Lambda (params, _) ->
-              (* the operator at `i`, seen from the end of the context *)
-              Expr.Evaluation.arguments memo cx (Deque.size cx - i)
+              Expr.Evaluation.arguments memo cx (Deque.size cx - position)
                 (List.length params)
           | _ -> [] in
         let buf = Buffer.create 16 in
@@ -740,8 +744,18 @@ let definition_summaries ~normalize (ob: obligation) =
           fp_bools (Expr.Levels.get_level_weights e)
           fp_leibniz_args (Expr.SubstOp.leibniz_args op)
           fp_evaluation evaluation;
-        Some (Buffer.contents buf)
-    | _ -> assert false
+        Buffer.contents buf
+    | _ -> assert false in
+  (* No declaration is added, removed or moved, except the definitions that
+     are expanded. *)
+  let hidden_operators hyps =
+    List.filter (fun (_, h) -> is_hidden_operator h)
+      (List.mapi (fun position h -> (position, h)) hyps) in
+  let summaries = List.map2
+    (fun (before, _) (after, h) -> (before, lazy (summary after h)))
+    (hidden_operators hyps) (hidden_operators (Deque.to_list cx)) in
+  List.map (fun position -> Lazy.force (List.assoc position summaries))
+    positions
 
 
 let verdicts ob =
@@ -758,8 +772,18 @@ let verdicts ob =
 
 
 let fingerprint ~normalize ob =
-    let summary = definition_summaries ~normalize ob in
-    let buf = fp_sequent ~summary ob.obl.core in
+    let sq = ob.obl.core in
+    let used = ref [] in
+    let buf = fp_sequent ~hidden:used sq in
+    let buf =
+        match definition_summaries ~normalize ob (List.map snd !used) with
+        | summaries ->
+            List.iter2 (fun (i, _) -> bprintf buf "$Def(%d,%s)" i)
+                !used summaries;
+            buf
+        (* A level error that only a normalized body has. The front-ends will
+           find it too; the bodies tell this obligation from others. *)
+        | exception Failure _ -> fp_sequent sq in
     Buffer.add_string buf (verdicts ob);
     (* Buffer.output_buffer stdout buf; *)
     to_string buf
@@ -768,14 +792,14 @@ let fingerprint ~normalize ob =
 let fingerprint_ignoring_levels ob =
     let sq = sequent_of (Expr.SubstOp.compute_subst Deque.empty
         (noprops (Sequent ob.obl.core))) in
-    let summary position =
+    let used = ref [] in
+    let buf = fp_sequent ~hidden:used sq in
+    List.iter (fun (i, position) ->
         match (Option.get (Deque.nth sq.context position)).core with
         | Defn (df, _, _, _) ->
-            let buf = Buffer.create 16 in
-            fp_leibniz_args buf (Expr.SubstOp.leibniz_args df);
-            Some (Buffer.contents buf)
-        | _ -> assert false in
-    let buf = fp_sequent ~summary sq in
+            bprintf buf "$Def(%d,%a)" i
+                fp_leibniz_args (Expr.SubstOp.leibniz_args df)
+        | _ -> assert false) !used;
     bprintf buf "%s;IgnoreLevels" (verdicts ob);
     to_string buf
 
