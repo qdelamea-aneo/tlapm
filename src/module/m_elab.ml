@@ -1204,12 +1204,15 @@ and normalize_in mcx known origin cx m =
             (* Merge identical operator definitions.  A submodule needs its
             own ones, because its instances have them. *)
             let size = Deque.size cx in
+            let same_text position = match (hyp_at cx position).core with
+                | Defn (earlier, _, _, _) -> Expr.Eq.same_text earlier df
+                | _ -> false in
             let same position = match (hyp_at cx position).core with
                 | Defn ({core = Recursive _}, _, _, _) ->
                     M_scope.own known.names origin nm.core = Some position
-                | Defn (earlier, _, _, ex') ->
+                | Defn (_, _, _, ex') ->
                     position >= Deque.size gencx && ex = ex'
-                    && Expr.Eq.same_text earlier df
+                    && same_text position
                 | _ -> false
             in
             match List.find_opt same (M_scope.all known.names nm.core) with
@@ -1224,7 +1227,9 @@ and normalize_in mcx known origin cx m =
                     M_subst.app_modunits (scons ix (shift 0)) mus in
                 spin known cx (List.combine mus sources)
             | None ->
-                if redundant then warn_redundant nm ;
+                if redundant && not (List.exists same_text
+                        (positions known origin nm.core))
+                    then warn_redundant nm ;
                 continue ~redundant known cx mu "Definition"
           end
         | Recursives _
