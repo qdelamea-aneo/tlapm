@@ -28,3 +28,4 @@ session TLA_EE_Proofs in "proofs" = TLA_EE_Checker +
     Modules
     Enabled_Rules
     Enabled_Rewrites
+    Instance
