@@ -32,3 +32,5 @@ session TLA_EE_Proofs in "proofs" = TLA_EE_Checker +
     Instance
     Times
     Auxiliary_Library
+    Composition
+    Main_Results
