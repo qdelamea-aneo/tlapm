@@ -133,18 +133,35 @@ the closure of the semantics is an argument on paper, not a checked theorem.
 | `FairMC`, `FairMC2`, `FairSF2` | General theorems: fairness of subactions gives machine closure. |
 | `CutPoint`, `NotMachineClosed` | Pairs that are NOT machine closed, among them example (8.40) of *Specifying Systems*. |
 
+### `8_published_locks`: a published example, and the theorem that it leaves open
+
+The modules `Lock`, `Peterson`, `LockHS` and `Stuttering` come from
+[tlaplus/Examples](https://github.com/tlaplus/Examples), unchanged. They prove
+that Peterson's algorithm implements a lock that is taken in one step, and that
+this lock, *with two added variables*, implements Peterson's algorithm. That the
+added variables remove no behavior of the lock is not one of their theorems.
+With `\EE` it can be written, and proved. The `README.md` of the directory
+explains this in detail.
+
+| Module | Shows |
+|---|---|
+| `LockHSExists` | The two added variables are harmless: `Spec <=> \EE h_turn, s : SpecHS`. Hence the lock implements Peterson's algorithm. |
+| `LockPetersonEquiv` | The two specifications are equivalent, for one refinement mapping. This needs a prophecy. |
+| `LockHSBad` | A wrong variant of `LockHS`: all the published theorems are still proved. Do not use it as a model. |
+
 ### `negative_controls`: false theorems
 
 Every `THEOREM` of a module `NegX` is false, and tlapm must refuse it: exactly
 one obligation fails for each. They are variants of the theorems of the module
 `X`: an auxiliary variable is missing, updated too early, or predicts too
 little. `NegMisuse` collects mistakes that are easy to make. Do not use these
-modules as models.
+modules as models. (`NegLockHS` belongs to `LockHSExists`, and `NegLockPeterson`
+to `LockPetersonEquiv`.)
 
 ## Running
 
     tlapm --cleanfp File.tla                    in the directory of the file
-    ./check.sh [tlapm options]                  everything (about ten minutes)
+    ./check.sh [tlapm options]                  everything (about fifteen minutes)
 
 Both work also with `--parser sany`. A negative control needs the other
 directories: `tlapm -I ../6_combined NegQuiz.tla`. `SnapStep1` and `SnapStep2`

@@ -151,7 +151,7 @@ jobs:
                 ! -path "./examples/ByzPaxos/BPConProof.tla"   \
                 ! -path "./examples/ByzPaxos/VoteProof.tla"    \
                 ! -name "SnapStep[12].tla"                     \
-                ! -path "./examples/temporal_quantifiers/6_combined/tlc/*"      \
+                ! -path "./examples/temporal_quantifiers/*/tlc/*"               \
                 ! -path "./examples/temporal_quantifiers/negative_controls/*"   \
                 -print0 | xargs --verbose --null --max-args=1  \
                 /usr/bin/time ./_build/tlapm/bin/tlapm --cleanfp --stretch 5
