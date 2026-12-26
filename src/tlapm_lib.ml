@@ -18,6 +18,7 @@ module Loc = Loc
 module Ctx = Ctx
 module Backend = Backend
 module Builtin = Builtin
+module Method = Method
 
 open Proof.T
 

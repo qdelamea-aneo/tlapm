@@ -186,14 +186,84 @@ let random_obligation st =
 (* The value of the translation                                             *)
 (****************************************************************************)
 
+(* Short temporal formulas, with little else than the constructs whose
+translation is not the same construct. The variables are known by the number of
+those that are declared before them; [n]: the number of variables in scope. *)
+let internal b = noprops (Internal b)
+let app b es = noprops (Apply (internal b, es))
+let ix n = noprops (Ix n)
+
+let rec temporal st n ~depth =
+    let variable () = ix (1 + Random.State.int st n) in
+    let state () = match Random.State.int st 4 with
+        | 0 -> app B.Neg [variable ()]
+        | 1 -> app B.Eq [variable (); variable ()]
+        | _ -> variable () in
+    let action () = match Random.State.int st 4 with
+        | 0 -> state ()
+        | 1 -> app B.Neq [app B.Prime [variable ()]; variable ()]
+        | 2 -> app B.Conj [state (); app B.Prime [state ()]]
+        | _ -> app B.Eq [app B.Prime [variable ()]; variable ()] in
+    let sub () =
+        if depth = 0 then state () else temporal st n ~depth:(depth - 1) in
+    let fair k = noprops (Fair (k, variable (), action ())) in
+    match Random.State.int st 14 with
+    | 0 | 1 -> fair Weak
+    | 2 | 3 -> fair Strong
+    | 4 -> noprops (Tsub (Box, action (), variable ()))
+    | 5 -> noprops (Tsub (Dia, action (), variable ()))
+    | 6 ->
+        (* <><<A>>_v, or almost *)
+        let v = variable () in
+        let w = if bool st then v else variable () in
+        let changes = if bool st
+            then app B.Neq [app B.Prime [v]; w]
+            else app B.Neg [app B.Eq [app B.Prime [v]; w]] in
+        app B.Diamond [app B.Conj [action (); changes]]
+    | 7 -> app B.Leadsto [sub (); sub ()]
+    | 8 ->
+        (* an operator with two parameters, and arguments from this scope *)
+        let body = temporal st 2 ~depth:0 in
+        noprops (Apply (noprops (Lambda (List.map (fun x ->
+            (hint x, Shape_expr)) ["p"; "q"], body)), [state (); state ()]))
+    | 9 ->
+        noprops (Quant ((if bool st then Forall else Exists), [
+            (hint "b", Constant, Domain (noprops (SetEnum [state (); state ()])));
+            (hint "d", Constant, Ditto)],
+            app B.Equiv [ix (1 + Random.State.int st 2);
+                Expr.Subst.app_expr (Expr.Subst.shift 2) (state ())]))
+    | 10 | 11 ->
+        let k = 1 + Random.State.int st 2 in
+        noprops (Tquant ((if bool st then Forall else Exists),
+            List.init k (fun _ -> hint "v"),
+            temporal st (n + k) ~depth:(max 0 (depth - 1))))
+    | _ ->
+        app (choose st [B.Conj; B.Disj; B.Implies]) [sub (); sub ()]
+
+let temporal_obligation st =
+    let flex x = noprops (Flex (hint x)) in
+    let fact e = noprops (Fact (e, Visible, NotSet)) in
+    let sequent =
+        let premise = temporal st 2 ~depth:0 in
+        noprops (Sequent {
+            context = Deque.of_list [fact premise; flex "v"; flex "w";
+                fact (ix (choose st [1; 2]))] ;
+            active = app B.Implies [
+                app B.Eq [ix (choose st [2; 3; 5; 6]); ix (choose st [2; 3])];
+                app B.Prime [ix (choose st [2; 3])]] }) in
+    { context = Deque.of_list [flex "x"; flex "y";
+        Expr.Provenance.mark_derived (fact sequent)] ;
+      active = Expr.Subst.app_expr (Expr.Subst.shift 1)
+        (temporal st 2 ~depth:2) }
+
 type result = Same | Different of string | Refused of string
 
 let show_sequent sq =
     Format.asprintf "%a" (fun ff sq ->
         ignore (Expr.Fmt.pp_print_sequent (Deque.empty, Ctx.dot) ff sq)) sq
 
-let same_value st =
-    let sq = random_obligation st in
+let same_value obligation st =
+    let sq = obligation st in
     let m = random_model st sq in
     let hs = hypotheses sq in
     let i = m.terms.interpretation in
@@ -285,9 +355,6 @@ let accepted request ?(certificates = []) sq =
         | Some r -> C.check r obligation
         | None | exception Expr.Ee_search.Gave_up -> false)
 
-let internal b = noprops (Internal b)
-let app b es = noprops (Apply (internal b, es))
-let ix n = noprops (Ix n)
 let derived e = Expr.Provenance.mark_derived (noprops (Fact (e, Visible, NotSet)))
 
 exception Not_accepted
@@ -560,7 +627,8 @@ let properties = [
     ("soundness, witness of EEIntro", sound (witness ~intro:true));
     ("soundness, instance of AAElim", sound (witness ~intro:false));
     ("names of the operators", names);
-    ("translation", same_value);
+    ("translation", same_value random_obligation);
+    ("translation of temporal formulas", same_value temporal_obligation);
     ]
 
 let run name property ~count ~seed =
@@ -593,7 +661,7 @@ let () =
     Generate.rich := true;
     let arg k default = if Array.length Sys.argv > k then Sys.argv.(k)
         else default in
-    let count = int_of_string (arg 1 "300") in
+    let count = int_of_string (arg 1 "5000") in
     let seed = int_of_string (arg 2 "1") in
     let only = String.split_on_char ';' (arg 3 "") in
     let results = List.map (fun (name, property) ->

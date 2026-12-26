@@ -252,13 +252,20 @@ let show_witnesses pr xs es =
   String.concat ", "
     (List.map2 (fun x e -> sprintf "%s <- %s" x (P.term pr e)) (names xs) es)
 
-let enabled_witness pr xs es =
-  sprintf "with %s, the instance of the formula is not known to have the \
-           intended meaning: a bound variable is primed inside an ENABLED \
-           formula (maybe the one of WF or SF).  Its witness must then be a \
-           declared variable whose primed value does not occur in that \
-           ENABLED formula; name another witness with a fact ASSUME NEW \
-           VARIABLE x PROVE [](x = t) => F" (show_witnesses pr xs es)
+(* why the witnesses [es] have no instance *)
+let bad_witness pr xs es =
+  match List.find_opt (fun (_, e) -> not (at_most 1 e))
+      (List.combine (names xs) es) with
+  | Some (x, e) ->
+      sprintf "the witness %s <- %s must be a state function (no primes, no \
+               temporal operators)" x (P.term pr e)
+  | None ->
+      sprintf "with %s, the instance of the formula is not known to have the \
+               intended meaning: a bound variable is primed inside an ENABLED \
+               formula (maybe the one of WF or SF).  Its witness must then be \
+               a declared variable whose primed value does not occur in that \
+               ENABLED formula; name another witness with a fact ASSUME NEW \
+               VARIABLE x PROVE [](x = t) => F" (show_witnesses pr xs es)
 
 (* the first way to match [pats] with [facts], if any *)
 let matching k pats facts : tm list option =
@@ -302,7 +309,7 @@ let eeintro_direct pr ~gave_up hyps notes (ants, g) : string =
             | Some f ->
                 begin match matching k (conjuncts f) (available hyps ants) with
                   | Some es when ee_instance es g = None ->
-                      enabled_witness pr xs es
+                      bad_witness pr xs es
                   | _ ->
                       sprintf "no declared variable or other state function \
                                was found that can replace each bound variable \
@@ -484,7 +491,7 @@ let aaelim pr ~gave_up hyps rs : string =
           let k = binders aa_body a in
           let xs = P.bound pr k a in
           match matching k (Option.to_list (body aa_body k a)) [g] with
-          | Some es when aa_instance es a = None -> enabled_witness pr xs es
+          | Some es when aa_instance es a = None -> bad_witness pr xs es
           | Some es when not (wf (nat 0) a)
                       && Option.fold ~none:false ~some:(same g) (aa_instance es a) ->
               Option.value (bad_formula pr ~stutter:false "the fact" a) ~default:""

@@ -79,7 +79,7 @@ let rec expr st scope ~level ~depth =
         match identifiers scope (fun id -> id.arity > 0 && id.level <= level) with
         | [] -> []
         | ids ->
-            [(5, fun () ->
+            [((if !rich then 12 else 5), fun () ->
                 let (n, id) = choose st ids in
                 let arg () = sub (min level id.max_argument) in
                 let args =
