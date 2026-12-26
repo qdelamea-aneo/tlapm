@@ -206,8 +206,39 @@ let test_level_comparison () =
             (Printf.sprintf "ASSUME %s PROVE %s, for %s" hs e goal)
             expected actual) rows
 
+(* The names of `Expr.Wrapper` are not in the language: the operators `$` and
+`$$` are the only tokens with a `$`, whatever stands next to it. *)
+let test_wrapper_names () =
+    let open Tlapm_lib__ in
+    let pieces = [|
+        "$"; "$$"; "EnabledWrapper"; "CdotWrapper"; "_"; "!"; "<1>"; "<1>$";
+        "WF_"; "SF_"; "x"; "1"; "."; " "; "("; ")"; "\\"; "#"; "'"; "~"; "+" |] in
+    let st = Random.State.make [| 1 |] in
+    let sequences = ref 0 in
+    for _ = 1 to 20000 do
+        let text = String.concat "" (List.init 8 (fun _ ->
+            pieces.(Random.State.int st (Array.length pieces)))) in
+        match Pars.LazyList.fold_left (fun tokens token -> token :: tokens) []
+                (fst (Alexer.lex_string text)) with
+        | exception _ -> ()  (* not a sequence of tokens *)
+        | tokens ->
+            incr sequences;
+            check "tokens" text true (List.for_all (fun token ->
+                match token.Tla_parser.Token.form with
+                | ID name | ST (_, name, _) | KWD name | PUNCT name ->
+                    not (String.contains name '$')
+                | OP name ->
+                    not (String.contains name '$') || name = "$" || name = "$$"
+                | BOF | NUM _ | STR _ -> true) tokens)
+    done;
+    (* otherwise the test says nothing *)
+    check "tokens" "number of sequences" true (!sequences > 1000);
+    List.iter (fun name -> check "tokens" name true (String.contains name '$'))
+        [Expr.Wrapper.enabled_name; Expr.Wrapper.cdot_name]
+
 let () =
     test_rigid ();
+    test_wrapper_names ();
     test_parameters ();
     test_leibniz ();
     test_level_comparison ();
