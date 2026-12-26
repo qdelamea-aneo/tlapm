@@ -1232,6 +1232,10 @@ let check_assumptions ~(need_si : bool) (v : view) : unit =
      where it is used, by unfolding). *)
   Array.iteri begin fun p h ->
     match h.core with
+    | Fresh (nm, _, (Action | Temporal | Unknown), Bounded (_, _))
+        when need_si ->
+        refuse "the declaration of %s in the context has a domain, which is \
+                an assumption about more than the current state" nm.core
     | Fresh (nm, _, _, Bounded (dom, _)) ->
         let env = { top = v.vtop ; n = p ; loc = [] } in
         begin
@@ -2781,6 +2785,17 @@ let%test_module "Expr.Tquant" = (module struct
     match check Method.AAIntro { sq with context = cx } with
     | Accepted _ -> false
     | Refused _ -> true
+
+  let%test "the domain of an action or temporal declaration is refused" =
+    let accepted kind =
+      let sq = aai_obligation mark_derived in
+      let dom = noprops (SetEnum [noprops (Internal B.FALSE)]) in
+      let h = noprops (Fresh (hint "c", Shape_expr, kind, Bounded (dom, Visible))) in
+      match check Method.AAIntro { sq with context = Dq.cons h sq.context } with
+      | Accepted _ -> true
+      | Refused _ -> false in
+    accepted Constant && accepted State
+    && not (accepted Action) && not (accepted Temporal)
 
   (* The domain of a tuple declaration (PICK <<c, d>> \in S) is an
      assumption that the checker does not inspect: any such declaration
