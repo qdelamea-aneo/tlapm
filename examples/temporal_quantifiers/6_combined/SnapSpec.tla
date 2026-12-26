@@ -52,4 +52,11 @@ Next == \/ \E i \in Readers : BeginRd(i) \/ DoRd(i) \/ EndRd(i)
         \/ \E j \in Writers : \/ \E v \in RegVals : BeginWr(j, v)
                               \/ DoWr(j) \/ EndWr(j)
 Spec == Init /\ [][Next]_vars
+
+(* With fairness: every read and every write ends *)
+FairRd(i) == WF_vars(DoRd(i) \/ EndRd(i))
+FairWr(j) == WF_vars(DoWr(j) \/ EndWr(j))
+CanRd(i)  == ENABLED <<DoRd(i) \/ EndRd(i)>>_vars    \* used in the proofs only
+CanWr(j)  == ENABLED <<DoWr(j) \/ EndWr(j)>>_vars    \* used in the proofs only
+FairSpec  == Spec /\ (\A i \in Readers : FairRd(i)) /\ (\A j \in Writers : FairWr(j))
 ================================================================================

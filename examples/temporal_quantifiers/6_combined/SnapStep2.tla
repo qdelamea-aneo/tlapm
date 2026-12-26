@@ -37,16 +37,17 @@ LateSpec == \EE mem, seen, todo : Late(mem, seen, todo)!Spec
 LinSpec  == \EE mem, out, todo : Lin(mem, out, todo)!Spec
 
 Pos == Nat \ {0}
-P == INSTANCE AuxProphecyT WITH        \* a, b: values of <<rd, seen>>
-       D  <- Readers, Pi <- Pos,
-       C  <- LAMBDA i, a, b : a[2][i] # << >> /\ b[2][i] = << >>,
-       P  <- LAMBDA i, k, a, b : k \in 1..Len(a[2][i]) /\ b[1][i] = a[2][i][k]
+P == INSTANCE AuxProphecyArray WITH    \* a, b: values of <<rd, seen>>
+       Index  <- Readers,
+       Values <- Pos,
+       Uses   <- LAMBDA i, a, b : a[2][i] # << >> /\ b[2][i] = << >>,
+       Good   <- LAMBDA i, k, a, b : k \in 1..Len(a[2][i]) /\ b[1][i] = a[2][i][k]
 
 (* The value that the read i will return is in seen[i] already *)
 Known(s, p, i) == s[i] # << >> /\ p[i] =< Len(s[i])
-Q == INSTANCE AuxStutterSetT WITH      \* a, b: values of <<rd, wr, mem, seen, todo, p>>
-       S0 <- LAMBDA a : {},
-       S  <- LAMBDA a, b : {i \in Readers : Known(b[4], b[6], i) /\ ~Known(a[4], a[6], i)}
+Q == INSTANCE AuxStutterSet WITH       \* a, b: values of <<rd, wr, mem, seen, todo, p>>
+       InitTasks <- LAMBDA a : {},
+       Tasks     <- LAMBDA a, b : {i \in Readers : Known(b[4], b[6], i) /\ ~Known(a[4], a[6], i)}
 
 (* The refinement mapping; mem and todo are unchanged *)
 outBar(seen, p, q) ==
@@ -68,8 +69,13 @@ ReadInv(rdi, si, pi, inq, m) ==
 Inv(mem, seen, todo, p, q) ==
   /\ TypeInv(mem, seen, todo, p, q)
   /\ \A i \in Readers : ReadInv(rd[i], seen[i], p[i], i \in q, mem)
-PStep(seen, p) == P!Next(<<rd, seen>>, p)
-QStep(mem, seen, todo, p, q) == Q!DropA(<<rd, wr, mem, seen, todo, p>>, q)
+PStep(seen, p) == P!ProphecyNext(<<rd, seen>>, p)
+QStep(mem, seen, todo, p, q) == Q!StutterSetNext(<<rd, wr, mem, seen, todo, p>>, q)
+(* These steps of SnapLate are the same steps of SnapSpec; used for fairness *)
+SameStep(mem, seen, todo, out) ==
+  /\ \A i \in Readers : Late(mem, seen, todo)!EndRd(i) => Lin(mem, out, todo)!EndRd(i)
+  /\ \A j \in Writers : /\ Late(mem, seen, todo)!DoWr(j)  => Lin(mem, out, todo)!DoWr(j)
+                        /\ Late(mem, seen, todo)!EndWr(j) => Lin(mem, out, todo)!EndWr(j)
 
 LEMMA Step ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo,
@@ -81,6 +87,7 @@ LEMMA Step ==
          /\ out = outBar(seen, p, q) /\ (out = outBar(seen, p, q))'
          => /\ Inv(mem, seen, todo, p, q)'
             /\ [Lin(mem, out, todo)!Next]_(Lin(mem, out, todo)!vars)
+            /\ UNCHANGED <<rd, wr, mem, seen, todo, p>> \/ SameStep(mem, seen, todo, out)
 <1>. USE Assump DEF Params
 <1>. DEFINE I  == Inv(mem, seen, todo, p, q)
             TI == TypeInv(mem, seen, todo, p, q)
@@ -88,25 +95,26 @@ LEMMA Step ==
             X  == <<rd, wr, mem, seen, todo, p>>
             LN == [Lin(mem, out, todo)!Next]_(Lin(mem, out, todo)!vars)
             New == {i \in Readers : Known(seen', p', i) /\ ~Known(seen, p, i)}
+            Same == SameStep(mem, seen, todo, out)
 <1>. SUFFICES ASSUME I, [Late(mem, seen, todo)!Next]_(Late(mem, seen, todo)!vars),
                [PStep(seen, p)]_<<p, <<rd, seen>>>>,
                [QStep(mem, seen, todo, p, q)]_<<q, X>>,
                out = outBar(seen, p, q), (out = outBar(seen, p, q))'
-             PROVE  I' /\ LN
+             PROVE  I' /\ LN /\ (X' = X \/ Same)
   OBVIOUS
 <1>i. TI /\ \A i \in Readers : RI(i)  BY DEF Inv
 (* The three kinds of joint steps *)
 <1>q. \/ X' = X /\ q' = q
       \/ X' = X /\ \E e \in q : q' = q \ {e}
       \/ X' # X /\ q = {} /\ q' = New
-  BY DEF QStep, Q!DropA
+  BY DEF QStep, Q!StutterSetNext
 <1>p. \/ UNCHANGED <<p, rd, seen>>
       \/ /\ p' \in [Readers -> Pos]
          /\ \A i \in Readers :
               IF seen[i] # << >> /\ seen'[i] = << >>
                 THEN p[i] \in 1..Len(seen[i]) /\ rd'[i] = seen[i][p[i]]
                 ELSE p'[i] = p[i]
-  BY DEF PStep, P!Next
+  BY DEF PStep, P!ProphecyNext
 <1>1. CASE X' = X /\ q' = q
   <2>1. UNCHANGED <<rd, wr, mem, seen, todo, p, q>>  BY <1>1
   <2>2. I'  BY <2>1 DEF Inv, TypeInv
@@ -123,7 +131,7 @@ LEMMA Step ==
     BY <1>2, <2>1, <2>3, <2>4 DEF outBar
   <2>7. Lin(mem, out, todo)!DoRd(e)  BY <2>1, <2>4, <2>5, <2>6 DEF Lin!DoRd
   <2>. QED BY <2>2, <2>3, <2>7 DEF Lin!Next
-<1>3. ASSUME X' # X, q = {}, q' = New  PROVE  I' /\ LN
+<1>3. ASSUME X' # X, q = {}, q' = New  PROVE  I' /\ LN /\ Same
   <2>k. \A i \in Readers : (seen[i] = << >>) <=> (rd[i] # Busy)
     BY <1>i DEF ReadInv
   <2>n. New \subseteq Readers /\ \A i \in New : seen'[i] # << >>  BY DEF Known
@@ -153,12 +161,12 @@ LEMMA Step ==
     <3>2. Lin(mem, out, todo)!BeginWr(j, v)  BY <2>1, <3>1 DEF Late!BeginWr, Lin!BeginWr
     <3>. QED BY <3>1, <3>2 DEF Lin!Next
   <2>2. ASSUME NEW j \in Writers, Late(mem, seen, todo)!EndWr(j)
-        PROVE  I' /\ LN
+        PROVE  I' /\ LN /\ Lin(mem, out, todo)!EndWr(j)
     <3>1. I' /\ out' = out  BY <1>i, <2>2, <2>q DEF Late!EndWr, TypeInv
     <3>2. Lin(mem, out, todo)!EndWr(j)  BY <2>2, <3>1 DEF Late!EndWr, Lin!EndWr
     <3>. QED BY <3>1, <3>2 DEF Lin!Next
   <2>3. ASSUME NEW j \in Writers, Late(mem, seen, todo)!DoWr(j)
-        PROVE  I' /\ LN
+        PROVE  I' /\ LN /\ Lin(mem, out, todo)!DoWr(j)
     <3>1. /\ rd' = rd /\ wr' = wr /\ mem' \in MemVals
           /\ seen' = [i \in Readers |-> IF rd[i] = Busy THEN Append(seen[i], mem') ELSE << >>]
       BY <2>3, <1>i DEF Late!DoWr, TypeInv, MemVals
@@ -208,7 +216,7 @@ LEMMA Step ==
     <3>10. Lin(mem, out, todo)!BeginRd(r)  BY <3>1, <3>9 DEF Lin!BeginRd
     <3>. QED BY <3>6, <3>7, <3>10 DEF Lin!Next, Inv
   <2>5. ASSUME NEW r \in Readers, Late(mem, seen, todo)!EndRd(r)
-        PROVE  I' /\ LN
+        PROVE  I' /\ LN /\ Lin(mem, out, todo)!EndRd(r)
     <3>1. /\ rd[r] = Busy /\ UNCHANGED <<wr, mem, todo>>
           /\ seen' = [seen EXCEPT ![r] = << >>]
           /\ \E k \in 1..Len(seen[r]) : rd' = [rd EXCEPT ![r] = seen[r][k]]
@@ -231,19 +239,25 @@ LEMMA Step ==
     <3>10. out' = out  BY <2>o, <3>9
     <3>11. Lin(mem, out, todo)!EndRd(r)  BY <3>1, <3>2, <3>4, <3>8, <3>10 DEF Lin!EndRd
     <3>. QED BY <3>6, <3>7, <3>11 DEF Lin!Next, Inv
-  <2>6. CASE UNCHANGED Late(mem, seen, todo)!vars
+  <2>6. ASSUME UNCHANGED Late(mem, seen, todo)!vars  PROVE  I' /\ LN
     <3>1. I' /\ out' = out  BY <1>i, <2>6, <2>q DEF Late!vars, TypeInv
     <3>. QED BY <2>6, <3>1 DEF Late!vars, Lin!vars
-  <2>. QED BY <2>1, <2>2, <2>3, <2>4, <2>5, <2>6 DEF Late!Next
+  <2>7. Same
+    <3>1. ASSUME NEW i \in Readers, Late(mem, seen, todo)!EndRd(i)  PROVE Lin(mem, out, todo)!EndRd(i)  BY <2>5, <3>1
+    <3>2. ASSUME NEW j \in Writers, Late(mem, seen, todo)!DoWr(j)  PROVE Lin(mem, out, todo)!DoWr(j)  BY <2>3, <3>2
+    <3>3. ASSUME NEW j \in Writers, Late(mem, seen, todo)!EndWr(j)  PROVE Lin(mem, out, todo)!EndWr(j)  BY <2>2, <3>3
+    <3>. QED BY <3>1, <3>2, <3>3 DEF SameStep
+  <2>8. I' /\ LN  BY <2>1, <2>2, <2>3, <2>4, <2>5, <2>6 DEF Late!Next
+  <2>. QED BY <2>7, <2>8
 <1>. QED BY <1>q, <1>1, <1>2, <1>3
 --------------------------------------------------------------------------------
 LEMMA Start ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo,
          NEW VARIABLE p, NEW VARIABLE q, NEW VARIABLE out,
-         Late(mem, seen, todo)!Init, p \in [Readers -> Pos], q = {},
+         Late(mem, seen, todo)!Init, P!ProphecyInit(p), Q!StutterSetInit(<<rd, wr, mem, seen, todo, p>>, q),
          out = outBar(seen, p, q)
   PROVE  Inv(mem, seen, todo, p, q) /\ Lin(mem, out, todo)!Init
-<1>. USE Assump DEF Params, Late!Init, Late!InitMem
+<1>. USE Assump DEF Params, Late!Init, Late!InitMem, P!ProphecyInit, Q!StutterSetInit
 <1>1. [j \in Writers |-> InitVal] \in MemVals  BY DEF MemVals
 <1>2. TypeInv(mem, seen, todo, p, q)  BY <1>1 DEF TypeInv
 <1>3. \A i \in Readers : rd[i] # Busy /\ seen[i] = << >>  BY <1>1
@@ -255,15 +269,16 @@ LEMMA Refinement ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo,
          NEW VARIABLE p, NEW VARIABLE q, NEW VARIABLE out
   PROVE  /\ Late(mem, seen, todo)!Spec
-         /\ P!Array(<<rd, seen>>, p)
-         /\ Q!Drop(<<rd, wr, mem, seen, todo, p>>, q)
+         /\ P!Prophecy(<<rd, seen>>, p)
+         /\ Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)
          /\ [](out = outBar(seen, p, q))
          => Lin(mem, out, todo)!Spec
-<1>1. Late(mem, seen, todo)!Init /\ p \in [Readers -> Pos] /\ q = {} /\ out = outBar(seen, p, q)
+<1>1. Late(mem, seen, todo)!Init /\ P!ProphecyInit(p) /\ Q!StutterSetInit(<<rd, wr, mem, seen, todo, p>>, q)
+      /\ out = outBar(seen, p, q)
         => Inv(mem, seen, todo, p, q) /\ Lin(mem, out, todo)!Init
   BY Start
 <1>. QED BY <1>1, Step, PTL
-         DEF Late!Spec, Lin!Spec, P!Array, Q!Drop, PStep, QStep
+         DEF Late!Spec, Lin!Spec, P!Prophecy, Q!StutterSet, PStep, QStep
 --------------------------------------------------------------------------------
 (* An invariant of SnapLate alone, for the two existence lemmas *)
 LateInv(mem, seen) ==
@@ -336,49 +351,49 @@ LEMMA LateInvariant ==
 
 LEMMA ProphecyExists ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo
-  PROVE  Late(mem, seen, todo)!Spec => \EE p : P!Array(<<rd, seen>>, p)
-<1>1. P!Possible(<<rd, seen>>) => \EE p : P!Array(<<rd, seen>>, p)
-  BY P!ProphecyArray2, AAElim
+  PROVE  Late(mem, seen, todo)!Spec => \EE p : P!Prophecy(<<rd, seen>>, p)
+<1>1. P!Possible(<<rd, seen>>) => \EE p : P!Prophecy(<<rd, seen>>, p)
+  BY P!ProphecyExists, AAElim
 <1>2. LateInv(mem, seen) /\ [LateEnd(seen)]_<<rd, seen>>
-        => [P!PossibleA(<<rd, seen>>)]_<<rd, seen>>
+        => [P!PossibleNext(<<rd, seen>>)]_<<rd, seen>>
   <2>1. LateInv(mem, seen) => \A i \in Readers : 1..Len(seen[i]) \subseteq Pos
     BY DEF LateInv, Pos
-  <2>. QED BY <2>1 DEF LateEnd, P!PossibleA
-<1>3. Pos # {}  BY DEF Pos
-<1>. QED BY <1>1, <1>2, <1>3, LateInvariant, PTL DEF P!Possible, P!PossibleA
+  <2>. QED BY <2>1 DEF LateEnd, P!PossibleNext
+<1>3. P!PossibleInit  BY DEF P!PossibleInit, Pos
+<1>. QED BY <1>1, <1>2, <1>3, LateInvariant, PTL DEF P!Possible
 
 (* The set of readers to linearize is finite, although Readers may be infinite: *)
 (* only finitely many reads are in progress.                                    *)
 LEMMA StutterExists ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo, NEW VARIABLE p
-  PROVE  Late(mem, seen, todo)!Spec => \EE q : Q!Drop(<<rd, wr, mem, seen, todo, p>>, q)
+  PROVE  Late(mem, seen, todo)!Spec => \EE q : Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)
 <1>1. Q!Finite(<<rd, wr, mem, seen, todo, p>>)
-        => \EE q : Q!Drop(<<rd, wr, mem, seen, todo, p>>, q)
-  BY Q!StutterSet6, AAElim
+        => \EE q : Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)
+  BY Q!StutterSetExists, AAElim
 <1>0. \A T : Q!IsFiniteSet(T) <=> IsFiniteSet(T)  BY DEF Q!IsFiniteSet, IsFiniteSet
-<1>2. Q!Fin0(<<rd, wr, mem, seen, todo, p>>)  BY <1>0, FS_EmptySet DEF Q!Fin0
-<1>3. LateInv(mem, seen)' /\ FewReads' => Q!FinA(<<rd, wr, mem, seen, todo, p>>)
+<1>2. Q!FiniteInit(<<rd, wr, mem, seen, todo, p>>)  BY <1>0, FS_EmptySet DEF Q!FiniteInit
+<1>3. LateInv(mem, seen)' /\ FewReads' => Q!FiniteNext(<<rd, wr, mem, seen, todo, p>>)
   <2>. DEFINE New == {i \in Readers : Known(seen', p', i) /\ ~Known(seen, p, i)}
   <2>1. LateInv(mem, seen)' => New \subseteq {i \in Readers : rd'[i] = Busy}
     BY DEF LateInv, Known
   <2>2. LateInv(mem, seen)' /\ FewReads' => IsFiniteSet(New)
     BY <2>1, FS_Subset DEF FewReads
   <2>. HIDE DEF New
-  <2>3. Q!FinA(<<rd, wr, mem, seen, todo, p>>) <=> Q!IsFiniteSet(New)  BY DEF Q!FinA, New
+  <2>3. Q!FiniteNext(<<rd, wr, mem, seen, todo, p>>) <=> Q!IsFiniteSet(New)  BY DEF Q!FiniteNext, New
   <2>. QED BY <1>0, <2>2, <2>3
-<1>. QED BY <1>1, <1>2, <1>3, LateInvariant, PTL DEF Q!Finite, Q!Fin0, Q!FinA
+<1>. QED BY <1>1, <1>2, <1>3, LateInvariant, PTL DEF Q!Finite, Q!FiniteInit, Q!FiniteNext
 
 THEOREM LateImplementsLin == LateSpec => LinSpec
 <1>1. SUFFICES ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo,
                       Late(mem, seen, todo)!Spec
                PROVE  LinSpec
   BY EEElim
-<1>2. \EE p : P!Array(<<rd, seen>>, p)  BY <1>1, ProphecyExists, PTL
-<1>3. SUFFICES ASSUME NEW VARIABLE p, P!Array(<<rd, seen>>, p)
+<1>2. \EE p : P!Prophecy(<<rd, seen>>, p)  BY <1>1, ProphecyExists, PTL
+<1>3. SUFFICES ASSUME NEW VARIABLE p, P!Prophecy(<<rd, seen>>, p)
                PROVE  LinSpec
   BY <1>2, EEElim
-<1>4. \EE q : Q!Drop(<<rd, wr, mem, seen, todo, p>>, q)  BY <1>1, StutterExists, PTL
-<1>5. SUFFICES ASSUME NEW VARIABLE q, Q!Drop(<<rd, wr, mem, seen, todo, p>>, q)
+<1>4. \EE q : Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)  BY <1>1, StutterExists, PTL
+<1>5. SUFFICES ASSUME NEW VARIABLE q, Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)
                PROVE  LinSpec
   BY <1>4, EEElim
 <1>6. \EE out : [](out = outBar(seen, p, q))       (* a variable equal to outBar *)

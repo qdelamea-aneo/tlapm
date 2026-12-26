@@ -32,9 +32,9 @@ Late(mem, seen, todo)         == INSTANCE SnapLate
 AlgoSpec == \EE imem, num, scan1, scan2 : Algo(imem, num, scan1, scan2)!Spec
 LateSpec == \EE mem, seen, todo : Late(mem, seen, todo)!Spec
 
-H == INSTANCE AuxHistoryT WITH          \* u, w: values of <<rd, imem>>
-       F <- LAMBDA u : [i \in Readers |-> << >>],
-       G <- LAMBDA u, w, h :
+H == INSTANCE AuxHistory WITH           \* u, w: values of <<rd, imem>>
+       Init   <- LAMBDA u : [i \in Readers |-> << >>],
+       Update <- LAMBDA u, w, h :
               [i \in Readers |-> IF w[1][i] # Busy THEN << >>
                                  ELSE IF u[1][i] # Busy THEN <<w[2]>>
                                  ELSE IF w[2] # u[2] THEN Append(h[i], w[2]) ELSE h[i]]
@@ -194,7 +194,7 @@ LEMMA Step ==
          NEW VARIABLE h, NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo
   PROVE  /\ TypeInv(imem, num, scan1, scan2, h) /\ ScanInv(imem, scan1, scan2, h)
          /\ [Algo(imem, num, scan1, scan2)!Next]_(Algo(imem, num, scan1, scan2)!vars)
-         /\ [H!HistA(<<rd, imem>>, h)]_<<h, <<rd, imem>>>>
+         /\ [H!HistoryNext(<<rd, imem>>, h)]_<<h, <<rd, imem>>>>
          /\ mem = MemOf(imem) /\ seen = seenBar(h) /\ todo = todoBar(imem, num)
          /\ (mem = MemOf(imem) /\ seen = seenBar(h) /\ todo = todoBar(imem, num))'
          => /\ TypeInv(imem, num, scan1, scan2, h)'
@@ -208,7 +208,7 @@ LEMMA Step ==
             Ty(i) == Typed(scan1[i], scan2[i], h[i], imem)
 <1>. SUFFICES ASSUME TI, SI, Map1, Map1',
                [Algo(imem, num, scan1, scan2)!Next]_(Algo(imem, num, scan1, scan2)!vars),
-               [H!HistA(<<rd, imem>>, h)]_<<h, <<rd, imem>>>>
+               [H!HistoryNext(<<rd, imem>>, h)]_<<h, <<rd, imem>>>>
              PROVE  TI' /\ SI' /\ LN
   OBVIOUS
 <1>0. \A i \in Readers : Ty(i)  BY DEF TypeInv, Typed
@@ -216,7 +216,7 @@ LEMMA Step ==
   BY DEF TypeInv, ScanInv, ReadInv
 <1>s. StepH(imem, h)
   <2>1. CASE UNCHANGED <<h, <<rd, imem>>>>  BY <1>p, <2>1 DEF StepH
-  <2>2. CASE H!HistA(<<rd, imem>>, h)  BY <2>2 DEF H!HistA, StepH
+  <2>2. CASE H!HistoryNext(<<rd, imem>>, h)  BY <2>2 DEF H!HistoryNext, StepH
   <2>. QED BY <2>1, <2>2
 <1>q. ASSUME UNCHANGED <<rd, imem>> PROVE h' = h  BY <1>p, <1>q, <1>s DEF StepH
 <1>1. CASE UNCHANGED Algo(imem, num, scan1, scan2)!vars
@@ -401,11 +401,11 @@ LEMMA Step ==
 LEMMA Start ==
   ASSUME NEW VARIABLE imem, NEW VARIABLE num, NEW VARIABLE scan1, NEW VARIABLE scan2,
          NEW VARIABLE h, NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo,
-         Algo(imem, num, scan1, scan2)!Init, h = [i \in Readers |-> << >>],
+         Algo(imem, num, scan1, scan2)!Init, H!HistoryInit(<<rd, imem>>, h),
          mem = MemOf(imem) /\ seen = seenBar(h) /\ todo = todoBar(imem, num)
   PROVE  /\ TypeInv(imem, num, scan1, scan2, h) /\ ScanInv(imem, scan1, scan2, h)
          /\ Late(mem, seen, todo)!Init
-<1>. USE Assump DEF Params, Algo!Init
+<1>. USE Assump DEF Params, Algo!Init, H!HistoryInit
 <1>1. InitVal \in RegVals /\ [j \in Writers |-> InitVal] \in MemVals  BY DEF MemVals
 <1>2. TypeInv(imem, num, scan1, scan2, h)
   <2>1. rd \in [Readers -> MemVals \cup {Busy}]  BY <1>1 DEF Algo!InitMem
@@ -421,23 +421,23 @@ LEMMA Start ==
 LEMMA Refinement ==
   ASSUME NEW VARIABLE imem, NEW VARIABLE num, NEW VARIABLE scan1, NEW VARIABLE scan2,
          NEW VARIABLE h, NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo
-  PROVE  /\ Algo(imem, num, scan1, scan2)!Spec /\ H!Hist(<<rd, imem>>, h)
+  PROVE  /\ Algo(imem, num, scan1, scan2)!Spec /\ H!History(<<rd, imem>>, h)
          /\ [](mem = MemOf(imem)) /\ [](seen = seenBar(h)) /\ [](todo = todoBar(imem, num))
          => Late(mem, seen, todo)!Spec
 <1>. DEFINE M == mem = MemOf(imem) /\ seen = seenBar(h) /\ todo = todoBar(imem, num)
-<1>1. Algo(imem, num, scan1, scan2)!Init /\ h = [i \in Readers |-> << >>] /\ M
+<1>1. Algo(imem, num, scan1, scan2)!Init /\ H!HistoryInit(<<rd, imem>>, h) /\ M
         => /\ TypeInv(imem, num, scan1, scan2, h) /\ ScanInv(imem, scan1, scan2, h)
            /\ Late(mem, seen, todo)!Init
   BY Start
-<1>. QED BY <1>1, Step, PTL DEF Algo!Spec, Late!Spec, H!Hist, H!HistA
+<1>. QED BY <1>1, Step, PTL DEF Algo!Spec, Late!Spec, H!History, H!HistoryNext
 --------------------------------------------------------------------------------
 THEOREM AlgoImplementsLate == AlgoSpec => LateSpec
 <1>1. SUFFICES ASSUME NEW VARIABLE imem, NEW VARIABLE num, NEW VARIABLE scan1,
                       NEW VARIABLE scan2, Algo(imem, num, scan1, scan2)!Spec
                PROVE  LateSpec
   BY EEElim
-<1>2. \EE h : H!Hist(<<rd, imem>>, h)  BY H!History2, AAElim
-<1>3. SUFFICES ASSUME NEW VARIABLE h, H!Hist(<<rd, imem>>, h) 
+<1>2. \EE h : H!History(<<rd, imem>>, h)  BY H!HistoryExists, AAElim
+<1>3. SUFFICES ASSUME NEW VARIABLE h, H!History(<<rd, imem>>, h) 
                PROVE  LateSpec
   BY <1>2, EEElim
 <1>4. ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo
