@@ -182,6 +182,48 @@ let not_supported e what =
     failwith ("Expr.Levels: " ^ what)
 
 
+(* The level of a declared variable, constant or operator. *)
+let declaration_level_info (h: hyp): level_info =
+    match h.core with
+    (* declared variable *)
+    | Flex _ -> make_level_info 1
+    (* declared operator of any arity *)
+    | Fresh (name, op_shape, kind, _) -> begin
+        let level = match kind with
+            | Constant -> 0
+                (* Using the following levels for identifiers
+                declared as `STATE`, `ACTION`, `TEMPORAL`
+                ensures soundness when using the computed level. *)
+            | State -> 1
+            | Action -> 2
+            | Temporal -> 3
+            | Unknown -> 0
+                (* Describes the kind of arguments of
+                `LAMBDA` (see case for `Lambda` below),
+                and of parameters of instantiation
+                (see `super#instance`).
+                Has level 0 by comment in `BoundSymbolNode` and
+                comment about what the level of a syntax tree node
+                means. See also comment of
+                `OpDefOrDeclNodeFields.level`. *)
+            in
+        let weights = match op_shape with
+            | Shape_expr -> []  (* declared operator of arity 0 *)
+            | Shape_op arity ->  (* declared operator of positive arity
+                This case of arity of declared operators includes
+                parameters of a second-order operator that have
+                positive arity. Thus, second-order operators are
+                handled here.
+                *)
+                assert (arity >= 1);
+                make_weights arity
+            in
+        let level_args = StringSet.singleton name.core in
+        LevelInfo (level, weights, level_args)
+        end
+    | FreshTuply _ | Defn _ | Fact _ -> assert false
+
+
 (*
 The level property is stored in the syntax tree nodes.
 Therefore, the level computation is recursive over the syntax tree structure.
@@ -318,25 +360,18 @@ class virtual ['s] level_computation = object (self : 'self)
             assert (n >= 1);
             let hyp = E_t.get_val_from_id cx n in
             let e_level_info = match hyp.core with
-                | Fresh _
-                | Flex _
-                | Defn _ ->
-                    (* For definitions, this call can recurse in the body
-                    of the definition. If the level computation has been
-                    called on a sequent, then level information for all
-                    definitions in the context `cx` has been computed,
-                    so this call will return after finding the level
-                    information in the property that annotates the
-                    definition. *)
+                | Fresh _ | Flex _ ->
+                    declaration_level_info hyp
+                | Defn (df, _, _, _) when has_level df ->
+                    (* This is the case of all definitions of the context
+                    when the levels of a sequent are computed. *)
+                    get_level_info df
+                | Defn _ | Fact _ ->
                     let hyp_scx = E_t.scx_front scx n in
                     let (_, e_) = self#hyp hyp_scx hyp in
                     get_level_info e_
                 | FreshTuply _ ->
                     not_supported hyp "Declarations of tuples"
-                | Fact _ ->
-                    let hyp_scx = E_t.scx_front scx n in
-                    let (_, e_) = self#hyp hyp_scx hyp in
-                    get_level_info e_
                 in
             assign e exprlevel e_level_info
             end
@@ -1028,42 +1063,7 @@ class virtual ['s] level_computation = object (self : 'self)
 
     method hyp scx h =
         let level_info h = begin match h.core with
-            (* declared variable *)
-            | Flex _ -> make_level_info 1
-            (* declared operator of any arity *)
-            | Fresh (name, op_shape, kind, _) -> begin
-                let level = match kind with
-                    | Constant -> 0
-                        (* Using the following levels for identifiers
-                        declared as `STATE`, `ACTION`, `TEMPORAL`
-                        ensures soundness when using the computed level. *)
-                    | State -> 1
-                    | Action -> 2
-                    | Temporal -> 3
-                    | Unknown -> 0
-                        (* Describes the kind of arguments of
-                        `LAMBDA` (see case for `Lambda` below),
-                        and of parameters of instantiation
-                        (see `super#instance`).
-                        Has level 0 by comment in `BoundSymbolNode` and
-                        comment about what the level of a syntax tree node
-                        means. See also comment of
-                        `OpDefOrDeclNodeFields.level`. *)
-                    in
-                let weights = match op_shape with
-                    | Shape_expr -> []  (* declared operator of arity 0 *)
-                    | Shape_op arity ->  (* declared operator of positive arity
-                        This case of arity of declared operators includes
-                        parameters of a second-order operator that have
-                        positive arity. Thus, second-order operators are
-                        handled here.
-                        *)
-                        assert (arity >= 1);
-                        make_weights arity
-                    in
-                let level_args = StringSet.singleton name.core in
-                LevelInfo (level, weights, level_args)
-                end
+            | Flex _ | Fresh _ -> declaration_level_info h
             | FreshTuply _ ->
                 not_supported h "Declarations of tuples"
             (* defined operator of any arity *)
