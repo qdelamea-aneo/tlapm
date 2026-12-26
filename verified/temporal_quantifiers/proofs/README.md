@@ -52,5 +52,5 @@ mechanically.
 ## What the theorem does not say
 
 - An `OMITTED` or missing proof gives an obligation that no prover checks. The theorem assumes that it holds. The option `--summary` lists these proofs; an ordinary run ends with "All ... obligations proved" and does not mention them.
-- tlapm's own parser accepts two undocumented comments, `(*{_}*)` and `(*{suppress}*)`, before `BY`, `OBVIOUS`, `USE`, `HAVE`, `TAKE` and `WITNESS`. The obligation is then not sent to a prover, and only `--summary` with `--verbose` counts it: `THEOREM FALSE (*{_}*) OBVIOUS` is accepted without a message. With `--parser sany` the comment has no effect. The theorem assumes that these obligations hold.
+- tlapm's own parser accepts two comments, `(*{_}*)` and `(*{suppress}*)`, before `BY`, `OBVIOUS`, `USE`, `HAVE`, `TAKE` and `WITNESS` (the Emacs mode writes the first one to disable a proof). The obligation is then not sent to a prover. tlapm prints a warning for each such proof and counts it as `OMITTED` in `--summary` and `--strict`. With `--parser sany` the comment has no effect, and the obligation is proved. The theorem assumes that the obligations of these proofs hold.
 - With `--toolbox a b`, or for a module that is not on the command line, the proofs outside the range give no obligation. Their theorems are used as if they were proved.

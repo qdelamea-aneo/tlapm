@@ -440,6 +440,21 @@ let rec mutate cx uh us time_flag =
   | {defs = []; facts = []} -> (cx, [])
 
 
+(* The obligations `obs` of `x`, a proof or a step, are switched off by the
+comment `( *{_}* )` or `( *{suppress}* )` (without the spaces) in front of it.
+Nothing is checked, so `x` counts as an omitted proof. *)
+let suppress x obs =
+  if obs <> [] then begin
+    Stats.omitted := Util.get_locus x :: !Stats.omitted ;
+    List.iter begin fun ob ->
+      Stats.suppressed := Util.get_locus ob.obl :: !Stats.suppressed
+    end obs ;
+    Util.eprintf ~at:x ~prefix:"[WARNING]: "
+      "This proof is not checked, because of the comment (*{_}*) or \
+       (*{suppress}*) in front of it: it counts as OMITTED.\n"
+  end
+
+
 let collect prf =
   let coll = ref [] in
   let emit obs = coll := List.rev obs @ !coll in
@@ -453,11 +468,7 @@ let collect prf =
               | Some obs, None ->
                   Stats.checked := List.length obs + !Stats.checked ;
                   emit obs
-              | Some obs, _ ->
-                  List.iter begin fun ob ->
-                    Stats.suppressed := (Util.get_locus ob.obl)
-                                        :: !Stats.suppressed
-                  end obs
+              | Some obs, _ -> suppress prf obs
               | _ -> () in
             prf
         | Steps (sts, qed) ->
@@ -476,10 +487,7 @@ let collect prf =
               | Some obs, None ->
                   Stats.checked := List.length obs + !Stats.checked ;
                   emit obs
-              | Some obs, _ ->
-                  List.iter begin fun ob ->
-                    Stats.suppressed := (Util.get_locus ob.obl) :: !Stats.suppressed
-                  end obs
+              | Some obs, _ -> suppress st obs
               | _ -> ()
           end
         | _ -> ()

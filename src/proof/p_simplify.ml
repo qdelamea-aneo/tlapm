@@ -205,7 +205,7 @@ and simplify_step cx goal st time_flag =
               let sq = {
                 context = Deque.of_list [ Fact (e, Visible,
                 have_time)  @@ st ];
-                active = gl ;
+                active = app_expr (shift 1) gl ;
               } in
               let msg =
                 Util.sprintf "@.@[<v2>@[%s@ %s@]@,%a@]@."
@@ -300,7 +300,7 @@ and simplify_step cx goal st time_flag =
             let sq =
               {context = Deque.of_list [Fact (Internal Builtin.TRUE @@ oldgoal,
                                               Visible, Now ) @@ st ];
-               active = oldgoal}
+               active = app_expr (shift 1) oldgoal}
             in
             Suffices (sq, Error msg @@ st) @@ st
         in

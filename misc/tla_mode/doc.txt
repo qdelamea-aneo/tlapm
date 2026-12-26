@@ -81,7 +81,8 @@ If you add a (*comment*) right before the keyword, it will be ignored
 by these commands.
 
 A leaf node is called "disabled" if it has (*{_}*) before its keyword
-and "enabled" if it doesn't.
+and "enabled" if it doesn't.  The proof manager does not check a disabled
+leaf: it prints a warning and counts the proof as OMITTED.
 
 
 key                  command
