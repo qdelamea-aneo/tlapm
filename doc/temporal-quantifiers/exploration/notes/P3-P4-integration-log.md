@@ -78,3 +78,8 @@ Lot 1 : workflow ee-industrial-foundations (wf_cb0adbe0-b1e) → /home/user/ee-w
 Lot 1, résultats : kernel (TRACE et INSERT formules closes ; 7 modules Aux* prouvés, 2 OMITTED seulement ; tableaux de prophéties et bégaiement général dérivés) ; review (4 trous ENABLEDrules S1–S4 dans m_elab.ml, amont aussi, reproduits par moi ; FALSE 19/19 ; plan de refactoring en 9 étapes) ; isabelle non commencé (limite Fable).
 Décisions : noyau = Intro (témoin fonction d'état), Elim, TRACE, INSERT ; \AA abréviation ; suppression EEHistory/EEClock/EEPace/EEProphecy ; vérificateur prouvé en Isabelle/HOL exporté en OCaml ; reste de l'OCaml nettoyé, pas réécrit.
 Lot 2 : workflow ee-industrial-step2 (isabelle : couche sémantique puis profonde ; ocaml : /home/user/wt/ind-ocaml branche ee/ind-ocaml ; examples).
+
+## 2026-12-26 — Industrialisation, étape 2 terminée, étape 3 lancée
+- Étape 2 vérifiée par moi : sessions Isabelle TLA_EE et TLA_EE_Checker reconstruites de zéro (35 s, ni sorry ni axiome), 46 tests du vérificateur extrait, 7 reproducteurs S1-S4 refusés avec les deux analyseurs sur ead657b6. Suites complètes : résultats de l'agent (263/263, 461/461), non refaites par moi.
+- Nouveaux trous amont trouvés et corrigés : ENABLEDrewrites (FALSE prouvable), deux variantes de ENABLEDrules.
+- Instantané poussé : a85e7cef. Étape 3 (workflow wf_0e689f55-cf0) : intégration du vérificateur, bibliothèque + conversion, fondations Isabelle (arbre de preuve, ENABLEDrules, univers ZFC), reste OCaml, puis fusion ee/ind-merge.
