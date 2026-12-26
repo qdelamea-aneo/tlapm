@@ -1,6 +1,12 @@
 (** Random expressions. *)
 open Tlapm_lib
 
+(** Whether {!expr} also generates the constructs that only the rules for `\EE`
+    and `\AA` read: these quantifiers, functions, tuples, records, sets,
+    strings, lists of bounds, ASSUME/PROVE, `ENABLED` of an instantiated
+    module, ... *)
+val rich : bool ref
+
 (** What is known about an identifier of the context. *)
 type identifier = {
     level : int ;  (** of its application to constants *)

@@ -6,7 +6,19 @@
     behavior that ends in a loop. *)
 open Tlapm_lib
 
-type value = Bool of bool | Num of int | Set of value list
+type value =
+    | Bool of bool
+    | Num of int
+    | Str of string
+    | Set of value list  (** sorted *)
+    | Function of (value * value) list
+        (** the values of the arguments, sorted; tuples and records are
+            functions *)
+
+val set : value list -> value
+val func : (value * value) list -> value
+val tuple : value list -> value
+val record : (string * value) list -> value
 
 val show_value : value -> string
 
@@ -33,6 +45,11 @@ val suffixes : world -> world list
 val current : world -> state
 val next : world -> world
 
+val states : world -> state array
+
+(** The same behavior, with a loop of at least two states. *)
+val unroll : world -> world
+
 (** The behavior with other states, computed from its points. *)
 val map_states : (world -> state) -> world -> world
 val index : world -> int
@@ -49,6 +66,16 @@ val variable : int -> meaning
 exception Unsupported of string
 
 type interpretation = {
+    unspecified : (string -> value list -> value) option ;
+        (** the values that the model chooses for what TLA+ or this module
+            does not specify: `0[1]`, `TRUE + 0`, `S \X T`, ... An expression
+            with such a value is unsupported if there is no function *)
+    variants : world -> world list ;
+        (** the behaviors that `\EE x` quantifies over: they have the value of
+            `x` at the end of each state *)
+    hidden : bool ;
+        (** whether a hidden assumption of a sequent within the formula is
+            supported: it is an assumption like the others *)
     choose : value list -> value ;
         (** the choice function of `CHOOSE`; its argument is sorted *)
     symbol : string -> meaning ;  (** the meaning of `Opaque` identifiers *)
@@ -61,6 +88,25 @@ type interpretation = {
             two constants, for `x` and for the symbol of `x'`, as the
             first-order back-ends read it. *)
 }
+
+(** The interpretation that supports nothing of the above *)
+val interpretation : interpretation
+
+(** The value of a constant operator. *)
+val operator :
+    interpretation -> Builtin.builtin -> value list -> value
+val unspecified : interpretation -> string -> value list -> value
+val elements : interpretation -> value -> value list
+val member : interpretation -> value -> value -> bool
+val apply : interpretation -> value -> value -> value
+val update : interpretation -> value -> value list -> value -> value
+
+(** The behaviors that differ from this one by the values of a new variable
+    (by default, in the universe), which come at the end of the states. *)
+val extensions : ?values:value list -> world -> world list
+
+(** The behaviors obtained by repeating some states once. *)
+val stuttering : world -> world list
 
 (** The values of the identifiers of a context, innermost first. *)
 type environment = meaning list

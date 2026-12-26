@@ -298,9 +298,8 @@ let random_obligation
 
 let no_symbols s = raise (Unsupported ("symbol " ^ s))
 
-let intended case = {
-    choose = case.choice ; symbol = no_symbols ;
-    propositional = false ; rigid_variables = false }
+let intended case =
+    { interpretation with choose = case.choice ; symbol = no_symbols }
 
 let random_case ?axiom ?(parameters=false) st
         ~level ~depth ~definitions ~sequents ~visibility =
@@ -397,7 +396,7 @@ let first_order st =
             let w = world [| [] |] 0 0 in
             if refutable ~varying:false ~values:universe ~point:(fun _ -> 0)
                 (fun symbol -> translated_holds
-                    { choose = case.choice ; symbol ; propositional = false ;
+                    { interpretation with choose = case.choice ; symbol ;
                       rigid_variables = true } sq w)
             then Ok
             else Wrong (show_sequent sq)
@@ -414,8 +413,8 @@ let temporal st =
             if refutable ~varying:true ~values:[Bool false; Bool true]
                 ~point:index
                 (fun symbol -> translated_holds
-                    { choose = case.choice ; symbol ; propositional = true ;
-                      rigid_variables = false } sq case.point)
+                    { interpretation with choose = case.choice ; symbol ;
+                      propositional = true } sq case.point)
             then Ok
             else Wrong (show_sequent sq)
         end)
