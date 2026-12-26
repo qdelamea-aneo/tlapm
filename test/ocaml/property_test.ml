@@ -34,8 +34,10 @@ type case = {
 }
 
 (* The declarations of all obligations. The operators that are not constant
-come first, because the variables after them are independent of them. *)
+stand for expressions that can be written where they are declared. So they
+depend on the variable `z`, but not on `x` and `y`, which are declared later. *)
 let declared ~parameters = (if not parameters then [] else [
+    (Flex (hint "z"), variable);
     (Fresh (hint "P", Shape_expr, State, Unbounded), variable);
     (Fresh (hint "A", Shape_op 1, Action, Unbounded),
         { level = 2 ; arity = 1 ; first_order = false ; max_argument = 1 });
@@ -60,7 +62,10 @@ let random_value st = choose st universe
 
 let random_model ~parameters st =
     let n = 1 + Random.State.int st 3 in
-    let states = Array.init n (fun _ -> [random_value st; random_value st]) in
+    (* the values of x and y, and of z *)
+    let width = if parameters then 3 else 2 in
+    let states = Array.init n (fun _ ->
+        List.init width (fun _ -> random_value st)) in
     let point = world states (Random.State.int st n) 0 in
     let table = List.map (fun v -> (v, random_value st)) universe in
     let c = Semantics.constant (random_value st) in
@@ -78,15 +83,13 @@ let random_model ~parameters st =
     let seed = Random.State.bits st in
     let any x = List.nth universe
         (Hashtbl.hash (seed, x) mod List.length universe) in
-    let state w = match current w with
-        | x :: y :: _ -> (x, y)
-        | _ -> assert false in
+    let state w = List.nth (current w) 2 in
     let p = Meaning (fun _ w -> any (state w, state w, [])) in
     let a = Meaning (fun args w ->
         let values = List.concat_map (fun (Meaning f) ->
             [f [] w; f [] (next w)]) args in
         any (state w, state (next w), values)) in
-    ((if parameters then [p; a] else [])
+    ((if parameters then [Semantics.variable 2; p; a] else [])
         @ [Semantics.variable 0; Semantics.variable 1; c; d; g; e], point)
 
 (* An assumption that is a sequent, and what it says of its declaration: an
