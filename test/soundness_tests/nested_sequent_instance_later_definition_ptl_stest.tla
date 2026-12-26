@@ -23,4 +23,4 @@ THEOREM ASSUME NEW VARIABLE w PROVE FALSE
 <1> QED BY <1>1, <1>2, <1>3, PTL
 
 ====
-sany-rejects: Multiply-defined symbol 'w'
+sany-rejects: Expr.Anon: hidden identifier

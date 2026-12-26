@@ -149,6 +149,11 @@ let substitution_scope : substitution_scope option ref = ref None
 (** The names given to some parameters instead of their own, by UID. *)
 let renamed_params : (int * string) list ref = ref []
 
+(** The recursive functions whose definitions are being converted, by UID. The
+    UID of the function in f[x \in S] == ... f[y] ... is not that of the
+    definition. *)
+let recursive_functions : int list ref = ref []
+
 (** Expressions refer to declarations by name, as in the source. SANY expands
     subexpressions like P!1, so that a reference can be in a place where its
     name means something else. The UID attached to references, and to the
@@ -156,7 +161,8 @@ let renamed_params : (int * string) list ref = ref []
     [Expr.Anon] refuse this.
 *)
 let with_uid (uid : int) (value : 'a wrapped) : 'a wrapped =
-  Property.assign value Expr.Anon.declaration uid
+  if List.mem uid !recursive_functions then value
+  else Property.assign value Expr.Anon.declaration uid
 
 let param_name (uid : int) (param : Xml.formal_param_node) : string =
   Option.value (List.assoc_opt uid !renamed_params) ~default:param.name
@@ -940,7 +946,10 @@ and convert_set_filter (apply : Xml.op_appl_node) : Expr.T.expr = (
 and convert_recursive_function_definition (apply : Xml.op_appl_node) : Expr.T.expr = (
   let bounds, body = match apply.bound_symbols, apply.operands with
     | Unbound function_name :: (_ :: _ as all_bound_symbols), [Expression body] ->
-      all_bound_symbols, convert_expression body
+      all_bound_symbols,
+      with_ref recursive_functions
+        (function_name.symbol_ref :: !recursive_functions)
+        (fun () -> convert_expression body)
     | _ -> conversion_failure "Invalid number of bounds or operands to function definition" apply.node.location
   in match convert_bounds apply.node bounds with
   | Tuply tuply_bounds -> FcnTuply (tuply_bounds, body)
