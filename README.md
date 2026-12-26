@@ -23,7 +23,7 @@ Documentation is hosted at http://proofs.tlapl.us, or can be viewed locally from
 
 Known Limitations
 -----------------
-The default parser accepts some modules that are not legal TLA⁺, for instance ones where a bound of a quantifier uses a variable of the same quantifier.
+The default parser accepts some modules that are not legal TLA⁺, for instance ones where a bound of a quantifier uses a variable of the same quantifier, and it lets `NEW x` hide an earlier `x`, which SANY does not.
 Check a module with SANY (or `tlapm --parser sany`) before relying on its proofs.
 An ordinary run says that all obligations are proved also when a proof is missing or `OMITTED`; use `--strict` or `--summary`.
 

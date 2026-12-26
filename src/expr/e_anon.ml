@@ -82,10 +82,10 @@ let check_declaration e hyp =
             query nm declaration) with
     | Some n, Some m when n <> m ->
         Errors.err ~at:e
-            "The identifier `%s' is not the one that has this name here. \
-             The other one is declared outside, and is mentioned in a \
-             definition or a step of which a part is named here. Please \
-             rename one of them."
+            "The identifier `%s' is not the one that has this name here.  \
+             Either it is declared twice (SANY warns, and the name keeps its \
+             first meaning), or a part of a definition or of a step that \
+             mentions the other one is named here.  Please rename one of them."
             (match e.core with Opaque name -> name | _ -> "");
         failwith "Expr.Anon: hidden identifier"
     | _ -> ()
