@@ -259,8 +259,8 @@ let process_eob ob =
   let ob = Expr.Tla_norm.expand_action scx ob in
   let ob = expand_domains scx ob in
   let ob = box_assumptions scx ob in
-  let ob = Expr.Levels.compute_level cx ob in
   let ob = Expr.SubstOp.compute_subst cx ob in
+  let ob = Expr.Levels.compute_level cx ob in
   let ob = coalesce_fol cx ob in
   ob
 

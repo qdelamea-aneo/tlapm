@@ -981,15 +981,13 @@ let all_models =
 (* Two obligations with the same fingerprint are both valid, or none is. *)
 let fingerprints st =
     let case = random_case st
-        ~level:2 ~depth:2 ~definitions:0 ~sequents:false ~visibility:Hidden in
+        ~level:2 ~depth:2 ~definitions:(Random.State.int st 2)
+        ~sequents:false ~visibility:Hidden in
     let e = noprops (Sequent case.sq) in
     (case, fun () ->
-        let e' = edit st e in
-        let sequent e =
-            match (Expr.Levels.recompute_level Deque.empty e).core with
+        let sq = case.sq and sq' = match (edit st e).core with
             | Sequent sq -> sq
             | _ -> assert false in
-        let sq = sequent e and sq' = sequent e' in
         let fingerprint sq = Backend.Fingerprints.fingerprint {
             Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
             kind = Ob_main } in

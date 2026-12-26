@@ -652,7 +652,11 @@ let fingerprint ?(ignore_levels=false) ob =
         | None -> "" in
     let sq =
         let e = noprops (Sequent ob.Proof.T.obl.core) in
-        match (Expr.SubstOp.compute_subst Deque.empty e).core with
+        let e = Expr.SubstOp.compute_subst Deque.empty e in
+        let e =
+            if ignore_levels then e
+            else Expr.Levels.compute_level Deque.empty e in
+        match e.core with
         | Sequent sq -> sq
         | _ -> assert false in
     let buf = fp_sequent sq ignore_levels in

@@ -146,10 +146,12 @@ let mymap =
 let process_eob ob =
   let cx = Deque.empty in
   let scx = ((), cx) in
-  let ob = Expr.Levels.compute_level cx ob in
   let ob = Expr.SubstOp.compute_subst cx ob in
+  let ob = Expr.Levels.compute_level cx ob in
   let ob = expand_prime_defs scx ob in
   let ob = symbol_commute mymap ob in
+  (* again: the annotations are not those of the new expressions *)
+  let ob = Expr.Levels.compute_level cx ob in
   let ob = coalesce_modal cx ob in
   ob
 
