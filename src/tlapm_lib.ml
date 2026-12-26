@@ -610,6 +610,7 @@ let main fs =
     | Ok (mcx, root_module) ->
         Params.input_files := map_paths_to_filenames [root_module_path];
         Params.set_search_path [Filename.dirname root_module_path];
+        Module.Save.check_standard_modules mcx;
         let mcx = Sm.map Intermediate.expand mcx in
         (* Flatten but do not normalize the modules *)
         let (mcx, mule_order) = Module.Dep.schedule mcx in
@@ -640,6 +641,7 @@ let main fs =
     (* load the transitive closure over extends of all modules *)
     (* TODO: load also modules that occur in `INSTANCE` statements from extended modules. *)
     let mcx = Module.Save.complete_load ~clock:Clocks.parsing ~expand:Intermediate.expand mcx in
+    Module.Save.check_standard_modules mcx;
     (* flatten the modules *)
     let (mcx, mods) = Module.Dep.schedule mcx in
       let f mcx m =
@@ -722,6 +724,7 @@ let tlapm_modctx_of_string ~(content : string) ~(filename : string) ~loader_path
         let mcx = Module.Standard.initctx in
         let mcx = Sm.add mule.core.name.core mule mcx in
         let mcx = Module.Save.complete_load ~clock:Clocks.parsing ~expand:Intermediate.expand mcx in
+        Module.Save.check_standard_modules mcx;
         Ok (normalize_modules mcx mule.core.name.core)
     in
     match parse_it () with

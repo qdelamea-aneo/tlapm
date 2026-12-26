@@ -310,6 +310,40 @@ let complete_load ?clock ?root:(r="") ~expand mcx =
     end ()
 
 
+(* The standard modules on which the built-in ones depend. *)
+let standard_dependencies = [
+    ("Integers", ["Naturals"]);
+    ("Reals", ["Naturals"; "Integers"]);
+    ("Sequences", ["Naturals"])]
+
+
+let check_standard_modules mcx =
+    let is_builtin name = match Sm.find_opt name mcx with
+        | Some m -> m.core.stage = Special
+        | None -> false in
+    let check mule (dep : Util.hint) =
+        let is_replaced name =
+            match file_search ((name ^ ".tla") @@ dep) with
+            | Some _ -> true
+            | None -> false in
+        let standard = Option.value ~default:[]
+            (List.assoc_opt dep.core standard_dependencies) in
+        match List.filter is_replaced standard with
+        | name :: _ when is_builtin dep.core ->
+            Errors.err ~at:dep
+                "The module %s uses %s, which is built in and stands on the \
+                 standard module %s, but there is another file %s.tla in the \
+                 module search path.  Use the option --prefer-stdlib to \
+                 ignore this file, or remove it."
+                mule.core.name.core dep.core name name;
+            failwith "Module.Save: a standard module is replaced"
+        | _ -> () in
+    if not !Params.prefer_stdlib then
+        Sm.iter (fun _ mule ->
+            if mule.core.stage <> Special then
+                Hs.iter (check mule) (fst (M_dep.external_deps mule))) mcx
+
+
 let store_module ?clock mule =
     if !Params.xtla then
         clocking clock begin fun () ->
