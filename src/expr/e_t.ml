@@ -1716,12 +1716,6 @@ let visibility_to_string = function
     | Hidden -> "hidden"
 
 
-let visibility_of_domain = function
-    | Bounded (_, visibility) ->
-        visibility_to_string visibility
-    | Unbounded -> "no domain"
-
-
 let describe_domain_bound = function
     | Bounded (_, visibility) ->
         let visible = visibility_to_string
@@ -1859,7 +1853,7 @@ type hyp_numbers = {
     hidden_fact_names: expr list}
 
 
-let rec number_of_hyp (hyps: ctx) =
+let number_of_hyp (hyps: ctx) =
     let n_variables = ref 0 in
     let n_constants = ref 0 in
     let n_visible_defs = ref 0 in

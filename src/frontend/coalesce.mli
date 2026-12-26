@@ -18,7 +18,10 @@ context are identified by their names, which have to be unique (see
 `unique_hyp_name`). *)
 val coalesce: ctx -> expr -> expr
 val coalesce_modal: ctx -> expr -> expr
-val rename_with_loc: ctx -> expr -> expr
+
+(* Put the kind of each declaration, or the level of the definition, in its
+name. *)
+val rename_with_kind: ctx -> expr -> expr
 
 (* `may_refer_to cx e pos` tells whether the expression `e` may depend on the
 declaration at position `pos` of the context `cx`, counted from the front:

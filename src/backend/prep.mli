@@ -3,7 +3,6 @@
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
 open Proof.T
-open Types
 
 
 (** Ship proof obligations to the backend *)

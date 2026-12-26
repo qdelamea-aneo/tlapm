@@ -70,7 +70,6 @@ module T : sig
 end
 
 module Fmt : sig
-  open Ctx
   open T
   val pp_print_obligation : Format.formatter -> obligation -> unit
   val pp_print_proof : Expr.Fmt.ctx -> Format.formatter -> proof -> unit
@@ -89,8 +88,6 @@ module Subst : sig
 end
 
 module Visit : sig
-  open Deque
-  open Expr.T
   open T
   open Expr.Visit
   val bump : 's scx -> int -> 's scx
@@ -112,7 +109,6 @@ module Visit : sig
 end
 
 module Simplify : sig
-  open Property
   open Deque
   open Expr.T
   open T

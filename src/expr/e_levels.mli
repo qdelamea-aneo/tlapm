@@ -2,7 +2,6 @@
 open Property
 
 open E_t
-open E_visit
 
 
 module StringSet: Set.S with type elt = string

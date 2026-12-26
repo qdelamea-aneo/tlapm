@@ -9,8 +9,6 @@
  *)
 
 open Ext
-open Format
-open Tla_parser
 open Property
 
 open Expr.T
@@ -255,7 +253,7 @@ let expand_domains =
 let process_eob ob =
   let cx = Deque.empty in
   let scx = ((), cx) in
-  let ob = Coalesce.rename_with_loc cx ob in
+  let ob = Coalesce.rename_with_kind cx ob in
   let ob = Expr.Tla_norm.expand_fairness scx ob in
   let ob = Expr.Tla_norm.expand_leadsto scx ob in
   let ob = Expr.Tla_norm.expand_action scx ob in

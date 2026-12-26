@@ -3,7 +3,6 @@
  *)
 
 open Expr.T
-open Expr.Visit
 
 module OrderedSymbol :
   sig type t = expr val compare : expr -> expr -> int

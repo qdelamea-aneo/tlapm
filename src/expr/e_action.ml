@@ -54,29 +54,6 @@ let enabled_cdot_to_op_name op =
     | _ -> assert false
 
 
-(* Stores whether a (`\E` quantifier) node resulted from an `ENABLED` node. *)
-let is_enabled : bool pfuncs =
-    Property.make "Expr.Action.is_enabled"
-(* Stores whether a (`\E` quantifier) node resulted from a `\cdot` node. *)
-let is_cdot : bool pfuncs =
-    Property.make "Expr.Action.is_cdot"
-(* Stores the name of the variable that was replaced. *)
-let variable_name : string pfuncs =
-    Property.make "Expr.Action.variable_name"
-(* `is_enabled` functions *)
-let has_is_enabled x = Property.has x is_enabled
-let get_is_enabled x = Property.get x is_enabled
-let rm_is_enabled x = Property.remove x is_enabled
-(* `is_cdot` functions *)
-let has_is_cdot x = Property.has x is_cdot
-let get_is_cdot x = Property.get x is_cdot
-let rm_is_cdot x = Property.remove x is_cdot
-(* `variable_name` functions *)
-let has_variable_name x = Property.has x variable_name
-let get_variable_name x = Property.get x variable_name
-let rm_variable_name x = Property.remove x variable_name
-
-
 let assert_level_bounds (level: int) =
     assert ((level = 1) || (level = 2))
 let init_level level init_value =
@@ -95,9 +72,6 @@ let dec_level = function
     | Some level ->
         assert_level_bounds level;
         Some (max 1 (level - 1))
-
-
-exception SoundnessCheck
 
 
 let expand_definition hyp expr
@@ -130,7 +104,7 @@ let expand_definition hyp expr
     if (not active_expansion) then
         begin
         (Util.eprintf ~at:expr "%s" msg);
-        failwith msg  (* SoundnessCheck *)
+        failwith msg
         end;
     Util.eprintf ~at:expr ~prefix:"[INFO]: "
         "Auto-expanding the definition of operator:  %s\n" name;
@@ -378,7 +352,7 @@ let head_index (e: expr): int =
 (counted from the front of the context). *)
 class position_collector (target: int) =
     object (self: 'self)
-    inherit position_visitor as super
+    inherit position_visitor
 
     val mutable result: position = Free
 
@@ -460,7 +434,7 @@ positions where they are evaluated in the current state, or in the next
 state for the second argument of `\cdot`. *)
 class settled_visitor =
     object (self: 'self)
-    inherit position_visitor as super
+    inherit position_visitor
 
     val mutable settled: bool = true
 
@@ -1093,7 +1067,6 @@ class auto_expansion_of_defs =
                                 )
                                 in
                             Util.eprintf ~at:e "%s" msg;
-                            (* raise SoundnessCheck *)
                             failwith msg
                                 (* because:
                                     assert (e_level < level_bound) *)
@@ -1217,69 +1190,9 @@ let flex_to_fresh_opaque
                     fresh ^ "#" ^ (string_of_int position)
                 | _ -> fresh in
             Hashtbl.replace h fresh position;
-            let expr = Opaque fresh @@ e in  (* could use `noprops` *)
-            assign expr variable_name name.core
+            Opaque fresh @@ e
         | Fact _ -> assert false
         | _ -> e
-
-
-let apply_conj (args: expr list): expr = match args with
-    (* Conjoin `args`. Return head if `args` is a singleton. *)
-    | [] -> assert false
-    | [arg] -> arg
-    | _ ->
-        (*
-        let op = noprops (Internal Conj) in
-        let conj = Apply (op, args) in
-        *)
-        let conj = List (And, args) in
-        noprops conj
-
-
-let annotate_bounds bounds signature =
-    let params = List.map (fun (p, _) -> p) signature in
-    let annotate_bound (bound: E_t.bound) (h: Util.hint) =
-        let name = E_t.name_of_bound bound in
-        assert (has_variable_name h);
-        let flex_name = get_variable_name h in
-        let name = assign name variable_name flex_name in
-        let bound = Visit.rename_bound bound name in
-        bound in
-    List.map2 annotate_bound bounds params
-
-
-(* This implementation of `make_quantifier` differs in that that shifting of
-indices is applied after all new quantifiers have been introduced,
-by calling the function `shift_indices` below, instead of calling the
-function `app_expr` when each quantifier is introduced, which would
-result in quadratic (instead of linear) time complexity.
-*)
-let make_quantifier
-        (fresh_names: string list)
-        (expr: expr):
-            expr =
-    (* Return quantified expression `\E fresh_names:  expr`. *)
-    if (List.length fresh_names) = 0 then
-        expr  (* no bound constants *)
-    else begin
-        let temp_names = temp_bound :: fresh_names in
-        let bounds = E_t.From_string.make_const_decls temp_names in
-        (*
-        (* This call to `app_expr` is present in `Expr.Action` and
-        `Expr.Action_iter`.
-        The effect of this call to `app_expr` is obtained by calling the
-        function `shift_indices` below and the method `E_anon.anon#expr`
-        from the method `expansion_of_action_operators#expand` below.
-        *)
-        let n_bounds = List.length bounds in
-        let new_expr = app_expr (shift n_bounds) expr in
-        let core = Quant (Exists, bounds, new_expr) in
-        *)
-        let core = Quant (Exists, bounds, expr) in
-        noprops core
-        (* TODO: consider representing as a location that
-            this node replaces an expression `Apply (op, expr)`. *)
-    end
 
 
 class check_arity =
@@ -1326,41 +1239,6 @@ end
 let commute_exists_disjunction cx expr =
     let visitor = new commute_exists_disjunction in
     visitor#expr ((), cx) expr
-
-
-class inverse_mapping =
-    object (self: 'self)
-    inherit [unit] Visit.map_visible_hyp as super
-
-    method expr (((), cx) as scx) e =
-        match e.core with
-        | Quant (Exists, bounds, expr) when has_is_enabled e ->
-            (* map `bounds_` *)
-            let rename_bound bound =
-                let name = E_t.name_of_bound bound in
-                assert (has_variable_name name);
-                let flex_name = get_variable_name name in
-                let flex_name = List.hd (String.split_on_char '#' flex_name) in
-                let flex_name = flex_name ^ "__Primed" in
-                let new_name = noprops flex_name in
-                (* Could assign param name.
-                The param name is known by the index in the parameter list,
-                so normalization of signature could be re-applied.
-                *)
-                Visit.rename_bound bound new_name in
-            let bounds_ = List.map rename_bound bounds in
-            (* `expr` has indices referring to the bounds,
-            so no renaming needed there
-            *)
-            Quant (Exists, bounds_, expr) @@ e
-        | _ -> super#expr scx e
-end
-
-
-let invert_renaming cx expr =
-    let visitor = new inverse_mapping in
-    let expr_ = visitor#expr ((), cx) expr in
-    commute_exists_disjunction cx expr_
 
 
 let mk_lambda_signature
@@ -1482,11 +1360,6 @@ let shift_indices_after_lambdify (e: expr): expr =
 
 
 let normalize_lambda_signature signature_ used_identifiers =
-    (*
-    let n = List.length signature_ in
-    assert (n >= 1);
-    let names = List.init n (fun i -> param_name ^ string_of_int i) in
-    *)
     let mk_id name i = name ^ "_" ^ (string_of_int i) in
     let taken: set = Hashtbl.create 16 in  (* names in this signature *)
     let map_id (p, _) =
@@ -1504,14 +1377,7 @@ let normalize_lambda_signature signature_ used_identifiers =
         Hashtbl.replace taken (mk_id name !i) ();
         mk_id name !i in
     let names = List.map map_id signature_ in
-    let params = List.map (fun (p, _) -> p.core) signature_ in
-    let mk_parameter name flex_name =
-        let h = noprops name in
-        (* store name for inverse renaming *)
-        let h = assign h variable_name flex_name in
-        let shp = Shape_expr in
-        (h, shp) in
-    List.map2 mk_parameter names params
+    mk_lambda_signature names
 
 
 class normalize_lambda_param_names =
@@ -1601,21 +1467,6 @@ class lambdify_action_operators =
     ```tla
     ApplyE(Op(_, _, ...)) = \E c1, c2, ...:  Op(c1, c2, ...)
     ```
-
-    The `Lambda` node introduced by this class formalizes the
-    effect obtained by `"_"` in the class `expansion_of_action_operators`.
-    The result is less efficient (by a constant), because of the additional
-    nodes being created. The function `shift_indices` has been rewritten in
-    the same way, detecting the pattern:
-
-    ```ocaml
-    Apply({core=Internal ENABLED}, [arg])
-        when arg.core = Lambda (sig, expr)
-    ```
-
-    instead of a quantifier with `"_"` as first bound constant.
-    The function result is the function `shift_indices_after_lambdify`
-    that replaces the application and `Lambda` nodes with a `Quant` node.
 
     This arrangement of the two steps as binding of primed variables
     / lambdification (in effect alpha-conversion of primed variables) and
@@ -1762,7 +1613,6 @@ class lambdify_action_operators =
                     different states in them. *)
                     noprops (Tuple [arg1_; arg2_])
                 | _ -> assert false in
-            (* make_quantifier fresh_names expr *)
             let core = lambdify_action_operator op fresh_names expr in
             core @@ e  (* properties of `e` used because `op` below
                 (`ENABLED` or `\cdot`) remains after lambdification.
@@ -1870,7 +1720,6 @@ class replace_action_operators_with_quantifiers =
             assert ((List.length signature) >= 1);
             let fresh_names = List.map (fun (h, _) -> h.core) signature in
             let bounds = E_t.From_string.make_const_decls fresh_names in
-            let bounds = annotate_bounds bounds signature in
             let scope = true in
             let cx_ =
                 let lambda_hyps = List.map
@@ -1890,13 +1739,7 @@ class replace_action_operators_with_quantifiers =
                     expr in
             let expr_ = self#expr (scope, cx_) expr in
             let core = Quant (Exists, bounds, expr_) in
-            let expr_ = noprops core in
-            let expr_ = if op_name = enabled_op_name then
-                    assign expr_ is_enabled true
-                else
-                    assign expr_ is_cdot true
-                in
-            expr_ in
+            noprops core in
         match e.core with
         | Apply ({core=Opaque op_name},
                 [{core=Lambda (signature, expr)}])
@@ -1927,9 +1770,6 @@ class replace_action_operators_with_quantifiers =
             (* eliminate the operator `ENABLED` or `\cdot` *)
             let scope = true in
             self#expr (scope, cx) arg
-        (* The warnings in the following two pattern cases are the same
-        in the class `expansion_of_action_operators`.
-        *)
         | Apply ({core=Internal ENABLED}, _) when inscope ->
             (* Expansion of definitions is expected to have raised error
             for this case. *)
@@ -1952,251 +1792,6 @@ class replace_action_operators_with_quantifiers =
                 "the module `TLAPS` is expected to avoid this error. " ^
                 "For example, writing `BY ExpandCdot`.");
             failwith "Expr.Action"
-        | _ -> super#expr scx e
-end
-
-
-class shift_indices =
-    object (self: 'self)
-    inherit Subst.map_visible_hyp as super
-    (* Add to de Bruijn indices shift from newly introduced quantifiers. *)
-
-    (* In the call to the normalization step in `Subst.map#expr`,
-    in the pattern case for `Apply`, if `Lambda`s have been already normalized,
-    then `self#expr` is not recursively called.
-    *)
-
-    method expr
-            (s: Subst.sub)
-            (oe: expr):
-                expr =
-        match oe.core with
-        | Quant (Exists, (nm, _, _) :: bs, expr)
-                when nm.core = temp_bound ->
-            assert ((List.length bs) >= 1);
-            let n = List.length bs in
-            let s = Subst.compose s (Subst.shift n) in
-            (*
-            let oe_ = Quant (Exists, bs, expr) @@ oe in
-            super#expr s oe_
-
-            The above two lines were an error, because `super#expr`
-            will modify only indices that are larger than `n`
-            (see the first pattern case for `Bump` in `Expr.Subst.app_ix`),
-            as if the indices were already counting the bounds in `bs`.
-            This is due to the `bumpn n s` in `super#bounds`.
-            *)
-            (* `bs` is unchanged because there are no domain bounds in `bs`. *)
-            (* Note that `self#expr` is called on `expr`,
-            instead of `super#expr`. *)
-            let expr_ = self#expr s expr in
-            let core = Quant (Exists, bs, expr_) in
-            noprops core
-        | _ -> super#expr s oe
-end
-
-
-let shift_indices (e: expr): expr =
-    (* Wraps the class `shift_indices`. *)
-    let visitor = new shift_indices in
-    let s = Subst.shift 0 in
-    visitor#expr s e
-
-
-(* Replace the operators `ENABLED` and `\cdot` with `\E` quantifiers. *)
-class expansion_of_action_operators =
-    object (self: 'self)
-    inherit [bounds * bounds] Visit.map_visible_hyp as super
-
-    val mutable _expand_enabled: bool = false
-    val mutable _expand_cdot: bool = false
-
-    method expand
-            (cx: T.ctx)
-            (e: expr)
-            ~(expand_enabled: bool)
-            ~(expand_cdot: bool):
-                expr =
-        assert (expand_enabled || expand_cdot);
-        _expand_enabled <- expand_enabled;
-        _expand_cdot <- expand_cdot;
-        let e_ =
-            let scope = (None, None) in
-            self#expr (scope, cx) e in
-        let e_ = shift_indices e_ in
-        E_anon.anon#expr ([], cx) e_
-
-    method expr (((a, b), cx) as scx) e =
-        let get_depth = function
-            | None -> 0
-            | Some (_, depth) -> depth in
-        let a_depth = get_depth a in
-        let b_depth = get_depth b in
-        let inscope = ((a, b) <> (None, None)) in
-        assert (a_depth >= 0);
-        assert (b_depth >= 0);
-        assert ((not inscope) || a_depth <> b_depth);
-        let depth = max a_depth b_depth in
-        assert (depth >= 0);
-        let depth_ = depth + 1 in
-        assert (depth_ >= 1);
-        let make_pair h = Some (h, depth_) in
-        (*
-        (* `recurse` is used by the commented pattern cases. *)
-        let recurse a b arg =
-            let scope = (a, b) in
-            self#expr (scope, cx) arg in
-        *)
-        let recurse_ a b = function
-            | None -> []
-            | Some arg ->
-                let scope = (a, b) in
-                [self#expr (scope, cx) arg] in
-        let expand arg1 arg2 =
-            let h: fresh_set = Hashtbl.create 16 in
-                (* same set used for both arguments of `\cdot`,
-                so that no need to compute a union of two sets
-                that would result from recursing for the two arguments
-                of `\cdot`.
-                *)
-                (* (depth + 1) is needed in first argument because
-                otherwise `ENABLED (x' /\ ENABLED x')` results in:
-                `\E x#1:  x#1 /\ \E x#1:  x#1`
-                because the incrementing would be performed only at primes.
-
-                The depth is paired with the set of bounds because of
-                the above example and the example
-                `ENABLED (TRUE \cdot x')`
-                which would increment depth in the second argument of `\cdot`,
-                and then need to decrement depth in order to bind the `x'`
-                correctly by `ENABLED`.
-                *)
-            let t = make_pair h in
-            let arg1_ = recurse_ a t arg1 in
-            let arg2_ = recurse_ t b arg2 in
-            let fresh_names = E_visit.set_to_list h in
-            let expr = apply_conj (List.append arg1_ arg2_) in
-            make_quantifier fresh_names expr
-            in
-        match e.core with
-        | Apply ({core=Internal ENABLED}, [arg1]) when _expand_enabled ->
-            expand (Some arg1) None
-        | Apply ({core=Internal Cdot}, [arg1; arg2]) when _expand_cdot ->
-            expand (Some arg1) (Some arg2)
-        (*
-        (* This pattern case is equivalent to the first two cases. *)
-        | Apply ({core=Internal ((ENABLED | Cdot) as op)}, arg1 :: args)
-                when ((op = ENABLED) && _expand_enabled) ||
-                     ((op = Cdot) && _expand_cdot) -> begin
-            let h: set = Hashtbl.create 16 in
-            let t = make_pair h in
-            let arg1_ = recurse a t arg1 in
-            let expr = match op with
-                | ENABLED -> assert (args = []); arg1_
-                | Cdot -> assert ((List.length args) = 1);
-                    let arg2_ = recurse t b (List.hd args) in
-                    apply_conj [arg1_; arg2_]
-                | _ -> assert false in
-            let fresh_names = E_visit.set_to_list h in
-            make_quantifier fresh_names expr
-            end
-        *)
-        (*
-        (* This pattern case is equivalent to the first pattern case. *)
-        | Apply ({core=Internal ENABLED}, [arg1])
-                when _expand_enabled -> begin
-            let h: set = Hashtbl.create 16 in
-            let t = make_pair h in
-            let expr = recurse a t arg1 in
-            let fresh_names = E_visit.set_to_list h in
-            make_quantifier fresh_names expr
-            end
-            (* Expression levels are not needed here,
-            because definition expansion has been completed by this point.
-            Level information could be removed or recomputed before returning
-            from the root of the recursion.
-            *)
-        *)
-        | Apply ({core=Internal ENABLED}, _) when inscope ->
-            (* Expansion of definitions is expected to have raised error
-            for this case. *)
-            assert ((not _expand_enabled) && (_expand_cdot));
-            Util.eprintf ~at:e "%s" (
-                "Nested occurrence of the operator `ENABLED` found " ^
-                "in scope of `\\cdot` when expanding `\\cdot`. " ^
-                "Using the proof directive `ExpandENABLED` from " ^
-                "the module `TLAPS` is expected to avoid this error." ^
-                "For example, writing `BY ExpandENABLED`.");
-            failwith "Expr.Action"
-        (* This pattern case is equivalent to the second pattern case. *)
-        (*
-        | Apply ({core=Internal Cdot}, [arg1; arg2])
-                when _expand_cdot -> begin
-            let h: set = Hashtbl.create 16 in
-            let t = make_pair h in
-            let arg1_ = recurse a t arg1 in
-            let arg2_ = recurse t b arg2 in
-            let expr = apply_conj [arg1_; arg2_] in
-            let fresh_names = E_visit.set_to_list h in
-            make_quantifier fresh_names expr
-            end
-        *)
-        (*
-        (* This pattern case is equivalent to the second pattern case. *)
-        | Apply ({core=Internal Cdot}, [arg1; arg2])
-                when _expand_cdot -> begin
-            let arg2_a: set = Hashtbl.create 16 in
-            let arg1_b: set = Hashtbl.create 16 in
-            (* replace primed vars in `arg1` *)
-            let arg1_ = recurse a (make_pair arg1_b) arg1 in
-            (* replace unprimed vars in `arg2` *)
-            let arg2_ = recurse (make_pair arg2_a) b arg2 in
-            let expr = apply_conj [arg1_; arg2_] in
-            (* merge the sets `arg2_a` and `arg1_b` *)
-            let union h1 h2 =
-                let add x _ =
-                    if not (Hashtbl.mem h1 x) then Hashtbl.add h1 x () in
-                Hashtbl.iter add h2 in
-            union arg2_a arg1_b;
-            let fresh_names = E_visit.set_to_list arg2_a in
-            (* replace `\cdot` with `\E` and conjunction *)
-            make_quantifier fresh_names expr
-            end
-        *)
-        | Apply ({core=Internal Cdot}, _) when inscope ->
-            (* Expansion of definitions is expected to have raised error
-            for this case. *)
-            assert ((not _expand_cdot) && (_expand_enabled));
-            Util.eprintf ~at:e "%s" (
-                "Nested occurrence of the operator `\\cdot` found " ^
-                "in scope of `ENABLED` when expanding `ENABLED`. " ^
-                "Using the proof directive `ExpandCdot` from " ^
-                "the module `TLAPS` is expected to avoid this error. " ^
-                "For example, writing `BY ExpandCdot`.");
-            failwith "Expr.Action"
-        | Apply ({core=Internal Prime} as op, [arg]) -> begin
-            let arg_ =
-                let scope = (b, None) in
-                self#expr (scope, cx) arg in
-            match b with
-            | None -> Apply (op, [arg_]) @@ e
-            | _ -> arg_  (* omit prime *)
-            end
-        | Ix n -> begin match a with
-            | None -> e
-            | Some (h, depth) -> assert (depth >= 1);
-                flex_to_fresh_opaque depth cx e h
-            end
-        | Apply ({core=Internal UNCHANGED}, _)
-        | Sub _  (* unexpanded outside scope of `ENABLED` and `\cdot` *)
-                when inscope ->
-            let e_ = expand_propositional_action_operators e in
-            self#expr scx e_
-        | Apply ({core=Opaque name}, _) ->
-            Util.eprintf ~at:e
-                "Named operator `%s` unexpected after anonymization."
-                name;
-            assert false
         | _ -> super#expr scx e
 end
 
@@ -2280,10 +1875,6 @@ let collect_vars cx e primed =
         None
     else
         Some (E_visit.set_to_list primed_vars)
-
-
-let collect_unprimed_vars cx e =
-    collect_vars cx e false
 
 
 let collect_primed_vars cx e =
@@ -2478,13 +2069,6 @@ let enabled_axioms cx expr =
     let sq = {sq with active=new_active} in
     noprops (Sequent sq)
 
-    (*
-    begin if proved then
-        Util.printf ~at:expr ~prefix:"[INFO]" "%s"
-            ("\nProved " ^ rule ^ "\n")
-    else
-        failwith "ENABLEDaxioms proof directive did not succeed.\n" end;
-    *)
 
 
 let collect_top_conjuncts cx e =
@@ -2492,7 +2076,7 @@ let collect_top_conjuncts cx e =
     let conjuncts = ref Deque.empty in
     let visitor =
         object (self: 'self)
-        inherit [unit] E_visit.iter as super
+        inherit [unit] E_visit.iter
 
         method expr (((_), cx) as scx) e =
             match e.core with
@@ -2916,232 +2500,6 @@ let enabled_rules cx expr =
     let sq = {sq with active=new_active} in
     noprops (Sequent sq)
 
-let implication_to_enabled cx expr =
-    let expr = E_levels.compute_level cx expr in
-    let found = ref false in
-    let found_a_type = ref false in
-    let found_b_type = ref false in
-    let check_context hyps a b rule =
-        let a = Option.get a in
-        let b = Option.get b in
-        let visitor = object (self: 'self)
-            inherit [unit] E_visit.iter_visible_hyp
-
-            method hyp (((), cx2) as scx) h =
-                let shift_n = (Deque.size hyps) - (Deque.size cx2) in
-                let shift = E_subst.shift shift_n in
-                begin match h.core with
-                    | Fact (expr, Visible, _) ->
-                        begin match expr.core with
-                        | Apply ({core=Internal ENABLED}, [{core=
-                                    Apply ({core=Internal Conj}, [p; q])
-                                }]) when
-                                    let p_ = E_subst.app_expr shift p in
-                                    let q_ = E_subst.app_expr shift q in
-                                    (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                    (rule = "pconj")
-                                ->
-                            found := true
-                        | Apply ({core=Internal ENABLED}, [{core=
-                                    Apply ({core=Internal Disj}, [p; q])
-                                }]) when
-                                    let p_ = E_subst.app_expr shift p in
-                                    let q_ = E_subst.app_expr shift q in
-                                    (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                    (rule = "abdisj")
-                                ->
-                            found := true
-                        | Apply ({core=Internal Disj}, [
-                                    {core=Apply ({core=Internal ENABLED}, [p])};
-                                    {core=Apply ({core=Internal ENABLED}, [q])}
-                                ]) when
-                                    let p_ = E_subst.app_expr shift p in
-                                    let q_ = E_subst.app_expr shift q in
-                                    (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                    (rule = "abdisj_inverse")
-                                ->
-                            found := true
-                        | Apply ({core=Internal ENABLED}, [{core=
-                                    Apply ({core=Internal Conj}, [p; q])
-                                }]) when
-                                    let p_ = E_subst.app_expr shift p in
-                                    let q_ = E_subst.app_expr shift q in
-                                    (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                    (rule = "abconj")
-                                ->
-                            found := true
-                        | Apply ({core=Internal Conj}, [
-                                    {core=Apply ({core=Internal ENABLED}, [p])};
-                                    {core=Apply ({core=Internal ENABLED}, [q])}
-                                ]) when
-                                    let p_ = E_subst.app_expr shift p in
-                                    let q_ = E_subst.app_expr shift q in
-                                    (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                    ((rule = "abconj_inverse") ||
-                                     (rule = "pconj_inverse"))
-                                ->
-                            found := true
-                        | Apply ({core=Internal Conj}, [p; {core=
-                                Apply ({core=Internal ENABLED}, [q])}]) when
-                                let p_ = E_subst.app_expr shift p in
-                                let q_ = E_subst.app_expr shift q in
-                                (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                (rule = "pconj_inverse") ->
-                            found := true
-                        | Apply ({core=Internal Equiv}, [p; q]) when
-                                let p_ = E_subst.app_expr shift p in
-                                let q_ = E_subst.app_expr shift q in
-                                (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                (rule = "equiv") ->
-                            found := true;
-                            found_a_type := true;
-                            found_b_type := true
-                        | Apply ({core=Internal Eq}, [p; q]) when
-                                let p_ = E_subst.app_expr shift p in
-                                let q_ = E_subst.app_expr shift q in
-                                (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                (rule = "equiv") ->
-                            found := true
-                        | Apply ({core=Internal Mem},
-                                    [p; {core=Internal BOOLEAN}]) when
-                                let p_ = E_subst.app_expr shift p in
-                                (E_eq.expr p_ a) ->
-                            found_a_type := true
-                        | Apply ({core=Internal Mem},
-                                    [q; {core=Internal BOOLEAN}]) when
-                                let q_ = E_subst.app_expr shift q in
-                                (E_eq.expr q_ b) ->
-                            found_b_type := true
-                        | Apply ({core=Internal Implies}, [p; q]) when
-                                (*
-                                print_string "\n";
-                                print_string (E_fmt.string_of_expr cx2 expr);
-                                print_string (E_fmt.string_of_expr cx2 p);
-                                print_string (E_fmt.string_of_expr cx2 q);
-                                *)
-                                let p_ = E_subst.app_expr shift p in
-                                let q_ = E_subst.app_expr shift q in
-                                (E_eq.expr p_ a) && (E_eq.expr q_ b) &&
-                                (rule = "implies") ->
-                            found := true
-                        | _ -> () end
-                    | _ -> ()
-                end;
-                E_visit.adj scx h
-        end in
-        let (_, cx3) = visitor#hyps ((), cx) hyps in
-        ignore cx3
-        (*
-        print_string (E_fmt.string_of_expr cx3 a);
-        print_string (E_fmt.string_of_expr cx3 b);
-        *)
-        in
-    let check_active cx_goal expr =
-        match expr.core with
-        | Apply ({core=Internal ENABLED}, [{core=
-                    Apply ({core=Internal Disj}, [a; b])
-                }]) ->
-            let a_level = E_levels.get_level a in
-            let b_level = E_levels.get_level b in
-            assert (a_level <= 2);
-            assert (b_level <= 2);
-            (Some a, Some b, "abdisj_inverse")
-        | Apply ({core=Internal Disj}, [
-                    {core=Apply ({core=Internal ENABLED}, [a])};
-                    {core=Apply ({core=Internal ENABLED}, [b])}
-                ]) ->
-            let a_level = E_levels.get_level a in
-            let b_level = E_levels.get_level b in
-            assert (a_level <= 2);
-            assert (b_level <= 2);
-            (Some a, Some b, "abdisj")
-        | Apply ({core=Internal ENABLED}, [{core=
-                    Apply ({core=Internal Conj}, [a; b])
-                }]) ->
-            let a_variables = E_visit.collect_primed_vars cx_goal a in
-            let b_variables = E_visit.collect_primed_vars cx_goal b in
-            let cap = List.filter
-                        (fun x -> List.mem x a_variables) b_variables in
-            let isempty = (List.length cap) = 0 in
-            let a_level = E_levels.get_level a in
-            let b_level = E_levels.get_level b in
-            assert (a_level <= 2);
-            assert (b_level <= 2);
-            if isempty then
-                begin
-                if (a_level = 2) then
-                    (Some a, Some b, "abconj_inverse")
-                else
-                    (Some a, Some b, "pconj_inverse")
-                end
-            else
-                begin
-                (None, None, " ")
-                end
-        | Apply ({core=Internal Conj}, [
-                    {core=Apply ({core=Internal ENABLED}, [a])};
-                    {core=Apply ({core=Internal ENABLED}, [b])}
-                ]) ->
-            let a_variables = E_visit.collect_primed_vars cx_goal a in
-            let b_variables = E_visit.collect_primed_vars cx_goal b in
-            let cap = List.filter
-                        (fun x -> List.mem x a_variables) b_variables in
-            let isempty = (List.length cap) = 0 in
-            if isempty then
-                begin
-                (Some a, Some b, "abconj")
-                end
-            else
-                begin
-                (None, None, " ")
-                end
-        | Apply ({core=Internal Conj}, [p; {core=
-                Apply ({core=Internal ENABLED}, [a])}]) ->
-            let p_level = E_levels.get_level p in
-            let a_level = E_levels.get_level a in
-            if (p_level <= 1) && (a_level <= 2) then
-                (Some p, Some a, "pconj")
-            else
-                (None, None, " ")
-        | Apply ({core=Internal Equiv}, [
-            {core=Apply ({core=Internal ENABLED}, [a])};
-            {core=Apply ({core=Internal ENABLED}, [b])}
-            ]) -> (Some a, Some b, "equiv")
-        | Apply ({core=Internal Implies}, [
-            {core=Apply ({core=Internal ENABLED}, [a])};
-            {core=Apply ({core=Internal ENABLED}, [b])}
-            ]) -> (Some a, Some b, "implies")
-        | Apply ({core=Internal Eq}, [
-            {core=Apply ({core=Internal ENABLED}, [a])};
-            {core=Apply ({core=Internal ENABLED}, [b])}
-            ]) -> (Some a, Some b, "equiv")
-        | _ -> (None, None, " ")
-        in
-    match expr.core with
-    | Sequent sq -> begin
-        let hyps = sq.context in
-        let active = sq.active in
-        let visitor = object (self: 'self)
-            inherit [unit] E_visit.iter_visible_hyp
-        end in
-        let (_, cx_goal) = visitor#hyps ((), cx) hyps in
-        let (a, b, rule) = check_active cx_goal active in
-        if a <> None then begin
-            check_context hyps a b rule
-        end;
-        let proved = !found && !found_a_type && !found_b_type in
-        begin if proved then
-            Util.printf ~at:expr ~prefix:"[INFO]" "%s"
-                ("\nProved " ^ rule ^ "\n")
-        else
-            failwith "ENABLEDaxioms proof directive did not succeed.\n" end;
-        let core = (if proved then Internal TRUE else expr.core) in
-        let active = noprops core in
-        let sq = {sq with active=active} in
-        noprops (Sequent sq)
-        end
-    | _ -> assert false
-
 let lambdify ?(instantiation=false) cx e
         ~(lambdify_enabled:bool)
         ~(lambdify_cdot:bool)
@@ -3206,17 +2564,7 @@ let expand_action_operators
         ~expand_cdot:expand_cdot
         ~autouse:autouse in
     (* replace `ENABLED` and `\cdot` with `\E` *)
-    (*
-    let visitor = new expansion_of_action_operators in
-    visitor#expand cx e_
-        ~expand_enabled:expand_enabled
-        ~expand_cdot:expand_cdot
-    *)
     let visitor = new lambdify_action_operators in
-    (* Not lambdifying an operator is expected to raise the same errors that
-    not passing `expand_operator` does for the class
-    `expansion_of_action_operators`.
-    *)
     let e_ = visitor#expand cx e_
         ~lambdify_enabled:expand_enabled
         ~lambdify_cdot:expand_cdot

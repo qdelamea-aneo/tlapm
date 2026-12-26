@@ -6,23 +6,6 @@
 open E_t
 
 
-val expand_definition:
-    hyp -> expr ->
-    active_expansion:bool ->
-    opname:string ->
-    pfdirective:string ->
-        expr
-val var_to_fresh: int -> string -> string
-val invert_renaming: ctx -> expr -> expr
-val expand_definitions:
-    ?instantiation:bool ->
-    ctx -> expr ->
-    expand_enabled:bool ->
-    expand_cdot:bool ->
-    autouse:bool ->
-        expr
-val expand_propositional_action_operators: expr -> expr
-val implication_to_enabled: ctx -> expr -> expr
 val enabled_axioms: ctx -> expr -> expr
 val enabled_rewrites: ctx -> expr -> expr
 

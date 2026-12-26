@@ -2,8 +2,6 @@
 
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
-open E_t
-open E_visit
 
 
 (* returns the const value of the term *)

@@ -6,24 +6,10 @@
  *)
 
 open Ext
-open Format
-open Tla_parser
 open Property
 
 open Expr.T
-open Expr.Subst
 
-let dot = Ctx.dot
-
-
-let string_to_hex s =
-    (* Return hexadecimal digest of string `s`. *)
-    Digest.to_hex (Digest.string s)
-
-
-let shorter_string_to_hex s =
-    (* Return 5-character hexadecimal digest of string `s`. *)
-    String.sub (string_to_hex s) 0 5
 
 
 let string_to_base32 s =
@@ -421,21 +407,13 @@ let level_to_kind level =
     | _ -> assert false
 
 
-(* If the constant `with_unique_identifiers` is `true`,
-then include in the coalesced identifiers the location
-of their definition in source code.
-*)
-let with_unique_identifiers: bool = false
-
-
-let rename_with_loc cx e =
-    (* Rename declared operators to include location information. *)
+let rename_with_kind cx e =
+    (* Put the kind of each declaration, or the level of the definition, in
+    its name. *)
     let visitor = object (self)
-        inherit [unit] Expr.Visit.map_rename as super
+        inherit [unit] Expr.Visit.map_rename
 
         method rename cx hyp name =
-            let locus = shorter_string_to_hex (format_locus hyp) in
-            let locus = if with_unique_identifiers then locus else "" in
             match hyp.core with
             | Fresh (nm, shp, kind, dom) ->
                 let kind_str = match kind with
@@ -445,12 +423,12 @@ let rename_with_loc cx e =
                     | Temporal -> "TEMPORAL"
                     | Unknown -> "Unknown"
                     in
-                let name = kind_str ^ "_" ^ nm.core ^ "_" ^ locus in
+                let name = kind_str ^ "_" ^ nm.core ^ "_" in
                 let nm = name @@ nm in
                 let h = Fresh (nm, shp, kind, dom) @@ hyp in
                 (h, nm)
             | Flex var_name ->
-                let str = "VARIABLE" ^ "_" ^ var_name.core ^ "_" ^ locus in
+                let str = "VARIABLE" ^ "_" ^ var_name.core ^ "_" in
                 let var_name = str @@ var_name in
                 let h = Flex var_name @@ hyp in
                 (h, name)
@@ -461,7 +439,7 @@ let rename_with_loc cx e =
                         let expr = Expr.Levels.compute_level cx expr in
                         let level = Expr.Levels.get_level expr in
                         let kind_str = level_to_kind level in
-                        let name = kind_str ^ "_" ^ nm.core ^ "_" ^ locus in
+                        let name = kind_str ^ "_" ^ nm.core ^ "_" in
                         let nm = name @@ nm in
                         (Operator (nm, expr), nm)
                     | Instance (name, _) -> (df.core, name)
@@ -771,7 +749,7 @@ end
 
 
 let coalesce_modal cx e =
-    let e = rename_with_loc cx e in
+    let e = rename_with_kind cx e in
     let visitor = new coalesce_modal_visitor in
     try visitor#expr (0, cx) e with Cannot_coalesce msg ->
         Errors.warn ~at:e "Obligation not translated: %s." msg;

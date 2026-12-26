@@ -131,8 +131,6 @@ module V13 = struct
      - any number of (Digest.t, sti list) pairs
   *)
 
-  let version = 14
-
 end
 
 type fp =
@@ -563,12 +561,6 @@ let fp_close_and_consolidate file oc =
   end
 
 let add_v13l fp stl = add_to_table fp stl
-
-let iter_tbl vnum f fps =
-  Errors.err "Translating fingerprints from version %d to version %d"
-             vnum version;
-  Hashtbl.iter f fps
-
 
 let iter_file f ic =
   try while true do

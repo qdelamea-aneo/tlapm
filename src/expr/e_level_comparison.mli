@@ -1,4 +1,3 @@
-open Property
 open Util
 open E_t
 

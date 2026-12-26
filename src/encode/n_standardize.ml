@@ -198,7 +198,7 @@ let lower_case ty0 ps oth =
   in
   (* Symbols are identified by name, so the name must determine the
    * signature: the arity is fixed by [n], the argument and result types by
-   * [ty0].  Frontend renaming ([Coalesce.rename_with_loc]) keeps user
+   * [ty0].  Frontend renaming ([Coalesce.rename_with_kind]) keeps user
    * identifiers separate from the generated [TLA__Anon_] namespace. *)
   let oracle i =
     let s =

@@ -55,7 +55,6 @@ module T : sig
 end
 
 module Fmt : sig
-  open Ctx
   open T
   val pp_print_modunit :
     ?force:bool -> Expr.Fmt.ctx -> Format.formatter -> modunit -> Expr.Fmt.ctx
@@ -90,8 +89,6 @@ module Flatten : sig
 end
 
 module Elab : sig
-  open Deque
-  open Expr.T
 
   open T
 

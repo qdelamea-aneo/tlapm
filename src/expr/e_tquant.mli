@@ -4,7 +4,6 @@ See the comments in the implementation and the documentation of the
 pragmas `EEIntro`, `EEElim`, `AAIntro`, `AAElim`, `EEHistory`, `EEClock`,
 `EEProphecy` in the module `TLAPS`.
 *)
-open Property
 open E_t
 
 

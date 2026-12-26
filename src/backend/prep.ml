@@ -395,30 +395,6 @@ let flatten ob =
 
 (*****************************************************************************)
 
-let rec rebalance_sequent sq = match sq.active.core with
-  | Sequent asq ->
-      let sq = { context = Deque.append sq.context asq.context ;
-                 active = asq.active }
-      in
-      rebalance_sequent sq
-  | _ ->
-      sq
-
-let cleanup =
-  let visitor = object (self : 'self)
-    inherit [unit] Expr.Visit.map as super
-
-    method expr scx oe = match oe.core with
-      | Apply ({core = Internal Builtin.Unprimable}, [e]) ->
-          self#expr scx e
-      | _ -> super#expr scx oe
-  end in
-  fun ob ->
-    let (_, obl) = visitor#sequent ((), Deque.empty) ob.obl.core in
-    let obl = rebalance_sequent obl in
-    { ob with obl = obl @@ ob.obl }
-
-
 (*****************************************************************************)
 
 let mk_timec ob org_ob warnings timeout (prover, tac) =
@@ -1268,16 +1244,6 @@ let normalize_wrappers ob =
     obl_from_expr expr ob
 
 
-let invert_renaming ob =
-    (* Map parameter names in `\E` bounds to variable names. *)
-    let expr = expr_from_obl ob in
-    let expr =
-        let cx = Deque.empty in
-        Expr.Action.invert_renaming cx expr in
-    let ob = obl_from_expr expr ob in
-    ob
-
-
 let expand_enabled_cdot ob
         ~(expand_enabled:bool)
         ~(expand_cdot:bool)
@@ -1299,8 +1265,6 @@ let expand_enabled_cdot ob
         if expand_enabled || expand_cdot then begin
             let cx = Deque.empty in
             Expr.Action.expand_action_operators
-            (* Expr.Action_quadratic.expand_action_operators *)
-            (* Expr.Action_iter.expand_action_operators *)
                 cx expr
                 ~expand_enabled:expand_enabled
                 ~expand_cdot:expand_cdot
@@ -1842,16 +1806,6 @@ let really_ship ob org_ob meth fpout thyout record =
   end
 
 
-(* TODO: constness visitor also called in frontends *)
-let add_constness ob =
-  let e = noprops (Expr.T.Sequent ob.obl.core) in
-  let visitor = object (self: 'self)
-    inherit Expr.Constness.const_visitor
-  end in
-  match visitor#expr ((), Deque.empty) e with
-  | {core = Expr.T.Sequent sq} -> {ob with obl = sq @@ ob.obl}
-  | _ -> assert false
-
 let add_expr_level ob =
     let e = noprops (Expr.T.Sequent ob.obl.core) in
     let cx = Deque.empty in
@@ -1979,24 +1933,6 @@ let ship ob fpout thyout record =
       assert ((List.length to_print) <= 1);
         (* some method succeeded in proving ? *)
       let has_success = List.exists is_success to_print in
-      (*
-      let with_enabled_and_fp =
-          if (to_do = None) && (not has_success) && expand_enabled then
-            begin match List.hd to_print with
-            | NTriv ((RFail r), m) ->
-                let (normalize_expand_ob, _) = Lazy.force p in
-                let ob = normalize_expand_ob in
-                let ob = invert_renaming ob in
-                let res = List.hd to_print in
-                Toolbox.print_old_res ob res true;
-                true
-            | NTriv (RInt, m) -> false
-            | NTriv (RSucc, m) -> assert false
-            | Triv -> assert false
-            end
-          else false
-        in
-      *)
       (* attempting to prove, or noting that proof obligation is trivial *)
       if has_success then begin
         List.iter (fun st -> Toolbox.print_old_res ob st false) to_print;

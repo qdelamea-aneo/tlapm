@@ -121,7 +121,7 @@ let rec nth ?(backwards=false) q n =
     in
     git q n
 
-let rec first_n q n =
+let first_n q n =
     (* Return the first `n` elements of the queue `q`. *)
     if (n < 0) then
         failwith (Printf.sprintf "Deque.first_n:  n = %d < 0" n);

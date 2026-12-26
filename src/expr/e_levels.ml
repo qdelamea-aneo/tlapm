@@ -177,7 +177,7 @@ let check_arg_level op arg level max_level =
 
 
 class virtual ['s] level_computation = object (self : 'self)
-    inherit ['s] Visit.map as super
+    inherit ['s] Visit.map
 
     method expr ((_, cx) as scx) e =
         if (has_level e) then

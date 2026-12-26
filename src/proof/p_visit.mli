@@ -2,8 +2,6 @@
 
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
-open Deque
-open Expr.T
 open Expr.Visit
 
 open P_t

@@ -26,7 +26,6 @@ let error ?at mssg =
 let t_idv = TAtm TAIdv
 let t_bol = TAtm TABol
 let t_int = TAtm TAInt
-let t_str = TAtm TAStr
 
 let maybe_assign prop =
   Option.fold (fun x -> assign x prop)
@@ -56,14 +55,6 @@ let quant q xs ty0s ?pats e =
     Quant (q, xs, e)
   else
     e.core
-
-let lam xs ty0s e =
-  let xs =
-    List.map2 begin fun x ty0 ->
-      (assign (x %% []) Props.ty0_prop ty0, Shape_expr)
-    end xs ty0s
-  in
-  Lambda (xs, e)
 
 let dupl a n = List.init n (fun _ -> a)
 

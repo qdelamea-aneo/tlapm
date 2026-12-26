@@ -11,7 +11,6 @@ module Collect = E_collect
 module Tuply_declarations = E_tuply_declarations
 module Eq = E_eq
 module Deref = E_deref
-module Leibniz = E_leibniz
 module Constness = E_constness
 module Tla_norm = E_tla_norm
 module Temporal_props = E_temporal_props
