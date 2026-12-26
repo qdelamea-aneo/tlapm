@@ -157,9 +157,20 @@ theorem independent_EE_other [indep]:
 subsection \<open>Uniqueness\<close>
 
 text \<open>
-  \<open>\<exists>\<exists>x: F\<close> is the strongest property \<open>H\<close> that is implied by \<open>F\<close>, insensitive, and independent of \<open>x\<close>.
-  These conditions therefore determine it: any other definition of the quantifier that satisfies
-  the introduction and elimination rules is equivalent to (49), for an insensitive \<open>F\<close>.
+  A property \<open>H\<close> that is implied by \<open>F\<close>, insensitive, and independent of \<open>x\<close> is implied by \<open>\<exists>\<exists>x: F\<close>
+  (\<open>EE_strongest\<close>).  If \<open>F\<close> is insensitive, \<open>\<exists>\<exists>x: F\<close> has these three properties itself: it is the strongest
+  such \<open>H\<close>.
+
+  \<open>EE_unique\<close> says when another definition of the quantifier is equivalent to (49).  Let \<open>F\<close> be insensitive,
+  and let \<open>H\<close> be the other meaning of \<open>\<exists>\<exists>x: F\<close>.  The theorem assumes of \<open>H\<close>:
+  \<^enum> \<open>F \<longrightarrow> H\<close> is valid (the introduction rule);
+  \<^enum> \<open>H\<close> is insensitive;
+  \<^enum> \<open>H\<close> is independent of \<open>x\<close>;
+  \<^enum> \<open>H \<longrightarrow> G\<close> is valid for every insensitive \<open>G\<close> independent of \<open>x\<close> such that \<open>F \<longrightarrow> G\<close> is valid
+    (the elimination rule).
+
+  The two rules alone do not determine the quantifier: \<open>H = F\<close> satisfies the first, the second and the
+  fourth hypothesis.
 \<close>
 
 theorem EE_strongest:
