@@ -69,3 +69,12 @@ Rapports : `redteam2/{relaxations-pace,modules-instance,backends-time-fp,mutatio
 - Passe finale sur 512d7e65 [mesuré] : fast 259/259 et `_test` de soundness 28/28 (2 parseurs) ; 447 `_stest` conformes (2 parseurs, 55 rejetés par SANY) ; raisons 136/136 ; expériences identiques à 13e7795b. Amont : 138 prouvés sur 303 applicables (144 utilisent les nouveaux pragmas). Exemples amont : Peterson, BoundedBuffer, Paxos, AtomicBakeryWithoutSMT avaient 1 à 3 échecs sous charge, tous prouvés intégralement une fois relancés seuls.
 - Branche poussée sur le fork (demande du hook d'arrêt).
 - Gros exemples amont relancés seuls sur 512d7e65 : Consensus 49/49 ; AtomicBakery 6/108 échecs (amont 6), Bakery 4/76 (6), VoteProof 8/788 (9), BPConProof 1/1177 (10).
+
+# INDUSTRIALISATION (à partir du 25/12 au soir)
+Demande : base de confiance minimale, preuves formelles, relecture OCaml, règles manquantes, exemples combinés, audits, rapport pédagogique. L'utilisateur laisse le choix entre feuille blanche et reprise (« solution robuste »).
+Architecture cible : (K) 4 primitives Intro, Elim, TRACE, insertion ; (D) le reste en théorèmes TLA+ ; (V) sémantique définitionnelle en Isabelle/HOL, vérificateur exécutable prouvé, exporté en OCaml.
+Environnement : /home/user/isa/Isabelle2025 (ISABELLE_HOME_USER=/home/user/isa/user, image HOL construite), AFP partiel /home/user/isa/afp (miroir GitHub). L'AFP TLA (Grov, Merz) pose \EE en axiomes (state abstrait).
+Lot 1 : workflow ee-industrial-foundations (wf_cb0adbe0-b1e) → /home/user/ee-work/ind/{kernel,isabelle,review}/REPORT.md.
+Lot 1, résultats : kernel (TRACE et INSERT formules closes ; 7 modules Aux* prouvés, 2 OMITTED seulement ; tableaux de prophéties et bégaiement général dérivés) ; review (4 trous ENABLEDrules S1–S4 dans m_elab.ml, amont aussi, reproduits par moi ; FALSE 19/19 ; plan de refactoring en 9 étapes) ; isabelle non commencé (limite Fable).
+Décisions : noyau = Intro (témoin fonction d'état), Elim, TRACE, INSERT ; \AA abréviation ; suppression EEHistory/EEClock/EEPace/EEProphecy ; vérificateur prouvé en Isabelle/HOL exporté en OCaml ; reste de l'OCaml nettoyé, pas réécrit.
+Lot 2 : workflow ee-industrial-step2 (isabelle : couche sémantique puis profonde ; ocaml : /home/user/wt/ind-ocaml branche ee/ind-ocaml ; examples).

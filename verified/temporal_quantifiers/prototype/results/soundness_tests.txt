@@ -1,0 +1,143 @@
+file "./tquant_aaelim_consequent_stest.tla", line 10, characters 16-23|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_freedef_stest.tla", line 15, characters 9-14|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_freedef_stest.tla", line 16, characters 15-20|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_implication_converse_stest.tla", line 8, characters 13-42|AAElim|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_implication_converse_stest.tla", line 11, characters 9-16|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_implication_curried_stest.tla", line 12, characters 7-45|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_implication_curried_stest.tla", line 15, characters 9-38|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_implication_missing_stest.tla", line 7, characters 12-50|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_implication_missing_stest.tla", line 13, characters 9-25|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_implication_negation_stest.tla", line 10, characters 16-23|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_implication_nested_stest.tla", line 11, characters 16-23|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_implication_partial_stest.tla", line 8, characters 12-63|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_implication_partial_stest.tla", line 14, characters 9-38|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_noninjective_stest.tla", line 12, characters 9-24|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_noninjective_stest.tla", line 13, characters 20-37|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_aaelim_search_inconsistent_stest.tla", line 12, characters 16-52|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_search_noninjective_stest.tla", line 12, characters 16-44|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_search_occurring_stest.tla", line 11, characters 16-46|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_state_param_stest.tla", line 10, characters 16-31|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaelim_wrong_instance_stest.tla", line 7, characters 40-47|AAElim|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_action_antecedent_stest.tla", line 12, characters 9-31|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_action_assumption_stest.tla", line 11, characters 37-41|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_assumed_sequent_stest.tla", line 13, characters 24-28|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_hyp_mentions_var_stest.tla", line 8, characters 17-24|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_lead_unavailable_stest.tla", line 10, characters 17-24|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_aaintro_negated_other_hyp_stest.tla", line 10, characters 17-25|AAIntro|REFUSE|REFUSE|0.0003
+file "./tquant_aaintro_other_conclusion_stest.tla", line 8, characters 17-21|AAIntro|REFUSE|REFUSE|0.0000
+file "./tquant_clock_other_goal_stest.tla", line 9, character 9 to line 12, character 16|EEClock|REFUSE|NORULE|0.0000
+file "./tquant_clock_wrong_stest.tla", line 7, character 17 to line 9, character 35|EEClock|REFUSE|NORULE|0.0000
+file "./tquant_eeelim_action_antecedent_stest.tla", line 10, characters 35-49|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_action_assumption_stest.tla", line 13, characters 43-47|EEElim|REFUSE|REFUSE|0.0002
+file "./tquant_eeelim_action_goal_stest.tla", line 10, characters 35-40|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_action_param_stest.tla", line 10, characters 65-69|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_alias_stest.tla", line 12, characters 27-31|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_arity_stest.tla", line 8, characters 10-39|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_assumed_sequent_stest.tla", line 14, characters 16-20|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_boxed_action_stest.tla", line 13, characters 42-46|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_case_stest.tla", line 17, characters 9-13|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_curried_action_antecedent_stest.tla", line 11, characters 36-61|EEElim|REFUSE|REFUSE|0.0001
+file "./tquant_eeelim_curried_extra_hyp_stest.tla", line 10, characters 10-44|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_curried_fact_premise_stest.tla", line 9, characters 28-32|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_extra_hyp_stest.tla", line 8, characters 10-32|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_have_stest.tla", line 9, characters 45-49|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_hidden_action_assumption_stest.tla", line 12, characters 27-31|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_implication_antecedent_stest.tla", line 10, characters 11-43|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_action_antecedent_stest.tla", line 12, characters 35-49|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_action_assumption_stest.tla", line 12, characters 30-51|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_constant_stest.tla", line 10, characters 29-58|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_partial_stest.tla", line 9, characters 10-32|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_shift_stest.tla", line 12, characters 33-62|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_two_shift_stest.tla", line 12, characters 17-75|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_lead_unavailable_stest.tla", line 10, characters 10-32|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_negated_action_stest.tla", line 10, characters 35-42|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_negated_implication_stest.tla", line 8, characters 9-34|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_negated_other_hyp_stest.tla", line 10, characters 9-34|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_negated_quantifier_stest.tla", line 9, characters 10-35|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_other_body_stest.tla", line 8, characters 10-31|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_other_conclusion_stest.tla", line 8, characters 10-31|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_pick_stest.tla", line 18, characters 7-11|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_seqassm_stest.tla", line 19, characters 16-20|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_shadow_conclusion_stest.tla", line 11, characters 35-38|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_take_stest.tla", line 11, characters 51-55|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_temporal_param_stest.tla", line 14, characters 68-72|EEElim|REFUSE|REFUSE|0.0001
+file "./tquant_eeelim_tsublax_stest.tla", line 15, characters 52-56|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_unusable_premise_stest.tla", line 8, characters 9-13|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeelim_use_stest.tla", line 11, characters 27-31|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_action_param_stest.tla", line 12, characters 24-46|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_nonsi_context_stest.tla", line 13, characters 32-45|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_not_equation_stest.tla", line 8, characters 17-21|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_other_conclusion_stest.tla", line 8, characters 17-21|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_self_stest.tla", line 8, characters 17-21|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_side_shadow_stest.tla", line 12, characters 40-44|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_two_equations_stest.tla", line 8, characters 17-21|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_eq_unboxed_stest.tla", line 9, characters 17-21|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_freedef_define_stest.tla", line 15, characters 15-20|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_freedef_stest.tla", line 11, characters 17-22|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_implication_circular_stest.tla", line 9, characters 17-20|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_implication_missing_stest.tla", line 11, characters 9-33|EEIntro|REFUSE|REFUSE|0.0005
+file "./tquant_eeintro_implication_nested_stest.tla", line 11, characters 17-20|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_lead_time_stest.tla", line 16, characters 17-34|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_eeintro_lead_unavailable_stest.tla", line 9, characters 17-37|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_noninjective_stest.tla", line 8, characters 22-41|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_nonsi_body_stest.tla", line 15, characters 43-56|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_search_budget_stest.tla", line 19, character 19 to line 20, character 62|EEIntro|REFUSE|REFUSE|0.0016
+file "./tquant_eeintro_search_constant_stest.tla", line 11, characters 29-59|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_search_inconsistent_stest.tla", line 12, characters 29-66|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_search_noninjective_stest.tla", line 15, characters 19-65|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_search_occurring_stest.tla", line 11, characters 33-79|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_state_param_stest.tla", line 10, characters 24-41|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_eeintro_witness_in_body_stest.tla", line 8, characters 17-34|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_history_both_change_stest.tla", line 9, characters 18-75|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_changes_other_stest.tla", line 9, characters 18-62|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_choose_stest.tla", line 8, character 17 to line 11, character 55|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_definition_stest.tla", line 10, character 17 to line 11, character 53|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_double_negation_stest.tla", line 8, characters 18-59|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_except_stest.tla", line 9, character 17 to line 12, character 55|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_extra_conjunct_stest.tla", line 9, characters 18-56|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_initial_stest.tla", line 7, character 17 to line 8, character 48|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_let_stest.tla", line 8, character 17 to line 12, character 48|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_not_equal_other_stest.tla", line 8, characters 18-59|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_operator_param_stest.tla", line 11, character 24 to line 12, character 59|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_partial_change_stest.tla", line 9, characters 18-65|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_primed_stest.tla", line 8, character 17 to line 9, character 70|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_self_update_stest.tla", line 9, characters 18-70|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_subscript_stest.tla", line 9, character 17 to line 12, character 78|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_too_large_stest.tla", line 53, characters 18-82|EEHistory|REFUSE|LIMIT|0.0071
+file "./tquant_history_two_updates_stest.tla", line 8, characters 18-56|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_unchanged_positive_stest.tla", line 8, characters 18-61|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_unchanged_stest.tla", line 9, character 17 to line 12, character 78|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_unprimed_update_stest.tla", line 9, characters 18-46|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_history_wrong_subscript_stest.tla", line 9, character 17 to line 10, character 48|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_instance_time_aaintro_stest.tla", line 10, characters 25-44|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./tquant_instance_time_proves_false_stest.tla", line 10, characters 9-13|EEElim|ACCEPT|ACCEPT|0.0000
+file "./tquant_instance_time_proves_false_stest.tla", line 11, characters 16-63|EEClock|ACCEPT|NORULE|0.0000
+file "./tquant_no_rule_match_stest.tla", line 10, characters 10-39|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_pace_always_stutter_stest.tla", line 7, character 17 to line 9, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_conjunction_stest.tla", line 9, character 17 to line 11, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_eventually_stops_stest.tla", line 8, character 17 to line 10, character 22|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_extra_action_conjunct_stest.tla", line 7, character 17 to line 9, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_extra_conjunct_stest.tla", line 7, character 17 to line 10, character 25|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_fairness_other_stest.tla", line 8, character 17 to line 10, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_mentions_bound_def_stest.tla", line 10, character 17 to line 12, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_mentions_bound_stest.tla", line 10, character 17 to line 12, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_must_change_stest.tla", line 8, character 17 to line 10, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_no_tick_stest.tla", line 7, character 17 to line 9, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_pace_other_equation_stest.tla", line 8, character 17 to line 10, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./tquant_prophecy_guard_mentions_p_stest.tla", line 11, character 10 to line 14, character 67|EEProphecy|REFUSE|NORULE|0.0000
+file "./tquant_prophecy_no_premise_stest.tla", line 8, character 17 to line 9, character 65|EEProphecy|REFUSE|NORULE|0.0000
+file "./tquant_prophecy_primed_stest.tla", line 11, character 10 to line 13, character 78|EEProphecy|REFUSE|NORULE|0.0000
+file "./tquant_prophecy_state_set_stest.tla", line 10, character 10 to line 12, character 64|EEProphecy|REFUSE|NORULE|0.0000
+file "./tquant_prophecy_wrong_premise_stest.tla", line 9, character 10 to line 11, character 78|EEProphecy|REFUSE|NORULE|0.0000
+file "./tquant_time_now_body_implication_stest.tla", line 9, characters 49-56|EEElim|ACCEPT|ACCEPT|0.0000
+file "./tquant_time_now_body_stest.tla", line 10, characters 49-56|EEElim|ACCEPT|ACCEPT|0.0000
+file "./tquant_wrapper_eeelim_cdot_assumption_stest.tla", line 14, characters 47-51|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_eeelim_stest.tla", line 9, characters 23-35|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_eeintro_eq_stest.tla", line 11, characters 21-51|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_history_cdot_stest.tla", line 13, characters 18-76|EEHistory|REFUSE|NORULE|0.0000
+file "./tquant_wrapper_local_stest.tla", line 9, characters 23-38|EEElim|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_nested_absurd_stest.tla", line 24, characters 64-66|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_nested_minimal_stest.tla", line 10, characters 25-45|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_sf_stest.tla", line 12, characters 64-67|EEIntro|REFUSE|REFUSE|0.0000
+file "./tquant_wrapper_three_levels_stest.tla", line 13, characters 64-68|EEIntro|REFUSE|REFUSE|0.0001
+file "./tquant_wrapper_user_operator_stest.tla", line 12, characters 20-36|EEElim|REFUSE|REFUSE|0.0000

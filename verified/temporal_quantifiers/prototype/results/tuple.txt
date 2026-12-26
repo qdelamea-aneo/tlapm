@@ -1,0 +1,2 @@
+file "./TupleTest.tla", line 7, characters 17-35|AAElim|REFUSE|ACCEPT statefun|0.0000
+file "./TupleTest.tla", line 9, characters 24-42|AAElim|REFUSE|ACCEPT statefun|0.0000

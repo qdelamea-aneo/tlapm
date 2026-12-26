@@ -1,0 +1,248 @@
+file "./AnyEnvironment.tla", line 22, characters 28-45|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AnyEnvironment.tla", line 31, characters 28-65|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AnyEnvironment.tla", line 56, characters 7-26|AAElim|ACCEPT|ACCEPT|0.0007
+file "./AnyEnvironment.tla", line 57, characters 7-50|AAElim|ACCEPT|ACCEPT|0.0001
+file "./AnyEnvironment.tla", line 66, characters 23-49|EEElim|ACCEPT|ACCEPT|0.0001
+file "./AnyEnvironment.tla", line 67, characters 35-52|AAElim|ACCEPT|ACCEPT|0.0004
+file "./Chain.tla", line 12, characters 7-45|EEIntro|ACCEPT|ACCEPT|0.0009
+file "./RefineFIFO.tla", line 99, characters 7-35|EEIntro|ACCEPT|ACCEPT|0.0012
+file "./RingTwoStage.tla", line 182, characters 14-52|EEIntro|ACCEPT|ACCEPT|0.0022
+file "./RingTwoStage.tla", line 189, characters 8-71|EEElim|ACCEPT|ACCEPT|0.0019
+file "./TwoStageFIFO.tla", line 107, characters 14-55|EEIntro|ACCEPT|ACCEPT|0.0012
+file "./TwoStageFIFO.tla", line 112, characters 8-65|EEElim|ACCEPT|ACCEPT|0.0009
+file "./Visible.tla", line 35, characters 8-45|EEElim|ACCEPT|ACCEPT|0.0004
+file "./Visible.tla", line 46, characters 14-26|EEElim|ACCEPT|ACCEPT|0.0012
+file "./Visible.tla", line 47, characters 37-65|AAElim|ACCEPT|ACCEPT|0.0014
+file "./Visible.tla", line 51, characters 22-50|AAIntro|ACCEPT|ACCEPT|0.0006
+file "./Visible.tla", line 53, characters 11-30|EEIntro|ACCEPT|ACCEPT|0.0005
+file "./Visible.tla", line 60, characters 64-68|EEElim|ACCEPT|ACCEPT|0.0011
+file "./Visible.tla", line 61, characters 37-49|AAElim|ACCEPT|ACCEPT|0.0012
+file "./Visible.tla", line 64, characters 52-64|AAIntro|ACCEPT|ACCEPT|0.0008
+file "./Visible.tla", line 66, characters 11-46|EEIntro|ACCEPT|ACCEPT|0.0004
+file "./MinMaxProps.tla", line 70, characters 22-53|EEElim|ACCEPT|ACCEPT|0.0004
+file "./MinMaxProps.tla", line 82, characters 48-59|EEIntro|ACCEPT|ACCEPT|0.0008
+file "./MinMaxProps.tla", line 90, characters 29-60|EEElim|ACCEPT|ACCEPT|0.0006
+file "./MinMaxRefine.tla", line 133, characters 30-67|EEElim|ACCEPT|ACCEPT|0.0008
+file "./MinMaxRefine.tla", line 134, characters 15-26|EEHistory|ACCEPT|NORULE|0.0000
+file "./MinMaxRefine.tla", line 136, characters 57-70|EEIntro|ACCEPT|ACCEPT|0.0007
+file "./MinMaxRefine.tla", line 143, characters 32-70|EEElim|ACCEPT|ACCEPT|0.0006
+file "./MinMaxRefine.tla", line 147, characters 21-66|EEElim|ACCEPT|ACCEPT|0.0010
+file "./MinMaxRefine.tla", line 149, characters 22-29|EEElim|ACCEPT|ACCEPT|0.0010
+file "./MinMaxRefine.tla", line 151, characters 61-68|EEIntro|ACCEPT|ACCEPT|0.0013
+file "./MinMaxRefine.tla", line 258, characters 25-70|EEElim|ACCEPT|ACCEPT|0.0007
+file "./MinMaxRefine.tla", line 259, characters 35-71|EEIntro|ACCEPT|ACCEPT|0.0007
+file "./NegMinMax.tla", line 16, characters 15-59|EEElim|ACCEPT|ACCEPT|0.0003
+file "./NegMinMax.tla", line 23, characters 43-71|EEElim|ACCEPT|ACCEPT|0.0006
+file "./NegMinMax.tla", line 33, characters 22-60|EEElim|ACCEPT|ACCEPT|0.0008
+file "./NegQueue.tla", line 15, characters 44-74|EEElim|ACCEPT|ACCEPT|0.0002
+file "./NegQueue.tla", line 16, characters 15-22|EEHistory|ACCEPT|NORULE|0.0000
+file "./NegQueue.tla", line 24, characters 64-73|EEIntro|ACCEPT|ACCEPT|0.0005
+file "./NegQueue.tla", line 31, character 17 to line 34, character 87|EEHistory|REFUSE|NORULE|0.0000
+file "./NegQueue.tla", line 38, character 17 to line 40, character 63|EEHistory|REFUSE|NORULE|0.0000
+file "./NegQueue.tla", line 45, characters 60-103|EEIntro|ACCEPT|ACCEPT|0.0006
+file "./NegQueue.tla", line 68, characters 45-84|EEElim|REFUSE|REFUSE|0.0001
+file "./NegQueue.tla", line 70, characters 45-84|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NegQueue.tla", line 76, characters 45-75|EEElim|ACCEPT|ACCEPT|0.0002
+file "./NegQueue.tla", line 80, characters 60-82|EEElim|ACCEPT|ACCEPT|0.0004
+file "./NegQueue.tla", line 85, characters 45-83|AAIntro|ACCEPT|ACCEPT|0.0006
+file "./NegQueue.tla", line 86, characters 36-66|EEElim|REFUSE|REFUSE|0.0001
+file "./NegQueue.tla", line 93, characters 38-46|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NegQueue.tla", line 103, characters 64-68|EEElim|REFUSE|REFUSE|0.0002
+file "./QueueLog.tla", line 74, characters 51-81|EEElim|ACCEPT|ACCEPT|0.0006
+file "./QueueLog.tla", line 75, characters 15-22|EEHistory|ACCEPT|NORULE|0.0000
+file "./QueueLog.tla", line 87, characters 64-73|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./QueueLog.tla", line 92, characters 53-84|EEElim|ACCEPT|ACCEPT|0.0002
+file "./QueueLog.tla", line 98, characters 21-72|EEElim|ACCEPT|ACCEPT|0.0002
+file "./QueueLog.tla", line 99, characters 35-77|EEElim|ACCEPT|ACCEPT|0.0005
+file "./QueueLog.tla", line 100, characters 37-80|EEIntro|ACCEPT|ACCEPT|0.0003
+file "./QueueProps.tla", line 83, characters 23-80|EEElim|ACCEPT|ACCEPT|0.0002
+file "./CounterFair.tla", line 48, characters 22-69|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./CounterFair.tla", line 52, characters 11-28|AAElim|ACCEPT|ACCEPT|0.0001
+file "./CounterFair.tla", line 57, characters 11-76|AAElim|ACCEPT|ACCEPT|0.0001
+file "./CounterFair.tla", line 60, characters 26-54|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./CounterFair.tla", line 64, character 12 to line 65, character 53|EEElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 65, characters 22-69|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./CounterMC.tla", line 69, characters 26-54|EEElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 70, characters 21-28|EEClock|ACCEPT|NORULE|0.0000
+file "./CounterMC.tla", line 73, characters 28-56|EEElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 74, characters 23-32|EEHistory|ACCEPT|NORULE|0.0000
+file "./CounterMC.tla", line 77, characters 30-58|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 151, characters 26-29|EEElim|ACCEPT|ACCEPT|0.0000
+file "./CounterMC.tla", line 152, characters 17-24|EEClock|ACCEPT|NORULE|0.0000
+file "./CounterMC.tla", line 154, characters 47-50|EEElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 155, characters 19-26|EEHistory|ACCEPT|NORULE|0.0000
+file "./CounterMC.tla", line 157, characters 49-52|EEElim|ACCEPT|ACCEPT|0.0003
+file "./CounterMC.tla", line 158, characters 21-31|EEHistory|ACCEPT|NORULE|0.0000
+file "./CounterMC.tla", line 161, characters 15-62|AAElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 167, characters 16-62|EEElim|ACCEPT|ACCEPT|0.0002
+file "./CounterMC.tla", line 194, characters 22-70|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./CounterMC.tla", line 199, characters 11-58|AAElim|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 202, characters 26-55|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./CounterMC.tla", line 206, character 12 to line 207, character 54|EEElim|ACCEPT|ACCEPT|0.0001
+file "./CutPoint.tla", line 50, characters 35-56|EEElim|ACCEPT|ACCEPT|0.0000
+file "./CutPoint.tla", line 51, characters 17-24|EEClock|ACCEPT|NORULE|0.0000
+file "./CutPoint.tla", line 53, characters 55-76|EEElim|ACCEPT|ACCEPT|0.0000
+file "./CutPoint.tla", line 54, characters 19-29|EEHistory|ACCEPT|NORULE|0.0000
+file "./CutPoint.tla", line 56, characters 60-81|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./CutPoint.tla", line 65, characters 28-68|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./FairMC.tla", line 102, characters 22-79|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 106, characters 26-64|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairMC.tla", line 107, characters 21-28|EEClock|ACCEPT|NORULE|0.0000
+file "./FairMC.tla", line 110, characters 28-66|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairMC.tla", line 111, characters 23-34|EEHistory|ACCEPT|NORULE|0.0000
+file "./FairMC.tla", line 114, characters 30-68|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 190, characters 27-30|EEElim|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 191, characters 17-24|EEClock|ACCEPT|NORULE|0.0000
+file "./FairMC.tla", line 193, characters 47-50|EEElim|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 194, characters 19-28|EEHistory|ACCEPT|NORULE|0.0000
+file "./FairMC.tla", line 196, characters 51-54|EEElim|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 197, characters 21-33|EEHistory|ACCEPT|NORULE|0.0000
+file "./FairMC.tla", line 200, characters 15-54|AAElim|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 206, characters 16-54|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairMC.tla", line 218, characters 34-73|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairMC.tla", line 220, characters 11-68|AAElim|ACCEPT|ACCEPT|0.0004
+file "./FairMC.tla", line 223, characters 26-46|EEIntro|ACCEPT|ACCEPT|0.0003
+file "./FairMC.tla", line 225, character 12 to line 226, character 45|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairMC.tla", line 241, characters 37-50|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairMC2.tla", line 94, characters 22-70|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairMC2.tla", line 96, characters 24-53|EEElim|ACCEPT|ACCEPT|0.0001
+file "./FairMC2.tla", line 97, characters 19-26|EEClock|ACCEPT|NORULE|0.0000
+file "./FairMC2.tla", line 100, characters 26-55|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairMC2.tla", line 101, characters 21-32|EEHistory|ACCEPT|NORULE|0.0002
+file "./FairMC2.tla", line 104, characters 28-57|EEIntro|ACCEPT|ACCEPT|0.0006
+file "./FairMC2.tla", line 113, characters 36-48|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairSF2.tla", line 136, characters 22-70|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./FairSF2.tla", line 138, characters 24-53|EEElim|ACCEPT|ACCEPT|0.0002
+file "./FairSF2.tla", line 139, characters 19-26|EEClock|ACCEPT|NORULE|0.0000
+file "./FairSF2.tla", line 142, characters 26-55|EEElim|ACCEPT|ACCEPT|0.0001
+file "./FairSF2.tla", line 143, characters 22-34|EEHistory|ACCEPT|NORULE|0.0000
+file "./FairSF2.tla", line 146, characters 28-57|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./FairSF2.tla", line 156, characters 36-48|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 41, characters 33-37|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 44, characters 9-54|AAElim|ACCEPT|ACCEPT statefun|0.0000
+file "./NotMachineClosed.tla", line 49, characters 11-59|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 53, characters 12-60|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 76, characters 44-48|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 79, characters 9-54|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 84, characters 11-59|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 88, characters 12-60|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 115, characters 45-49|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 118, characters 9-54|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 123, characters 11-59|AAElim|ACCEPT|ACCEPT|0.0002
+file "./NotMachineClosed.tla", line 127, characters 12-60|EEElim|ACCEPT|ACCEPT|0.0002
+file "./NotMachineClosed.tla", line 150, characters 34-38|EEElim|ACCEPT|ACCEPT|0.0002
+file "./NotMachineClosed.tla", line 153, characters 9-54|AAElim|ACCEPT|ACCEPT statefun|0.0001
+file "./NotMachineClosed.tla", line 158, characters 11-60|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 162, characters 12-61|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 189, characters 45-49|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 192, characters 9-54|AAElim|ACCEPT|ACCEPT|0.0001
+file "./NotMachineClosed.tla", line 197, characters 11-60|AAElim|ACCEPT|ACCEPT|0.0006
+file "./NotMachineClosed.tla", line 201, characters 12-61|EEElim|ACCEPT|ACCEPT|0.0007
+file "./ProdConsFair.tla", line 99, character 23 to line 100, character 50|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ProdConsFair.tla", line 101, characters 15-28|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./ProdConsFair.tla", line 110, characters 9-26|AAElim|ACCEPT|ACCEPT|0.0003
+file "./ProdConsFair.tla", line 114, characters 9-74|AAElim|ACCEPT|ACCEPT|0.0001
+file "./ProdConsFair.tla", line 118, character 29 to line 119, character 56|EEIntro|ACCEPT|ACCEPT|0.0010
+file "./ProdConsFair.tla", line 126, character 10 to line 128, character 54|EEElim|ACCEPT|ACCEPT|0.0003
+file "./ProdConsFair.tla", line 135, character 22 to line 136, character 72|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./ProdConsFair.tla", line 138, characters 29-77|EEElim|ACCEPT|ACCEPT|0.0016
+file "./ProdConsFair.tla", line 145, characters 31-79|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./ProdConsFair.tla", line 153, character 22 to line 154, character 72|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./ProdConsFair.tla", line 156, characters 29-77|EEElim|ACCEPT|ACCEPT|0.0009
+file "./ProdConsFair.tla", line 163, characters 31-79|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./ProdConsMC.tla", line 102, character 22 to line 103, character 72|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./ProdConsMC.tla", line 108, characters 31-78|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ProdConsMC.tla", line 109, characters 21-28|EEClock|ACCEPT|NORULE|0.0000
+file "./ProdConsMC.tla", line 112, characters 33-80|EEElim|ACCEPT|ACCEPT|0.0002
+file "./ProdConsMC.tla", line 113, characters 24-35|EEHistory|ACCEPT|NORULE|0.0000
+file "./ProdConsMC.tla", line 116, characters 35-82|EEElim|ACCEPT|ACCEPT|0.0003
+file "./ProdConsMC.tla", line 117, characters 26-40|EEHistory|ACCEPT|NORULE|0.0000
+file "./ProdConsMC.tla", line 120, character 37 to line 121, character 63|EEIntro|ACCEPT|ACCEPT|0.0005
+file "./ToggleSF.tla", line 90, character 22 to line 91, character 72|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./ToggleSF.tla", line 93, characters 29-76|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ToggleSF.tla", line 95, characters 19-32|EEIntro|ACCEPT|ACCEPT|0.0003
+file "./ToggleSF.tla", line 104, characters 13-30|AAElim|ACCEPT|ACCEPT|0.0002
+file "./ToggleSF.tla", line 108, characters 13-78|AAElim|ACCEPT|ACCEPT|0.0003
+file "./ToggleSF.tla", line 113, characters 33-80|EEIntro|ACCEPT|ACCEPT|0.0005
+file "./ToggleSF.tla", line 119, character 14 to line 120, character 79|EEElim|ACCEPT|ACCEPT|0.0002
+file "./TwoCountersMC.tla", line 100, character 22 to line 101, character 72|AAIntro|ACCEPT|ACCEPT|0.0001
+file "./TwoCountersMC.tla", line 103, characters 29-76|EEElim|ACCEPT|ACCEPT|0.0001
+file "./TwoCountersMC.tla", line 104, characters 19-26|EEClock|ACCEPT|NORULE|0.0000
+file "./TwoCountersMC.tla", line 107, characters 31-78|EEElim|ACCEPT|ACCEPT|0.0001
+file "./TwoCountersMC.tla", line 108, characters 22-33|EEHistory|ACCEPT|NORULE|0.0000
+file "./TwoCountersMC.tla", line 111, characters 33-80|EEElim|ACCEPT|ACCEPT|0.0002
+file "./TwoCountersMC.tla", line 112, characters 24-35|EEHistory|ACCEPT|NORULE|0.0000
+file "./TwoCountersMC.tla", line 115, character 35 to line 116, character 61|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./ClockCountdown.tla", line 24, characters 24-45|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ClockCountdown.tla", line 25, characters 15-22|EEClock|ACCEPT|NORULE|0.0000
+file "./ClockCountdown.tla", line 26, characters 35-68|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ClockCountdown.tla", line 27, characters 17-27|EEHistory|ACCEPT|NORULE|0.0000
+file "./ClockCountdown.tla", line 49, characters 35-40|EEIntro|ACCEPT|ACCEPT|0.0006
+file "./ClockCountdown.tla", line 70, characters 53-59|EEElim|ACCEPT|ACCEPT|0.0000
+file "./ClockCountdown.tla", line 71, characters 15-22|EEClock|ACCEPT|NORULE|0.0000
+file "./ClockCountdown.tla", line 72, characters 35-61|EEElim|ACCEPT|ACCEPT|0.0001
+file "./ClockCountdown.tla", line 73, characters 17-26|EEHistory|ACCEPT|NORULE|0.0000
+file "./ClockCountdown.tla", line 110, characters 64-70|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./HourEE.tla", line 55, characters 24-52|EEElim|ACCEPT|ACCEPT|0.0001
+file "./HourEE.tla", line 56, characters 35-74|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./HourEE.tla", line 63, characters 22-48|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LossyBatch.tla", line 47, character 8 to line 48, character 26|EEProphecy|ACCEPT|NORULE|0.0000
+file "./LossyBatch.tla", line 52, characters 23-52|EEElim|ACCEPT|ACCEPT|0.0001
+file "./LossyBatch.tla", line 53, characters 35-75|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./LossyBatch.tla", line 67, characters 22-52|EEElim|ACCEPT|ACCEPT|0.0002
+file "./NegArray.tla", line 6, characters 51-65|EEProphecy|REFUSE|NORULE|0.0000
+file "./NegArray.tla", line 24, character 8 to line 25, character 28|EEProphecy|ACCEPT|NORULE|0.0001
+file "./NegControls.tla", line 10, character 15 to line 12, character 69|EEProphecy|REFUSE|NORULE|0.0000
+file "./NegControls.tla", line 14, character 16 to line 16, character 69|EEProphecy|ACCEPT|NORULE|0.0000
+file "./NegControls.tla", line 26, characters 8-71|EEProphecy|ACCEPT|NORULE|0.0000
+file "./NegControls.tla", line 36, character 17 to line 38, character 68|EEProphecy|REFUSE|NORULE|0.0000
+file "./NegControls.tla", line 45, characters 23-31|EEClock|REFUSE|NORULE|0.0000
+file "./NegControls.tla", line 47, characters 24-32|EEElim|ACCEPT|ACCEPT|0.0005
+file "./NegControls.tla", line 48, characters 15-61|EEClock|ACCEPT|NORULE|0.0000
+file "./NegControls.tla", line 53, characters 33-41|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./NegControls.tla", line 60, characters 24-69|EEHistory|REFUSE|NORULE|0.0000
+file "./NegControls.tla", line 73, characters 15-36|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NegControls.tla", line 74, characters 15-21|EEPace|ACCEPT|NORULE|0.0000
+file "./NegControls.tla", line 75, characters 35-67|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NegControls.tla", line 94, characters 24-31|EEElim|ACCEPT|ACCEPT|0.0000
+file "./NegControls.tla", line 95, characters 15-61|EEClock|ACCEPT|NORULE|0.0000
+file "./NegControls.tla", line 100, characters 33-40|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./NegControls.tla", line 105, characters 25-32|EEClock|REFUSE|NORULE|0.0000
+file "./NegHour.tla", line 55, characters 24-52|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NegHour.tla", line 56, characters 35-74|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NegHour.tla", line 63, characters 22-48|EEElim|ACCEPT|ACCEPT|0.0000
+file "./NegUndo.tla", line 42, characters 7-13|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NegUndo.tla", line 51, characters 51-75|EEElim|ACCEPT|ACCEPT|0.0001
+file "./NegUndo.tla", line 56, characters 17-28|EEProphecy|REFUSE|NORULE|0.0000
+file "./NegUndo.tla", line 57, characters 37-67|EEElim|ACCEPT|ACCEPT|0.0003
+file "./NegUndo.tla", line 59, characters 18-64|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./NegUndo.tla", line 177, characters 11-71|EEElim|ACCEPT|ACCEPT|0.0003
+file "./NegUndo.tla", line 179, characters 14-65|EEIntro|ACCEPT|ACCEPT|0.0004
+file "./NegUndo.tla", line 190, characters 11-52|EEElim|ACCEPT|ACCEPT|0.0003
+file "./NegUndo.tla", line 200, characters 22-63|EEElim|ACCEPT|ACCEPT|0.0003
+file "./NegUndo.tla", line 207, characters 50-60|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./SendIntP.tla", line 30, characters 24-47|EEElim|ACCEPT|ACCEPT|0.0002
+file "./SendIntP.tla", line 35, characters 8-72|EEProphecy|ACCEPT|NORULE|0.0000
+file "./SendIntP.tla", line 47, characters 55-62|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./SendIntP.tla", line 52, characters 28-52|EEElim|ACCEPT|ACCEPT|0.0001
+file "./SendIntP.tla", line 74, characters 23-48|EEElim|ACCEPT|ACCEPT|0.0002
+file "./SendIntP.tla", line 75, characters 35-64|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./SendIntP.tla", line 82, characters 22-48|EEElim|ACCEPT|ACCEPT|0.0001
+file "./SendSetUndoEE.tla", line 41, characters 7-13|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./SendSetUndoEE.tla", line 50, characters 51-75|EEElim|ACCEPT|ACCEPT|0.0001
+file "./SendSetUndoEE.tla", line 55, characters 17-28|EEProphecy|ACCEPT|NORULE|0.0000
+file "./SendSetUndoEE.tla", line 56, characters 37-67|EEElim|ACCEPT|ACCEPT|0.0003
+file "./SendSetUndoEE.tla", line 58, characters 18-64|EEIntro|ACCEPT|ACCEPT|0.0002
+file "./SendSetUndoEE.tla", line 176, characters 11-71|EEElim|ACCEPT|ACCEPT|0.0003
+file "./SendSetUndoEE.tla", line 178, characters 14-65|EEIntro|ACCEPT|ACCEPT|0.0004
+file "./SendSetUndoEE.tla", line 189, characters 11-52|EEElim|ACCEPT|ACCEPT|0.0003
+file "./SendSetUndoEE.tla", line 199, characters 22-63|EEElim|ACCEPT|ACCEPT|0.0003
+file "./SendSetUndoEE.tla", line 206, characters 50-60|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./SendSetUndoGeneral.tla", line 26, characters 8-49|EEElim|ACCEPT|ACCEPT|0.0003
+file "./StutterPace.tla", line 28, characters 23-32|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./StutterPace.tla", line 44, characters 23-65|EEElim|ACCEPT|ACCEPT|0.0002
+file "./StutterPace.tla", line 45, characters 35-68|EEElim|ACCEPT|ACCEPT|0.0002
+file "./StutterPace.tla", line 46, characters 17-26|EEPace|ACCEPT|NORULE|0.0000
+file "./StutterPace.tla", line 49, characters 16-63|EEElim|ACCEPT|ACCEPT|0.0004
+file "./StutterPace.tla", line 50, characters 19-34|EEHistory|ACCEPT|NORULE|0.0000
+file "./StutterPace.tla", line 52, character 18 to line 53, character 42|EEIntro|ACCEPT|ACCEPT|0.0001

@@ -1,0 +1,188 @@
+file "./AAElim_implication_refused_test.tla", line 11, characters 15-48|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_refused_test.tla", line 19, characters 7-23|AAElim|REFUSE|REFUSE|0.0000
+file "./AAElim_implication_refused_test.tla", line 25, characters 7-23|AAElim|REFUSE|REFUSE|0.0000
+file "./AAElim_implication_refused_test.tla", line 32, characters 15-47|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_refused_test.tla", line 42, characters 15-39|AAElim|REFUSE|ACCEPT|0.0000
+file "./AAElim_implication_refused_test.tla", line 49, characters 15-39|AAElim|REFUSE|REFUSE|0.0000
+file "./AAElim_implication_refused_test.tla", line 54, characters 8-55|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 11, characters 15-34|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 18, characters 15-26|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 22, characters 33-36|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 29, characters 15-39|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 37, characters 38-49|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 41, characters 38-41|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 47, characters 59-79|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 51, characters 16-52|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 59, characters 15-35|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 62, characters 15-44|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAElim_implication_test.tla", line 66, characters 62-69|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 8, characters 23-30|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 15, characters 15-53|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 22, characters 23-43|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 33, characters 26-46|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 39, characters 46-53|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 44, characters 15-35|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AAIntro_AAElim_test.tla", line 49, characters 16-45|AAElim|ACCEPT|ACCEPT|0.0000
+file "./AA_refused_test.tla", line 8, characters 46-67|AAElim|REFUSE|ACCEPT statefun|0.0000
+file "./AA_refused_test.tla", line 13, characters 7-14|AAElim|REFUSE|REFUSE|0.0000
+file "./AA_refused_test.tla", line 17, characters 23-30|AAIntro|REFUSE|REFUSE|0.0000
+file "./EEClock_test.tla", line 6, characters 24-71|EEClock|ACCEPT|NORULE|0.0000
+file "./EEClock_test.tla", line 12, characters 23-30|EEClock|ACCEPT|NORULE|0.0000
+file "./EEClock_test.tla", line 15, characters 15-43|EEClock|ACCEPT|NORULE|0.0000
+file "./EEElim_leading_message_test.tla", line 11, characters 37-64|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_message_test.tla", line 12, character 43|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_refused_test.tla", line 15, character 7|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_refused_test.tla", line 19, characters 16-57|EEElim|REFUSE|ACCEPT|0.0000
+file "./EEElim_refused_test.tla", line 25, characters 16-33|EEElim|REFUSE|REFUSE|0.0003
+file "./EEElim_refused_test.tla", line 32, characters 16-33|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_refused_test.tla", line 39, characters 16-33|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_refused_test.tla", line 46, characters 15-19|EEElim|REFUSE|REFUSE|0.0000
+file "./EEElim_test.tla", line 15, characters 16-33|EEElim|ACCEPT|ACCEPT|0.0002
+file "./EEElim_test.tla", line 19, character 41|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEElim_test.tla", line 25, characters 41-45|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEElim_test.tla", line 33, character 16 to line 35, character 44|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEElim_test.tla", line 50, characters 22-51|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEElim_test.tla", line 55, characters 16-33|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEElim_test.tla", line 62, characters 16-33|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEHistory_forms_test.tla", line 10, characters 24-53|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 13, characters 24-56|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 16, characters 24-69|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 20, characters 24-72|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 23, characters 24-78|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 26, characters 24-82|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 29, characters 24-65|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 32, characters 24-65|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_forms_test.tla", line 39, characters 23-30|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_refused_level_test.tla", line 8, characters 24-70|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_level_test.tla", line 11, characters 24-63|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 10, characters 24-77|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 14, characters 24-83|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 19, characters 24-72|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 23, characters 24-80|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 27, characters 24-66|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 31, characters 24-45|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_refused_test.tla", line 35, characters 24-74|EEHistory|REFUSE|NORULE|0.0000
+file "./EEHistory_test.tla", line 8, characters 24-62|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_test.tla", line 13, character 23 to line 15, character 30|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_test.tla", line 20, character 23 to line 23, character 79|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_test.tla", line 30, characters 23-28|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEHistory_test.tla", line 34, characters 15-41|EEHistory|ACCEPT|NORULE|0.0000
+file "./EEIntro_implication_test.tla", line 16, characters 15-31|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_implication_test.tla", line 21, characters 15-36|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_implication_test.tla", line 25, characters 15-37|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_implication_test.tla", line 33, characters 15-31|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_implication_test.tla", line 39, characters 15-31|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_refused_level_test.tla", line 7, characters 17-24|EEIntro|REFUSE|REFUSE|0.0000
+file "./EEIntro_refused_test.tla", line 8, characters 23-30|EEIntro|REFUSE|REFUSE|0.0000
+file "./EEIntro_refused_test.tla", line 14, characters 53-60|EEIntro|REFUSE|ACCEPT statefun|0.0000
+file "./EEIntro_refused_test.tla", line 19, characters 38-45|EEIntro|REFUSE|REFUSE|0.0000
+file "./EEIntro_refused_test.tla", line 25, characters 30-37|EEIntro|REFUSE|REFUSE|0.0000
+file "./EEIntro_refused_test.tla", line 30, characters 51-58|EEIntro|REFUSE|REFUSE|0.0000
+file "./EEIntro_test.tla", line 13, characters 62-69|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 18, characters 43-62|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 23, characters 33-53|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 28, characters 58-78|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 39, characters 23-37|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 46, characters 15-51|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 53, characters 26-60|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEIntro_test.tla", line 62, characters 23-43|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEPace_refused_test.tla", line 14, character 23 to line 16, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 20, character 23 to line 22, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 26, character 23 to line 28, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 32, character 23 to line 34, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 38, character 23 to line 40, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 44, character 23 to line 46, character 42|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_refused_test.tla", line 50, character 23 to line 53, character 34|EEPace|REFUSE|NORULE|0.0000
+file "./EEPace_test.tla", line 7, character 23 to line 9, character 42|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 18, characters 23-32|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 22, character 23 to line 24, character 42|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 27, character 23 to line 29, character 42|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 32, character 23 to line 34, character 42|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 39, characters 23-70|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 42, characters 23-32|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 46, characters 15-52|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 49, characters 51-67|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 57, characters 24-31|EEElim|ACCEPT|ACCEPT|0.0000
+file "./EEPace_test.tla", line 58, characters 15-22|EEPace|ACCEPT|NORULE|0.0000
+file "./EEPace_test.tla", line 59, characters 35-62|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./EEProphecy_refused_test.tla", line 10, character 16 to line 12, character 79|EEProphecy|REFUSE|NORULE|0.0000
+file "./EEProphecy_refused_test.tla", line 16, character 16 to line 18, character 76|EEProphecy|REFUSE|NORULE|0.0000
+file "./EEProphecy_refused_test.tla", line 22, character 16 to line 24, character 69|EEProphecy|REFUSE|NORULE|0.0000
+file "./EEProphecy_test.tla", line 8, character 16 to line 10, character 69|EEProphecy|ACCEPT|NORULE|0.0000
+file "./EEProphecy_test.tla", line 21, characters 30-34|EEProphecy|ACCEPT|NORULE|0.0000
+file "./Fingerprint_test.tla", line 9, characters 18-65|EEClock|ACCEPT|NORULE|0.0000
+file "./GoalForms_test.tla", line 17, characters 20-59|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 21, characters 22-60|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 27, characters 21-60|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 31, characters 21-74|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 39, characters 20-42|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 42, characters 22-52|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 48, characters 21-43|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 52, characters 21-56|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 58, characters 24-31|EEElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 62, characters 27-41|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 65, characters 31-60|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 69, characters 26-40|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 77, characters 27-41|AAElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 81, characters 28-55|AAElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 85, characters 27-56|AAElim|ACCEPT|ACCEPT|0.0000
+file "./GoalForms_test.tla", line 89, characters 28-89|AAElim|ACCEPT|ACCEPT|0.0001
+file "./HistoryVariable_test.tla", line 27, characters 23-46|EEElim|ACCEPT|ACCEPT|0.0000
+file "./HistoryVariable_test.tla", line 28, characters 15-21|EEHistory|ACCEPT|NORULE|0.0000
+file "./HistoryVariable_test.tla", line 29, characters 58-65|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./HistoryVariable_test.tla", line 39, characters 27-51|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Illformed_refused_test.tla", line 18, characters 67-79|EEIntro|REFUSE|UNSUPPORTED the goal cannot be analysed: the constant TRUE is applied to 1 argument(s): this is not a TLA+ expression (an operator argument has the wrong arity)|0.0000
+file "./Illformed_refused_test.tla", line 22, characters 67-79|AAElim|REFUSE|UNSUPPORTED the goal cannot be analysed: the builtin operator Eq is applied to 3 argument(s) instead of 2: this is not a TLA+ expression (an operator argument has the wrong arity)|0.0000
+file "./Illformed_refused_test.tla", line 26, characters 71-87|EEIntro|REFUSE|UNSUPPORTED the goal cannot be analysed: the operator Op, declared with 1 parameter(s), is applied to 2 argument(s)|0.0000
+file "./Illformed_refused_test.tla", line 30, characters 70-85|EEIntro|REFUSE|UNSUPPORTED the goal cannot be analysed: y is not an operator, but it is applied to 1 argument(s): this is not a TLA+ expression (an operator argument has the wrong arity)|0.0000
+file "./Illformed_refused_test.tla", line 34, characters 24-71|EEHistory|REFUSE|UNSUPPORTED the goal cannot be analysed: the constant TRUE is applied to 1 argument(s): this is not a TLA+ expression (an operator argument has the wrong arity)|0.0000
+file "./Instance_test.tla", line 42, characters 36-48|EEIntro|ACCEPT|ACCEPT|0.0003
+file "./Limitations_test.tla", line 16, characters 35-62|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 22, characters 44-71|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 33, characters 16-58|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 41, characters 16-58|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 42, characters 35-69|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 52, characters 23-31|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 53, characters 15-22|EEClock|ACCEPT|NORULE|0.0000
+file "./Limitations_test.tla", line 60, characters 39-47|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./Limitations_test.tla", line 67, characters 24-83|EEHistory|ACCEPT|NORULE|0.0000
+file "./MachineClosure_test.tla", line 51, characters 22-69|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./MachineClosure_test.tla", line 55, characters 26-54|EEElim|ACCEPT|ACCEPT|0.0001
+file "./MachineClosure_test.tla", line 56, characters 21-28|EEClock|ACCEPT|NORULE|0.0000
+file "./MachineClosure_test.tla", line 59, characters 28-56|EEElim|ACCEPT|ACCEPT|0.0002
+file "./MachineClosure_test.tla", line 60, characters 23-32|EEHistory|ACCEPT|NORULE|0.0000
+file "./MachineClosure_test.tla", line 63, characters 30-58|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NestedInstance_test.tla", line 28, characters 25-27|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NestedInstance_test.tla", line 45, characters 25-27|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./NestedInstance_test.tla", line 54, characters 22-42|EEElim|ACCEPT|ACCEPT|0.0000
+file "./OperatorArgument_test.tla", line 19, characters 16-73|EEElim|ACCEPT|ACCEPT|0.0000
+file "./OperatorArgument_test.tla", line 23, characters 16-64|EEElim|ACCEPT|ACCEPT|0.0000
+file "./OperatorArgument_test.tla", line 27, characters 16-69|EEElim|ACCEPT|ACCEPT|0.0000
+file "./OperatorArgument_test.tla", line 31, characters 24-77|EEClock|ACCEPT|NORULE|0.0000
+file "./OperatorArgument_test.tla", line 37, characters 16-58|EEElim|ACCEPT|ACCEPT|0.0000
+file "./Prophecy_test.tla", line 14, characters 20-45|EEElim|ACCEPT|ACCEPT|0.0001
+file "./Prophecy_test.tla", line 15, characters 8-62|EEProphecy|ACCEPT|NORULE|0.0000
+file "./Prophecy_test.tla", line 24, characters 35-69|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./Refinement_test.tla", line 14, characters 20-42|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./ReservedName_DEF_test.tla", line 17, characters 24-79|EEHistory|REFUSE|UNSUPPORTED the goal cannot be analysed: the definition of EnabledWrapper cannot be unfolded: this name is reserved for tlapm's internal form of ENABLED and of the composition of actions|0.0000
+file "./StutterRefinement_test.tla", line 42, characters 20-42|EEElim|ACCEPT|ACCEPT|0.0001
+file "./StutterRefinement_test.tla", line 43, characters 15-21|EEPace|ACCEPT|NORULE|0.0000
+file "./StutterRefinement_test.tla", line 44, characters 35-68|EEElim|ACCEPT|ACCEPT|0.0001
+file "./StutterRefinement_test.tla", line 45, characters 17-27|EEHistory|ACCEPT|NORULE|0.0000
+file "./StutterRefinement_test.tla", line 47, characters 16-64|EEIntro|ACCEPT|ACCEPT|0.0001
+file "./StutterRefinement_test.tla", line 54, characters 22-45|EEElim|ACCEPT|ACCEPT|0.0000
+file "./TooLarge_refused_test.tla", line 51, characters 23-63|EEHistory|REFUSE|LIMIT|0.0031
+file "./WitnessSearch_test.tla", line 11, characters 43-93|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./WitnessSearch_test.tla", line 21, character 25 to line 22, character 60|EEIntro|ACCEPT|ACCEPT statefun|0.0000
+file "./WitnessSearch_test.tla", line 27, characters 43-96|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./WitnessSearch_test.tla", line 34, characters 22-38|AAElim|ACCEPT|ACCEPT|0.0000
+file "./WitnessSearch_test.tla", line 40, characters 22-52|AAElim|ACCEPT|ACCEPT|0.0000
+file "./Witness_message_test.tla", line 10, characters 24-44|EEIntro|REFUSE|UNSUPPORTED the operator Unprimable|0.0000
+file "./LeadingFact_test.tla", line 24, characters 18-35|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 24, characters 18-35|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 34, characters 16-37|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 38, characters 15-50|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 42, characters 23-35|AAIntro|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 46, characters 23-34|EEIntro|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 52, characters 39-68|EEElim|ACCEPT|ACCEPT|0.0000
+file "./LeadingFact_test.tla", line 62, characters 7-64|EEElim|ACCEPT|ACCEPT|0.0000

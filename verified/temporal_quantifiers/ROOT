@@ -1,0 +1,22 @@
+session TLA_EE = HOL +
+  sessions "HOL-Library"
+  theories
+    Behaviors
+    Formulas
+    Temporal_Quantifiers
+    Substitution
+    Kernel_Axioms
+    Counterexamples
+    Auxiliary_Variables
+    Main_Theorems
+
+session TLA_EE_Checker in "checker" = TLA_EE +
+  theories
+    Syntax
+    Evaluation
+    Syntax_Soundness
+    Replace_Soundness
+    Checker
+    Checker_Soundness
+    Closed_Formulas
+    Checker_Export
