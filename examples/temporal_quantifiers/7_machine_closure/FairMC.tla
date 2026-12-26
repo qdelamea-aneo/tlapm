@@ -36,37 +36,37 @@ Cut(b)   == /\ b = TRUE
 CL(x)    == \AA b : Cut(b) => \EE y : S(y) /\ LW(y) /\ LS(y) /\ [](b => y = x)
 CLS(x)   == \AA b : Cut(b) => \EE y : S(y) /\ [](b => y = x)
 
-Clock(t) == /\ t = FALSE
-            /\ [][t' = ~t]_t
-            /\ []<><<t' = ~t>>_t
+C == INSTANCE AuxClock
 
 (* the step that the witness takes in the state u *)
 Nxt(u) == IF En(u) THEN CHOOSE w : A(u,w) /\ w # u ELSE u
 
 (* The witness h copies x as long as b holds; afterwards it performs the   *)
 (* fair action, if it is enabled, at every step of the clock t (or of x).  *)
-Rec(x,b,t,h) ==
-  /\ h = x
-  /\ [][<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h)]_<<h, <<x,b,t>>>>
+R == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : u[1],
+       Update <- LAMBDA u, w, h : IF w[2] THEN w[1] ELSE Nxt(h)
+Rec(x,b,t,h) == R!History(<<x,b,t>>, h)
 
 InvB(x,b,h) == b \in BOOLEAN /\ (b => h = x)
 NextAll(x,b,t,h) ==
   /\ [Next(x, x')]_x
   /\ [b = TRUE /\ b' = FALSE]_b
-  /\ [<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h)]_<<h, <<x,b,t>>>>
+  /\ [R!HistoryNext(<<x,b,t>>, h)]_<<h, <<x,b,t>>>>
 
 LEMMA Core ==
   ASSUME NEW VARIABLE x, NEW VARIABLE b, NEW VARIABLE t, NEW VARIABLE h
-  PROVE  S(x) /\ Cut(b) /\ Clock(t) /\ Rec(x,b,t,h)
+  PROVE  S(x) /\ Cut(b) /\ C!Clock(t) /\ Rec(x,b,t,h)
            => S(h) /\ LW(h) /\ LS(h) /\ [](b => h = x)
-<1>1. Init(x) /\ b = TRUE /\ h = x => Init(h) /\ InvB(x,b,h)  BY DEF InvB
+<1>. USE DEF C!ClockNext, R!HistoryInit, R!HistoryNext
+<1>1. Init(x) /\ b = TRUE /\ R!HistoryInit(<<x,b,t>>, h) => Init(h) /\ InvB(x,b,h)  BY DEF InvB
 <1>2. InvB(x,b,h) => (b => h = x)  BY DEF InvB
 <1>3. InvB(x,b,h) /\ NextAll(x,b,t,h) => InvB(x,b,h)'  BY DEF InvB, NextAll
 <1>4. InvB(x,b,h) /\ NextAll(x,b,t,h) => [Next(h, h')]_h
   BY SubAction DEF InvB, NextAll, Nxt, En
 <1>5. InvB(x,b,h) /\ b = FALSE /\ NextAll(x,b,t,h) => (b = FALSE)'
   BY DEF InvB, NextAll
-<1>6. InvB(x,b,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ En(h) /\ <<t' = ~t>>_t
+<1>6. InvB(x,b,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ En(h) /\ <<C!ClockNext(t)>>_t
         => <<Act(h)>>_h
   BY DEF InvB, NextAll, Nxt, En, Act
 <1>7. InvB(x,b,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ En(h)
@@ -75,14 +75,14 @@ LEMMA Core ==
 <1>9. S(x) /\ Cut(b) /\ Rec(x,b,t,h) => [][NextAll(x,b,t,h)]_<<h, <<x,b,t>>>>
   <2>1. /\ [Next(x, x')]_x
         /\ [b = TRUE /\ b' = FALSE]_b
-        /\ [<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h)]_<<h, <<x,b,t>>>>
+        /\ [R!HistoryNext(<<x,b,t>>, h)]_<<h, <<x,b,t>>>>
         => [NextAll(x,b,t,h)]_<<h, <<x,b,t>>>>
     BY DEF NextAll
-  <2>. QED BY <2>1, PTL DEF S, Cut, Rec
+  <2>. QED BY <2>1, PTL DEF S, Cut, Rec, R!History
 <1>10. [NextAll(x,b,t,h)]_<<h, <<x,b,t>>>> => NextAll(x,b,t,h)  BY DEF NextAll
 <1>. QED
   BY <1>1, <1>2, <1>3, <1>4, <1>5, <1>6, <1>7, <1>9, <1>10, PTL
-     DEF S, LW, LS, Cut, Clock, Rec
+     DEF S, LW, LS, Cut, C!Clock, Rec, R!History
 
 THEOREM EnabledAct ==
   ASSUME NEW VARIABLE z
@@ -104,12 +104,12 @@ THEOREM MachineClosed ==
         PROVE  Cut(b) => \EE y : S(y) /\ LW(y) /\ LS(y) /\ [](b => y = x)
     <3>1. ASSUME Cut(b)
           PROVE  \EE y : S(y) /\ LW(y) /\ LS(y) /\ [](b => y = x)
-      <4>1. \EE t : Clock(t)
-        BY EEClock DEF Clock
-      <4>2. ASSUME NEW VARIABLE t, Clock(t)
+      <4>1. \EE t : C!Clock(t)
+        BY C!ClockExists
+      <4>2. ASSUME NEW VARIABLE t, C!Clock(t)
             PROVE  \EE y : S(y) /\ LW(y) /\ LS(y) /\ [](b => y = x)
         <5>1. \EE h : Rec(x,b,t,h)
-          BY EEHistory DEF Rec
+          BY R!HistoryExists, AAElim DEF Rec
         <5>2. ASSUME NEW VARIABLE h, Rec(x,b,t,h)
               PROVE  \EE y : S(y) /\ LW(y) /\ LS(y) /\ [](b => y = x)
           <6>1. S(h) /\ LW(h) /\ LS(h) /\ [](b => h = x)
@@ -127,56 +127,61 @@ THEOREM MachineClosed ==
 (* first step of the clock after that, so that the offending step lies     *)
 (* inside the prefix.  This needs no assumption on Init, Next and A.       *)
 
-Bad(x,t,c) ==
-  /\ c = ~Init(x)
-  /\ [][/\ <<x,t>>' # <<x,t>>
-        /\ c' = (c \/ (x' # x /\ ~Next(x, x')))]_<<c, <<x,t>>>>
-Fall(x,t,c,b) ==
-  /\ b = TRUE
-  /\ [][<<x,t>>' # <<x,t>> /\ b' = (b /\ ~c)]_<<b, <<x,t>>>>
+B == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : ~Init(u[1]),
+       Update <- LAMBDA u, w, c : c \/ (w[1] # u[1] /\ ~Next(u[1], w[1]))
+F == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : TRUE,
+       Update <- LAMBDA u, w, b : b /\ ~u[3]
+Bad(x,t,c)    == B!History(<<x,t>>, c)
+Fall(x,t,c,b) == F!History(<<x,t,c>>, b)
 
 Step(x,t,c,b) ==
-  /\ [t' = ~t]_t
-  /\ [<<x,t>>' # <<x,t>> /\ c' = (c \/ (x' # x /\ ~Next(x, x')))]_<<c, <<x,t>>>>
-  /\ [<<x,t>>' # <<x,t>> /\ b' = (b /\ ~c)]_<<b, <<x,t>>>>
+  /\ [C!ClockNext(t)]_t
+  /\ [B!HistoryNext(<<x,t>>, c)]_<<c, <<x,t>>>>
+  /\ [F!HistoryNext(<<x,t,c>>, b)]_<<b, <<x,t,c>>>>
 Inw(c,b) == c \in BOOLEAN /\ b \in BOOLEAN /\ (~c => b)
 
 LEMMA Aux ==
   ASSUME NEW VARIABLE x, NEW VARIABLE t, NEW VARIABLE c, NEW VARIABLE b
-  PROVE  Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b)
+  PROVE  C!Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b)
            => /\ []Inw(c,b)
               /\ [][Step(x,t,c,b)]_<<x, t, c, b>>
               /\ (c = ~Init(x)) /\ (b = TRUE)
-<1>1. c = ~Init(x) /\ b = TRUE => Inw(c,b)  BY DEF Inw
+<1>. USE DEF C!ClockNext, B!HistoryInit, B!HistoryNext, F!HistoryInit, F!HistoryNext
+<1>1. B!HistoryInit(<<x,t>>, c) /\ F!HistoryInit(<<x,t,c>>, b)
+        => Inw(c,b) /\ (c = ~Init(x)) /\ b = TRUE  BY DEF Inw
 <1>2. Inw(c,b) /\ [Step(x,t,c,b)]_<<x, t, c, b>> => Inw(c,b)'  BY DEF Inw, Step
-<1>3. /\ [t' = ~t]_t
-      /\ [<<x,t>>' # <<x,t>> /\ c' = (c \/ (x' # x /\ ~Next(x, x')))]_<<c, <<x,t>>>>
-      /\ [<<x,t>>' # <<x,t>> /\ b' = (b /\ ~c)]_<<b, <<x,t>>>>
+<1>3. /\ [C!ClockNext(t)]_t
+      /\ [B!HistoryNext(<<x,t>>, c)]_<<c, <<x,t>>>>
+      /\ [F!HistoryNext(<<x,t,c>>, b)]_<<b, <<x,t,c>>>>
       => [Step(x,t,c,b)]_<<x, t, c, b>>
   BY DEF Step
-<1>. QED BY <1>1, <1>2, <1>3, PTL DEF Clock, Bad, Fall
+<1>. QED BY <1>1, <1>2, <1>3, PTL DEF C!Clock, Bad, Fall, B!History, F!History
 
 (* if x violates S then b is a cut *)
 LEMMA CutOrSafe ==
   ASSUME NEW VARIABLE x, NEW VARIABLE t, NEW VARIABLE c, NEW VARIABLE b
-  PROVE  Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b) => Cut(b) \/ S(x)
+  PROVE  C!Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b) => Cut(b) \/ S(x)
+<1>. USE DEF C!ClockNext, B!HistoryNext, F!HistoryNext
 <1>1. Inw(c,b) /\ [Step(x,t,c,b)]_<<x, t, c, b>> => [b = TRUE /\ b' = FALSE]_b
   BY DEF Inw, Step
 <1>2. Inw(c,b) /\ c /\ [Step(x,t,c,b)]_<<x, t, c, b>> => c'
   BY DEF Inw, Step
-<1>3. Inw(c,b) /\ c /\ [Step(x,t,c,b)]_<<x, t, c, b>> /\ <<t' = ~t>>_t => (b = FALSE)'
+<1>3. Inw(c,b) /\ c /\ [Step(x,t,c,b)]_<<x, t, c, b>> /\ <<C!ClockNext(t)>>_t => (b = FALSE)'
   BY DEF Inw, Step
 <1>4. ~c /\ c = ~Init(x) => Init(x)  OBVIOUS
 <1>5. Inw(c,b) /\ ~c' /\ [Step(x,t,c,b)]_<<x, t, c, b>> => [Next(x, x')]_x
   BY DEF Inw, Step
-<1>. QED BY <1>1, <1>2, <1>3, <1>4, <1>5, Aux, PTL DEF Clock, Cut, S
+<1>. QED BY <1>1, <1>2, <1>3, <1>4, <1>5, Aux, PTL DEF C!Clock, Cut, S
 
 (* a behavior of S that agrees with x on the prefix shows that x never
    violates S *)
 LEMMA SafeCore ==
   ASSUME NEW VARIABLE x, NEW VARIABLE t, NEW VARIABLE c, NEW VARIABLE b,
          NEW VARIABLE g
-  PROVE  Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b) /\ S(g) /\ [](b => g = x) => S(x)
+  PROVE  C!Clock(t) /\ Bad(x,t,c) /\ Fall(x,t,c,b) /\ S(g) /\ [](b => g = x) => S(x)
+<1>. USE DEF C!ClockNext, B!HistoryNext, F!HistoryNext
 <1>1. b = TRUE /\ Init(g) /\ (b => g = x) /\ c = ~Init(x) => ~c /\ Init(x)  OBVIOUS
 <1>2. Inw(c,b) /\ ~c /\ [Step(x,t,c,b)]_<<x, t, c, b>> /\ [Next(g, g')]_g
         /\ (b => g = x) /\ (b => g = x)'
@@ -188,14 +193,14 @@ THEOREM ClosureSafe ==
   ASSUME NEW VARIABLE x
   PROVE  CLS(x) => S(x)
 <1>1. ASSUME CLS(x) PROVE S(x)
-  <2>1. \EE t : Clock(t)
-    BY EEClock DEF Clock
-  <2>2. ASSUME NEW VARIABLE t, Clock(t) PROVE S(x)
+  <2>1. \EE t : C!Clock(t)
+    BY C!ClockExists
+  <2>2. ASSUME NEW VARIABLE t, C!Clock(t) PROVE S(x)
     <3>1. \EE c : Bad(x,t,c)
-      BY EEHistory DEF Bad
+      BY B!HistoryExists, AAElim DEF Bad
     <3>2. ASSUME NEW VARIABLE c, Bad(x,t,c) PROVE S(x)
       <4>1. \EE b : Fall(x,t,c,b)
-        BY EEHistory DEF Fall
+        BY F!HistoryExists, AAElim DEF Fall
       <4>2. ASSUME NEW VARIABLE b, Fall(x,t,c,b) PROVE S(x)
         <5>1. Cut(b) => \EE y : S(y) /\ [](b => y = x)
           BY <1>1, AAElim DEF CLS

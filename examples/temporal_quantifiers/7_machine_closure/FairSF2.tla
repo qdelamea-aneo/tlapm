@@ -29,9 +29,7 @@ Cut(b)   == /\ b = TRUE
             /\ <>(b = FALSE)
 CL(x)    == \AA b : Cut(b) => \EE y : S(y) /\ LS(y) /\ [](b => y = x)
 
-Clock(t) == /\ t = FALSE
-            /\ [][t' = ~t]_t
-            /\ []<><<t' = ~t>>_t
+C == INSTANCE AuxClock
 
 (* the step of the scheduler from the state u when action r was the last *)
 Nxt(u,r) == IF En1(u) /\ (~En2(u) \/ r = 2)
@@ -39,10 +37,10 @@ Nxt(u,r) == IF En1(u) /\ (~En2(u) \/ r = 2)
               ELSE IF En2(u) THEN <<CHOOSE w : A2(u,w) /\ w # u, 2>>
                              ELSE <<u, r>>
 
-Rec(x,b,t,hr) ==
-  /\ hr = <<x, 1>>
-  /\ [][/\ <<x,b,t>>' # <<x,b,t>>
-        /\ hr' = IF b' THEN <<x', hr[2]>> ELSE Nxt(hr[1], hr[2])]_<<hr, <<x,b,t>>>>
+R == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : <<u[1], 1>>,
+       Update <- LAMBDA u, w, hr : IF w[2] THEN <<w[1], hr[2]>> ELSE Nxt(hr[1], hr[2])
+Rec(x,b,t,hr) == R!History(<<x,b,t>>, hr)
 
 Inv(x,b,hr) == /\ b \in BOOLEAN
                /\ hr = <<hr[1], hr[2]>> /\ hr[2] \in {1, 2}
@@ -50,8 +48,7 @@ Inv(x,b,hr) == /\ b \in BOOLEAN
 NextAll(x,b,t,hr) ==
   /\ [Next(x, x')]_x
   /\ [b = TRUE /\ b' = FALSE]_b
-  /\ [/\ <<x,b,t>>' # <<x,b,t>>
-      /\ hr' = IF b' THEN <<x', hr[2]>> ELSE Nxt(hr[1], hr[2])]_<<hr, <<x,b,t>>>>
+  /\ [R!HistoryNext(<<x,b,t>>, hr)]_<<hr, <<x,b,t>>>>
 
 (* the facts about one step, with y for hr[1] *)
 Hyp(x,b,t,hr,y) == /\ Inv(x,b,hr) /\ NextAll(x,b,t,hr)
@@ -60,9 +57,11 @@ Hyp(x,b,t,hr,y) == /\ Inv(x,b,hr) /\ NextAll(x,b,t,hr)
 LEMMA Core ==
   ASSUME NEW VARIABLE x, NEW VARIABLE b, NEW VARIABLE t, NEW VARIABLE hr,
          NEW VARIABLE y
-  PROVE  S(x) /\ Cut(b) /\ Clock(t) /\ Rec(x,b,t,hr) /\ [](y = hr[1])
+  PROVE  S(x) /\ Cut(b) /\ C!Clock(t) /\ Rec(x,b,t,hr) /\ [](y = hr[1])
            => S(y) /\ LS(y) /\ [](b => y = x)
-<1>1. Init(x) /\ b = TRUE /\ hr = <<x, 1>> /\ y = hr[1] => Init(y) /\ Inv(x,b,hr)
+<1>. USE DEF C!ClockNext, R!HistoryInit, R!HistoryNext
+<1>1. Init(x) /\ b = TRUE /\ R!HistoryInit(<<x,b,t>>, hr) /\ y = hr[1]
+        => Init(y) /\ Inv(x,b,hr)
   BY DEF Inv
 <1>2. Inv(x,b,hr) /\ y = hr[1] => (b => y = x)  BY DEF Inv
 <1>3. Inv(x,b,hr) /\ NextAll(x,b,t,hr) => Inv(x,b,hr)'
@@ -77,7 +76,7 @@ LEMMA Core ==
 <1>6. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y) /\ hr[2] = 2
         => (En1(y) /\ hr[2] = 2)' \/ <<Act1(y)>>_y
   BY DEF Hyp, Inv, NextAll, Nxt, En1, Act1
-<1>7. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y) /\ hr[2] = 2 /\ <<t' = ~t>>_t
+<1>7. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y) /\ hr[2] = 2 /\ <<C!ClockNext(t)>>_t
         => <<Act1(y)>>_y
   BY DEF Hyp, Inv, NextAll, Nxt, En1, Act1
 <1>8. Hyp(x,b,t,hr,y) /\ b = FALSE /\ hr[2] = 2
@@ -86,14 +85,14 @@ LEMMA Core ==
 <1>9. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y)
         => En1(y)' \/ <<Act1(y)>>_y \/ (hr[2] = 2)'
   BY DEF Hyp, Inv, NextAll, Nxt, En1, Act1
-<1>10. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y) /\ <<t' = ~t>>_t
+<1>10. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En1(y) /\ <<C!ClockNext(t)>>_t
         => <<Act1(y)>>_y \/ (hr[2] = 2)'
   BY DEF Hyp, Inv, NextAll, Nxt, En1, Act1
 (* action 2, symmetrically *)
 <1>11. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y) /\ hr[2] = 1
         => (En2(y) /\ hr[2] = 1)' \/ <<Act2(y)>>_y
   BY DEF Hyp, Inv, NextAll, Nxt, En2, Act2
-<1>12. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y) /\ hr[2] = 1 /\ <<t' = ~t>>_t
+<1>12. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y) /\ hr[2] = 1 /\ <<C!ClockNext(t)>>_t
         => <<Act2(y)>>_y
   BY DEF Hyp, Inv, NextAll, Nxt, En2, Act2
 <1>13. Hyp(x,b,t,hr,y) /\ b = FALSE /\ hr[2] = 1
@@ -102,17 +101,16 @@ LEMMA Core ==
 <1>14. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y)
         => En2(y)' \/ <<Act2(y)>>_y \/ (hr[2] = 1)'
   BY DEF Hyp, Inv, NextAll, Nxt, En2, Act2
-<1>15. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y) /\ <<t' = ~t>>_t
+<1>15. Hyp(x,b,t,hr,y) /\ b = FALSE /\ En2(y) /\ <<C!ClockNext(t)>>_t
         => <<Act2(y)>>_y \/ (hr[2] = 1)'
   BY DEF Hyp, Inv, NextAll, Nxt, En2, Act2
 <1>16. S(x) /\ Cut(b) /\ Rec(x,b,t,hr) => [][NextAll(x,b,t,hr)]_<<hr, <<x,b,t>>>>
   <2>1. /\ [Next(x, x')]_x
         /\ [b = TRUE /\ b' = FALSE]_b
-        /\ [/\ <<x,b,t>>' # <<x,b,t>>
-            /\ hr' = IF b' THEN <<x', hr[2]>> ELSE Nxt(hr[1], hr[2])]_<<hr, <<x,b,t>>>>
+        /\ [R!HistoryNext(<<x,b,t>>, hr)]_<<hr, <<x,b,t>>>>
         => [NextAll(x,b,t,hr)]_<<hr, <<x,b,t>>>>
     BY DEF NextAll
-  <2>. QED BY <2>1, PTL DEF S, Cut, Rec
+  <2>. QED BY <2>1, PTL DEF S, Cut, Rec, R!History
 <1>17. [NextAll(x,b,t,hr)]_<<hr, <<x,b,t>>>> => NextAll(x,b,t,hr)  BY DEF NextAll
 <1>18. Inv(x,b,hr) /\ NextAll(x,b,t,hr) /\ y = hr[1] /\ (y = hr[1])'
          => Hyp(x,b,t,hr,y)
@@ -120,7 +118,7 @@ LEMMA Core ==
 <1>. QED
   BY <1>1, <1>2, <1>3, <1>4, <1>5, <1>6, <1>7, <1>8, <1>9, <1>10, <1>11, <1>12,
      <1>13, <1>14, <1>15, <1>16, <1>17, <1>18, PTL
-     DEF S, LS, Cut, Clock, Rec
+     DEF S, LS, Cut, C!Clock, Rec, R!History
 
 THEOREM Fairness ==
   ASSUME NEW VARIABLE z
@@ -136,12 +134,12 @@ THEOREM MachineClosed ==
       PROVE  \AA b : Cut(b) => \EE y : S(y) /\ LS(y) /\ [](b => y = x)
   <2>1. ASSUME NEW VARIABLE b, Cut(b)
         PROVE  \EE y : S(y) /\ LS(y) /\ [](b => y = x)
-    <3>1. \EE t : Clock(t)
-      BY EEClock DEF Clock
-    <3>2. ASSUME NEW VARIABLE t, Clock(t)
+    <3>1. \EE t : C!Clock(t)
+      BY C!ClockExists
+    <3>2. ASSUME NEW VARIABLE t, C!Clock(t)
           PROVE  \EE y : S(y) /\ LS(y) /\ [](b => y = x)
       <4>1. \EE hr : Rec(x,b,t,hr)
-        BY EEHistory DEF Rec
+        BY R!HistoryExists, AAElim DEF Rec
       <4>2. ASSUME NEW VARIABLE hr, Rec(x,b,t,hr)
             PROVE  \EE y : S(y) /\ LS(y) /\ [](b => y = x)
         <5>1. ASSUME NEW VARIABLE y, [](y = hr[1])

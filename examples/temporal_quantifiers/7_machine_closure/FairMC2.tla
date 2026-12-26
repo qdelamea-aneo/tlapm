@@ -27,29 +27,30 @@ Cut(b)   == /\ b = TRUE
             /\ <>(b = FALSE)
 CL(x)    == \AA b : Cut(b) => \EE y : S(y) /\ LW(y) /\ [](b => y = x)
 
-Clock(t) == /\ t = FALSE
-            /\ [][t' = ~t]_t
-            /\ []<><<t' = ~t>>_t
+C == INSTANCE AuxClock
 
 Nxt(u,t) == IF t THEN IF En1(u) THEN CHOOSE w : A1(u,w) /\ w # u ELSE u
                  ELSE IF En2(u) THEN CHOOSE w : A2(u,w) /\ w # u ELSE u
 
-Rec(x,b,t,h) ==
-  /\ h = x
-  /\ [][<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h,t)]_<<h, <<x,b,t>>>>
+R == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : u[1],
+       Update <- LAMBDA u, w, h : IF w[2] THEN w[1] ELSE Nxt(h, u[3])
+Rec(x,b,t,h) == R!History(<<x,b,t>>, h)
 
 InvB(x,b,t,h) == b \in BOOLEAN /\ t \in BOOLEAN /\ (b => h = x)
 NextAll(x,b,t,h) ==
   /\ [Next(x, x')]_x
   /\ [b = TRUE /\ b' = FALSE]_b
-  /\ [t' = ~t]_t
-  /\ [<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h,t)]_<<h, <<x,b,t>>>>
+  /\ [C!ClockNext(t)]_t
+  /\ [R!HistoryNext(<<x,b,t>>, h)]_<<h, <<x,b,t>>>>
 
 LEMMA Core ==
   ASSUME NEW VARIABLE x, NEW VARIABLE b, NEW VARIABLE t, NEW VARIABLE h
-  PROVE  S(x) /\ Cut(b) /\ Clock(t) /\ Rec(x,b,t,h)
+  PROVE  S(x) /\ Cut(b) /\ C!Clock(t) /\ Rec(x,b,t,h)
            => S(h) /\ LW(h) /\ [](b => h = x)
-<1>1. Init(x) /\ b = TRUE /\ t = FALSE /\ h = x => Init(h) /\ InvB(x,b,t,h)
+<1>. USE DEF C!ClockInit, C!ClockNext, R!HistoryInit, R!HistoryNext
+<1>1. Init(x) /\ b = TRUE /\ C!ClockInit(t) /\ R!HistoryInit(<<x,b,t>>, h)
+        => (t = FALSE) /\ Init(h) /\ InvB(x,b,t,h)
   BY DEF InvB
 <1>2. InvB(x,b,t,h) => (b => h = x) /\ (t = TRUE \/ t = FALSE)  BY DEF InvB
 <1>3. InvB(x,b,t,h) /\ NextAll(x,b,t,h) => InvB(x,b,t,h)'  BY DEF InvB, NextAll
@@ -57,28 +58,28 @@ LEMMA Core ==
   BY SubAction DEF InvB, NextAll, Nxt, En1, En2
 <1>5. InvB(x,b,t,h) /\ b = FALSE /\ NextAll(x,b,t,h) => (b = FALSE)'
   BY DEF InvB, NextAll
-<1>6. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ t = TRUE /\ <<t' = ~t>>_t
+<1>6. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ t = TRUE /\ <<C!ClockNext(t)>>_t
         => (En1(h) => <<Act1(h)>>_h) /\ (t = FALSE)'
   BY DEF InvB, NextAll, Nxt, En1, Act1
-<1>7. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ t = FALSE /\ <<t' = ~t>>_t
+<1>7. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ b = FALSE /\ t = FALSE /\ <<C!ClockNext(t)>>_t
         => (En2(h) => <<Act2(h)>>_h) /\ (t = TRUE)'
   BY DEF InvB, NextAll, Nxt, En2, Act2
-<1>8. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ ~<<t' = ~t>>_t
+<1>8. InvB(x,b,t,h) /\ NextAll(x,b,t,h) /\ ~<<C!ClockNext(t)>>_t
         => ((t = TRUE) <=> (t = TRUE)') /\ ((t = FALSE) <=> (t = FALSE)')
   BY DEF InvB, NextAll
-<1>9. S(x) /\ Cut(b) /\ Clock(t) /\ Rec(x,b,t,h)
+<1>9. S(x) /\ Cut(b) /\ C!Clock(t) /\ Rec(x,b,t,h)
         => [][NextAll(x,b,t,h)]_<<h, <<x,b,t>>>>
   <2>1. /\ [Next(x, x')]_x
         /\ [b = TRUE /\ b' = FALSE]_b
-        /\ [t' = ~t]_t
-        /\ [<<x,b,t>>' # <<x,b,t>> /\ h' = IF b' THEN x' ELSE Nxt(h,t)]_<<h, <<x,b,t>>>>
+        /\ [C!ClockNext(t)]_t
+        /\ [R!HistoryNext(<<x,b,t>>, h)]_<<h, <<x,b,t>>>>
         => [NextAll(x,b,t,h)]_<<h, <<x,b,t>>>>
     BY DEF NextAll
-  <2>. QED BY <2>1, PTL DEF S, Cut, Clock, Rec
+  <2>. QED BY <2>1, PTL DEF S, Cut, C!Clock, Rec, R!History
 <1>10. [NextAll(x,b,t,h)]_<<h, <<x,b,t>>>> => NextAll(x,b,t,h)  BY DEF NextAll
 <1>. QED
   BY <1>1, <1>2, <1>3, <1>4, <1>5, <1>6, <1>7, <1>8, <1>9, <1>10, PTL
-     DEF S, LW, Cut, Clock, Rec
+     DEF S, LW, Cut, C!Clock, Rec, R!History
 
 THEOREM Fairness ==
   ASSUME NEW VARIABLE z
@@ -94,12 +95,12 @@ THEOREM MachineClosed ==
       PROVE  \AA b : Cut(b) => \EE y : S(y) /\ LW(y) /\ [](b => y = x)
   <2>1. ASSUME NEW VARIABLE b, Cut(b)
         PROVE  \EE y : S(y) /\ LW(y) /\ [](b => y = x)
-    <3>1. \EE t : Clock(t)
-      BY EEClock DEF Clock
-    <3>2. ASSUME NEW VARIABLE t, Clock(t)
+    <3>1. \EE t : C!Clock(t)
+      BY C!ClockExists
+    <3>2. ASSUME NEW VARIABLE t, C!Clock(t)
           PROVE  \EE y : S(y) /\ LW(y) /\ [](b => y = x)
       <4>1. \EE h : Rec(x,b,t,h)
-        BY EEHistory DEF Rec
+        BY R!HistoryExists, AAElim DEF Rec
       <4>2. ASSUME NEW VARIABLE h, Rec(x,b,t,h)
             PROVE  \EE y : S(y) /\ LW(y) /\ [](b => y = x)
         <5>1. S(h) /\ LW(h) /\ [](b => h = x)

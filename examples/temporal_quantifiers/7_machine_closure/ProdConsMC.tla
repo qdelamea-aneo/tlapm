@@ -34,22 +34,22 @@ Cut(b)   == /\ b = TRUE
 CL(m,n)  == \AA b : Cut(b) => \EE y1, y2 : S(y1,y2) /\ L(y1,y2)
                                             /\ [](b => y1 = m /\ y2 = n)
 
-Clock(t) == /\ t = FALSE
-            /\ [][t' = ~t]_t
-            /\ []<><<t' = ~t>>_t
+C == INSTANCE AuxClock
 
 -----------------------------------------------------------------------------
 (* The witness <<h1, h2>> copies <<p, q>> as long as b holds.  Afterwards, *)
 (* at every step of the clock (or of p, q), it performs Get if Get is      *)
 (* enabled (h1 # h2), and stutters otherwise.                              *)
-v(b,t) == <<p, q, b, t>>
-Rec1(b,t,h1) ==
-  /\ h1 = p
-  /\ [][v(b,t)' # v(b,t) /\ h1' = IF b' THEN p' ELSE h1]_<<h1, v(b,t)>>
-Rec2(b,t,h1,h2) ==
-  /\ h2 = q
-  /\ [][/\ v(b,t)' # v(b,t)
-        /\ h2' = IF b' THEN q' ELSE IF h1 # h2 THEN h2 + 1 ELSE h2]_<<h2, v(b,t)>>
+v(b,t)     == <<p, q, b, t>>
+v2(b,t,h1) == <<p, q, b, t, h1>>
+H1 == INSTANCE AuxHistory WITH
+        Init   <- LAMBDA u : u[1],
+        Update <- LAMBDA u, w, h : IF w[3] THEN w[1] ELSE h
+H2 == INSTANCE AuxHistory WITH                     \* u[5] is h1
+        Init   <- LAMBDA u : u[2],
+        Update <- LAMBDA u, w, h : IF w[3] THEN w[2] ELSE IF u[5] # h THEN h + 1 ELSE h
+Rec1(b,t,h1)    == H1!History(v(b,t), h1)
+Rec2(b,t,h1,h2) == H2!History(v2(b,t,h1), h2)
 
 Inv(b,h1,h2) == /\ b \in BOOLEAN /\ h1 \in Nat /\ h2 \in Nat
                 /\ p \in Nat /\ q \in Nat
@@ -57,16 +57,18 @@ Inv(b,h1,h2) == /\ b \in BOOLEAN /\ h1 \in Nat /\ h2 \in Nat
 NextAll(b,t,h1,h2) ==
   /\ [SNext(p,q)]_<<p,q>>
   /\ [b = TRUE /\ b' = FALSE]_b
-  /\ [v(b,t)' # v(b,t) /\ h1' = IF b' THEN p' ELSE h1]_<<h1, v(b,t)>>
-  /\ [/\ v(b,t)' # v(b,t)
-      /\ h2' = IF b' THEN q' ELSE IF h1 # h2 THEN h2 + 1 ELSE h2]_<<h2, v(b,t)>>
+  /\ [H1!HistoryNext(v(b,t), h1)]_<<h1, v(b,t)>>
+  /\ [H2!HistoryNext(v2(b,t,h1), h2)]_<<h2, v2(b,t,h1)>>
 
 LEMMA Core ==
   ASSUME NEW VARIABLE b, NEW VARIABLE t, NEW VARIABLE h1, NEW VARIABLE h2
-  PROVE  S(p,q) /\ Cut(b) /\ Clock(t) /\ Rec1(b,t,h1) /\ Rec2(b,t,h1,h2)
+  PROVE  S(p,q) /\ Cut(b) /\ C!Clock(t) /\ Rec1(b,t,h1) /\ Rec2(b,t,h1,h2)
            => S(h1,h2) /\ L(h1,h2) /\ [](b => h1 = p /\ h2 = q)
-<1>. USE DEF v
-<1>1. SInit(p,q) /\ b = TRUE /\ h1 = p /\ h2 = q => Inv(b,h1,h2) /\ SInit(h1,h2)
+<1>. USE DEF v, v2, C!ClockNext, H1!HistoryInit, H1!HistoryNext,
+              H2!HistoryInit, H2!HistoryNext
+<1>1. SInit(p,q) /\ b = TRUE
+      /\ H1!HistoryInit(v(b,t), h1) /\ H2!HistoryInit(v2(b,t,h1), h2)
+        => Inv(b,h1,h2) /\ SInit(h1,h2)
   BY DEF Inv, SInit
 <1>2. Inv(b,h1,h2) => (b => h1 = p /\ h2 = q)  BY DEF Inv
 <1>3. Inv(b,h1,h2) /\ NextAll(b,t,h1,h2) => Inv(b,h1,h2)'
@@ -75,7 +77,7 @@ LEMMA Core ==
   BY DEF Inv, NextAll, SNext, SPut, SGet
 <1>5. Inv(b,h1,h2) /\ b = FALSE /\ NextAll(b,t,h1,h2) => (b = FALSE)'
   BY DEF Inv, NextAll
-<1>6. Inv(b,h1,h2) /\ NextAll(b,t,h1,h2) /\ b = FALSE /\ h1 # h2 /\ <<t' = ~t>>_t
+<1>6. Inv(b,h1,h2) /\ NextAll(b,t,h1,h2) /\ b = FALSE /\ h1 # h2 /\ <<C!ClockNext(t)>>_t
         => <<SGet(h1,h2)>>_<<h1,h2>>
   BY DEF Inv, NextAll, SGet
 <1>7. (ENABLED <<SGet(h1,h2)>>_<<h1,h2>>) => h1 # h2
@@ -84,16 +86,15 @@ LEMMA Core ==
         => [][NextAll(b,t,h1,h2)]_<<h1, h2, v(b,t)>>
   <2>1. /\ [SNext(p,q)]_<<p,q>>
         /\ [b = TRUE /\ b' = FALSE]_b
-        /\ [v(b,t)' # v(b,t) /\ h1' = IF b' THEN p' ELSE h1]_<<h1, v(b,t)>>
-        /\ [/\ v(b,t)' # v(b,t)
-            /\ h2' = IF b' THEN q' ELSE IF h1 # h2 THEN h2 + 1 ELSE h2]_<<h2, v(b,t)>>
+        /\ [H1!HistoryNext(v(b,t), h1)]_<<h1, v(b,t)>>
+        /\ [H2!HistoryNext(v2(b,t,h1), h2)]_<<h2, v2(b,t,h1)>>
         => [NextAll(b,t,h1,h2)]_<<h1, h2, v(b,t)>>
     BY DEF NextAll
-  <2>. QED BY <2>1, PTL DEF S, Cut, Rec1, Rec2
+  <2>. QED BY <2>1, PTL DEF S, Cut, Rec1, H1!History, Rec2, H2!History
 <1>9. [NextAll(b,t,h1,h2)]_<<h1, h2, v(b,t)>> => NextAll(b,t,h1,h2)  BY DEF NextAll
 <1>. QED
   BY <1>1, <1>2, <1>3, <1>4, <1>5, <1>6, <1>7, <1>8, <1>9, PTL
-     DEF S, L, Cut, Clock, Rec1, Rec2
+     DEF S, L, Cut, C!Clock, Rec1, H1!History, Rec2, H2!History
 
 THEOREM MachineClosed == Safe => CL(p,q)
 <1>0. Safe => S(p,q)
@@ -106,16 +107,16 @@ THEOREM MachineClosed == Safe => CL(p,q)
                                       /\ [](b => y1 = p /\ y2 = q)
     <3>1. ASSUME Cut(b)
           PROVE  \EE y1, y2 : S(y1,y2) /\ L(y1,y2) /\ [](b => y1 = p /\ y2 = q)
-      <4>1. \EE t : Clock(t)
-        BY EEClock DEF Clock
-      <4>2. ASSUME NEW VARIABLE t, Clock(t)
+      <4>1. \EE t : C!Clock(t)
+        BY C!ClockExists
+      <4>2. ASSUME NEW VARIABLE t, C!Clock(t)
             PROVE  \EE y1, y2 : S(y1,y2) /\ L(y1,y2) /\ [](b => y1 = p /\ y2 = q)
         <5>1. \EE h1 : Rec1(b,t,h1)
-          BY EEHistory DEF Rec1, v
+          BY H1!HistoryExists, AAElim DEF Rec1
         <5>2. ASSUME NEW VARIABLE h1, Rec1(b,t,h1)
               PROVE  \EE y1, y2 : S(y1,y2) /\ L(y1,y2) /\ [](b => y1 = p /\ y2 = q)
           <6>1. \EE h2 : Rec2(b,t,h1,h2)
-            BY EEHistory DEF Rec2, v
+            BY H2!HistoryExists, AAElim DEF Rec2
           <6>2. ASSUME NEW VARIABLE h2, Rec2(b,t,h1,h2)
                 PROVE  \EE y1, y2 : S(y1,y2) /\ L(y1,y2)
                                     /\ [](b => y1 = p /\ y2 = q)
