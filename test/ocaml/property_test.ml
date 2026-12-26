@@ -391,11 +391,11 @@ let show_sequent sq =
     Format.asprintf "%t" (fun ff ->
         ignore (Expr.Fmt.pp_print_sequent (Deque.empty, Ctx.dot) ff sq))
 
-let translate f sq =
-    let ob = {
-        Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
-        kind = Ob_main } in
-    (f ob).Proof.T.obl.core
+let obligation sq =
+    { Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
+      kind = Ob_main }
+
+let translate f sq = (f (obligation sq)).Proof.T.obl.core
 
 let first_order st =
     let case = random_case ~parameters:(Random.State.bool st) st
@@ -1065,9 +1065,9 @@ let fingerprints st =
         let sq = case.sq and sq' = match (edit st e).core with
             | Sequent sq -> sq
             | _ -> assert false in
-        let fingerprint sq = Backend.Fingerprints.fingerprint {
-            Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
-            kind = Ob_main } in
+        let fingerprint sq =
+            Backend.Fingerprints.fingerprint ~normalize:Backend.Prep.normalize
+                (obligation sq) in
         let edited = match fingerprint sq' with
             | fingerprint -> Some fingerprint
             (* incorrect level or number of arguments *)
@@ -1087,8 +1087,163 @@ let fingerprints st =
                 ^ show_sequent sq')
         end)
 
+(* What the back-ends receive for an obligation does not depend on the body of
+a hidden definition, if the fingerprint does not. Here the body is replaced by
+another one. Some of the other definitions are usable, and `LET`s and
+operators with operator parameters occur in the bodies. In half of the cases
+the first body is
+
+    LET S(F(_), q) == F(q) IN S(LAMBDA u : a, b)
+
+which is `a`, but this shows only when `S` is expanded, and the second one is
+`a = b`. *)
+let hidden_definitions st =
+    let case = random_case ~parameters:(Random.State.bool st) st
+        ~level:(2 + Random.State.int st 2) ~depth:2 ~definitions:3
+        ~sequents:true ~visibility:Hidden in
+    let hyps = List.mapi (fun i h ->
+        let h = match h.core with
+            | Defn (df, wd, _, ex) when Random.State.bool st ->
+                Defn (df, wd, Visible, ex) @@ h
+            | _ -> h in
+        (* Different names: which numbers the front-ends add to equal names
+        depends on the definitions that are not used, too. *)
+        match h.core with
+        | Fact _ -> h
+        | _ -> Frontend.Coalesce.set_hyp_name h
+            (Printf.sprintf "%s_%d" (hyp_name h) i))
+        (Deque.to_list case.sq.context) in
+    let case = { case with sq = { case.sq with context = Deque.of_list hyps } } in
+    let hidden = List.concat (List.mapi (fun i h -> match h.core with
+        | Defn (_, _, Hidden, _) -> [i]
+        | _ -> []) hyps) in
+    (case, fun () ->
+        if hidden = [] then Vacuous else
+        let position = choose st hidden in
+        let shapes e = match e.core with
+            | Lambda (vs, _) -> List.map snd vs
+            | _ -> [] in
+        (* the scope of the definition at `position` *)
+        let scope = List.fold_left (fun scope h ->
+            let id = match h.core with
+                | Flex _ | Fresh (_, Shape_expr, State, _) -> Some variable
+                | Fresh (_, Shape_expr, _, _) -> Some constant
+                | Fresh (_, Shape_op _, kind, _) ->
+                    let level = if kind = Constant then 0 else 2 in
+                    Some { level ; arity = 1 ; first_order = false ;
+                           max_argument = 1 }
+                | Defn ({core = Operator (_, e)}, _, _, _) ->
+                    Some (Generate.definition scope e)
+                | _ -> None in
+            id :: scope) [] (List.filteri (fun i _ -> i < position) hyps) in
+        let two_bodies e =
+            let parameters = match e.core with
+                | Lambda (vs, _) -> vs
+                | _ -> [] in
+            let scope = List.rev_append (List.map (fun (_, shp) ->
+                Some (match shp with
+                    | Shape_expr -> constant
+                    | Shape_op arity ->
+                        { constant with arity ; max_argument = 1 }))
+                parameters) scope in
+            let expr () = Generate.expr st scope
+                ~level:(Random.State.int st 3) ~depth:2 in
+            let a = expr () and b = expr () in
+            let ix n = noprops (Ix n) in
+            let shift n = Expr.Subst.app_expr (Expr.Subst.shift n) in
+            let s = noprops (Operator (hint "S", noprops (Lambda (
+                [(hint "F", Shape_op 1); (hint "q", Shape_expr)],
+                noprops (Apply (ix 2, [ix 1])))))) in
+            let ignoring_b = noprops (Let ([s], noprops (Apply (ix 1, [
+                noprops (Lambda ([(hint "u", Shape_expr)], shift 2 a));
+                shift 1 b])))) in
+            let both = noprops (Apply (noprops (Internal B.Eq), [a; b])) in
+            let definition e = if parameters = [] then e
+                else noprops (Lambda (parameters, e)) in
+            (definition ignoring_b, definition both) in
+        let another e =
+            let rec search k =
+                if k = 0 then None else
+                let e' = Generate.body st scope ~level:2 ~depth:3 in
+                if shapes e' = shapes e then Some e' else search (k - 1) in
+            search 20 in
+        let with_body e =
+            { case.sq with context = Deque.of_list (List.mapi (fun i h ->
+                match h.core with
+                | Defn ({core = Operator (name, _)} as df, wd, vis, ex)
+                        when i = position ->
+                    Defn (Operator (name, e) @@ df, wd, vis, ex) @@ h
+                | _ -> h) hyps) } in
+        let e = match (List.nth hyps position).core with
+            | Defn ({core = Operator (_, e)}, _, _, _) -> e
+            | _ -> assert false in
+        let bodies =
+            if Random.State.bool st then Some (two_bodies e)
+            else Option.map (fun e' -> (e, e')) (another e) in
+        match bodies with None -> Vacuous | Some (e, e') ->
+        let sq = with_body e and sq' = with_body e' in
+        let prepare sq =
+            let e = noprops (Sequent sq) in
+            match (Expr.Levels.compute_level Deque.empty e).core with
+            | Sequent sq -> obligation sq
+            | _ -> assert false in
+        let ob = prepare sq and ob' = prepare sq' in
+        let normalize = Backend.Prep.normalize in
+        let fingerprint = Backend.Fingerprints.fingerprint ~normalize in
+        if fingerprint ob <> fingerprint ob' then Vacuous else
+        let without_bodies sq =
+            { sq with context = Deque.map (fun _ h -> match h.core with
+                | Defn ({core = Operator (name, _)} as df, wd, vis, ex) ->
+                    let e = noprops (Internal B.TRUE) in
+                    Defn (Operator (name, e) @@ df, wd, vis, ex) @@ h
+                | _ -> h) sq.context } in
+        let rewrite f ob =
+            let e = f Deque.empty (noprops (Sequent ob.Proof.T.obl.core)) in
+            match e.core with
+            | Sequent sq -> obligation sq
+            | _ -> assert false in
+        let expand ~expand_enabled ~expand_cdot = rewrite (fun cx e ->
+            Expr.Action.expand_action_operators cx e
+                ~expand_enabled ~expand_cdot ~autouse:false
+                ~used_identifiers:[]) in
+        let action = Frontend.Action.process_obligation in
+        let translations = [
+            ("actions", action);
+            ("temporal logic", Frontend.Pltl.process_obligation);
+            ("ExpandENABLED", fun ob ->
+                action (expand ~expand_enabled:true ~expand_cdot:false ob));
+            ("ExpandCdot", fun ob ->
+                action (expand ~expand_enabled:false ~expand_cdot:true ob));
+            ("ENABLEDrewrites", rewrite Expr.Enabled_rules.rewrites);
+            ("ENABLEDaxioms", rewrite Expr.Enabled_rules.axioms);
+            ("ENABLEDrules", rewrite Expr.Enabled_rules.rules);
+            ("LevelComparison", rewrite Expr.LevelComparison.check_level_change);
+            ] in
+        let show_body e =
+            let cx = Deque.of_list
+                (List.filteri (fun i _ -> i < position) hyps) in
+            Expr.Fmt.string_of_expr cx e in
+        let result f ob =
+            match show_sequent (without_bodies (f (normalize ob)).Proof.T.obl.core) with
+            | text -> text
+            | exception Failure msg -> "refused: " ^ msg in
+        (* A level error can be in a definition that is not used, on which the
+        fingerprint does not depend, and neither does the meaning of the
+        obligation. *)
+        let level_error = "refused: Expr.Levels: LEVEL" in
+        let differ f =
+            let text = result f ob and text' = result f ob' in
+            text <> text' && text <> level_error && text' <> level_error in
+        match List.find_opt (fun (_, f) -> differ f) translations with
+        | None -> Ok
+        | Some (name, f) -> Wrong (Printf.sprintf
+            "for\n%s\nwith the body\n%s\n---- or ----\n%s\nthe same fingerprint, but another translation (%s):\n\
+             %s\n---- and ----\n%s"
+            (show_sequent sq') (show_body e) (show_body e') name (result f ob) (result f ob')))
+
 let properties = [
     ("fingerprints", fingerprints);
+    ("fingerprints, hidden definitions", hidden_definitions);
     ("levels, equal names", level_names);
     ("levels, records", recorded_levels);
     ("levels", levels);

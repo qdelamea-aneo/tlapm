@@ -23,8 +23,8 @@ type ident =
 (************************)
 
 module Stack : sig
-  type 'a t = private { mutable stack : 'a array; mutable length : int ; ignore_levels : bool }
-  val create : int -> 'a -> bool -> 'a t
+  type 'a t = private { mutable stack : 'a array; mutable length : int }
+  val create : int -> 'a -> 'a t
   val get : 'a t -> int -> 'a
   val set : 'a t -> int -> 'a -> unit
   val push : 'a t -> 'a -> unit
@@ -33,13 +33,12 @@ module Stack : sig
 end = struct
 
   type 'a t =  { mutable stack : 'a array ;
-                 mutable length : int ;
-                 ignore_levels : bool }
+                 mutable length : int }
 
 
-  let create n a il = {stack = (Array.make n a); length = 0; ignore_levels = il}
+  let create n a = {stack = (Array.make n a); length = 0}
 
-  let copy h = let cp = Array.copy h.stack in {stack=cp; length = h.length; ignore_levels = h.ignore_levels}
+  let copy h = let cp = Array.copy h.stack in {stack=cp; length = h.length}
 
   let get h i = Array.get h.stack (h.length -i)
 
@@ -261,6 +260,16 @@ let fp_leibniz_args buf (args: Expr.SubstOp.leibniz_args) =
         (String.concat "," (List.map string_of_int ps))) args
 
 
+(* Where a definition evaluates its arguments. *)
+let fp_evaluation buf (positions: Expr.Evaluation.position list) =
+  List.iter (fun position ->
+    Buffer.add_char buf (match position with
+      | Expr.Evaluation.Bound -> 'b'
+      | Current -> 'c'
+      | Next -> 'n'
+      | Free -> 'f')) positions
+
+
 (* The pragmas of the module TLAPS are all defined as TRUE. *)
 let is_pure_pragma e =
   match e.core with
@@ -449,10 +458,13 @@ let rec fp_expr counthyp countvar stack buf e =
     | FcnTuply _ -> assert false
 
 
-and fp_sequent counthyp countvar stack buf sq =
+(* `summary i` stands for the body of the hidden definition at the position `i`
+   of the context, or is `None` if the body itself is to be written. *)
+and fp_sequent ?(summary = fun _ -> None) counthyp countvar stack buf sq =
   (* The counters are those of the enclosing sequent, if any: with counters of
      its own, a nested sequent would give to the identifiers that it uses first
      the numbers of other identifiers of the enclosing sequent. *)
+  let size = Deque.size sq.context in
   let rec spin stack cx = match Deque.front cx with
     | None ->
         bprintf buf "$Goal(%a)" (fp_expr counthyp countvar stack) sq.active
@@ -493,22 +505,19 @@ and fp_sequent counthyp countvar stack buf sq =
              bprintf buf "$BPragma(%s)" nm.core;
              let h = Defn (Operator (nm, e) @@ op, wd, vis, ex) @@ h in
              spin stack (Deque.cons h cx)
-          | Defn ({core = Operator (hint, e)} as op, _, Hidden, _) ->
+          | Defn ({core = Operator (hint, e)}, _, Hidden, _) ->
+             let position = size - Deque.size cx - 1 in
              Stack.push stack (Identhyp ("HYP", hint.core), ref false);
              spin stack cx;
              let v,r = Stack.pop stack in
-             if !r then
-               (* The definition is hidden, but the backends receive formulas
-                  that depend on its level, and on which of its parameters
-                  influence the level and can be substituted. *)
-               bprintf buf "$Def(%d,%d,%a,%a)"
-                       (match v with Identhypi i -> i | _ -> assert false)
-                       (if stack.ignore_levels then -1 else Expr.Levels.get_level e)
-                       fp_bools
-                       (if stack.ignore_levels then []
-                        else Expr.Levels.get_level_weights e)
-                       fp_leibniz_args
-                       (Expr.SubstOp.leibniz_args op)
+             if !r then begin
+               let i = match v with Identhypi i -> i | _ -> assert false in
+               match summary position with
+               | Some summary -> bprintf buf "$Def(%d,%s)" i summary
+               | None ->
+                   bprintf buf "$Hidden(%d;%a)" i
+                     (fp_expr counthyp countvar stack) e
+             end
           | Defn ({core = Bpragma (nm, _, _)}, _, Hidden, _) ->
              Stack.push stack (IdentBPragma nm.core, ref false);
              spin stack cx;
@@ -646,14 +655,95 @@ let print_fp sq buf =
     Buffer.output_buffer stdout buf;
     print_string "\nEnd of string used to create fingerprint\n\n"
 
-let fp_sequent sq ignore_levels =
+let fp_sequent ~summary sq =
   let buf = Buffer.create 17 in
-  fp_sequent (ref 1) (ref 1) (Stack.create 5 (No, ref false) ignore_levels) buf sq ;
+  fp_sequent ~summary (ref 1) (ref 1) (Stack.create 5 (No, ref false)) buf sq ;
   (* print_fp sq buf; *)
   buf
 
 
-let fingerprint ?(ignore_levels=false) ob =
+let sequent_of e = match e.core with
+  | Sequent sq -> sq
+  | _ -> assert false
+
+
+let is_hidden_operator h = match h.core with
+  | Defn ({core = Operator _}, _, Hidden, _) -> true
+  | _ -> false
+
+
+(* What tlapm and the back-ends can read of the hidden definitions of an
+   obligation.
+
+   The body of a hidden definition is not written, so that a proof remains
+   valid when the definition changes. But the obligation that a back-end
+   receives depends on the body: on its level, on which parameters influence
+   the level, on those in which the definition is Leibniz, and on where it
+   evaluates them (`Expr.Evaluation`). These are properties of the body as it
+   is when they are read, that is, after `normalize`, which expands the usable
+   definitions and the `LET`s in it: with
+
+     S(op(_), b) == op(b)
+     D == S(LAMBDA u : 0, y)
+
+   for a variable `y`, `D` has level 1, and level 0 where `S` is expanded. So
+   they are computed for the normalized body. The result is the summary for
+   the position of a definition in the context. *)
+let definition_summaries ~normalize (ob: obligation) =
+  let sq = ob.obl.core in
+  let normalized = lazy begin
+    (* only the definitions of the context matter for a definition *)
+    let context = Deque.map (fun _ h ->
+      match h.core with
+      | Fact (_, _, tm) ->
+          Fact (noprops (Internal Builtin.TRUE), Hidden, tm) @@ h
+      | Fresh (hint, shp, kind, Bounded _) ->
+          Fresh (hint, shp, kind, Unbounded) @@ h
+      | Fresh (_, _, _, Unbounded) | FreshTuply _ | Flex _ | Defn _ -> h)
+      sq.context in
+    let active = noprops (Internal Builtin.TRUE) in
+    let ob = normalize {ob with obl = {context; active} @@ ob.obl} in
+    let e = noprops (Sequent ob.obl.core) in
+    let e = Expr.SubstOp.compute_subst Deque.empty e in
+    let e = Expr.Levels.compute_level Deque.empty e in
+    let cx = (sequent_of e).context in
+    (* No declaration is added, removed or moved, except the definitions that
+       are expanded. *)
+    let positions cx =
+      Deque.to_list cx
+      |> List.mapi (fun i h -> if is_hidden_operator h then Some i else None)
+      |> List.filter_map Fun.id in
+    let table = Hashtbl.create 16 in
+    List.iter2 (Hashtbl.add table) (positions sq.context) (positions cx);
+    (cx, table)
+  end in
+  let memo = Expr.Evaluation.new_memo () in
+  fun position ->
+    match Lazy.force normalized with
+    (* A level error that only the normalized body has. The front-ends will
+       find it too, the body tells this obligation from others. *)
+    | exception Failure _ -> None
+    | (cx, table) ->
+    let i = Hashtbl.find table position in
+    match (Option.get (Deque.nth cx i)).core with
+    | Defn ({core = Operator (_, e)} as op, _, _, _) ->
+        let evaluation = match e.core with
+          | Lambda (params, _) ->
+              (* the operator at `i`, seen from the end of the context *)
+              Expr.Evaluation.arguments memo cx (Deque.size cx - i)
+                (List.length params)
+          | _ -> [] in
+        let buf = Buffer.create 16 in
+        bprintf buf "%d,%a,%a,%a"
+          (Expr.Levels.get_level e)
+          fp_bools (Expr.Levels.get_level_weights e)
+          fp_leibniz_args (Expr.SubstOp.leibniz_args op)
+          fp_evaluation evaluation;
+        Some (Buffer.contents buf)
+    | _ -> assert false
+
+
+let verdicts ob =
     let enabledrules =
         match Property.query ob.Proof.T.obl Expr.Enabled_rules.allowed with
         | Some true -> ";ENABLEDrules allowed"
@@ -663,21 +753,32 @@ let fingerprint ?(ignore_levels=false) ob =
         match Property.query ob.Proof.T.obl Expr.Tquant.fingerprint with
         | Some verdict -> ";" ^ verdict
         | None -> "" in
-    let sq =
-        let e = noprops (Sequent ob.Proof.T.obl.core) in
-        let e = Expr.SubstOp.compute_subst Deque.empty e in
-        let e =
-            if ignore_levels then e
-            else Expr.Levels.compute_level Deque.empty e in
-        match e.core with
-        | Sequent sq -> sq
-        | _ -> assert false in
-    let buf = fp_sequent sq ignore_levels in
-    bprintf buf "%s%s" enabledrules tquant;
-    if ignore_levels then bprintf buf ";IgnoreLevels";
+    enabledrules ^ tquant
+
+
+let fingerprint ~normalize ob =
+    let summary = definition_summaries ~normalize ob in
+    let buf = fp_sequent ~summary ob.obl.core in
+    Buffer.add_string buf (verdicts ob);
     (* Buffer.output_buffer stdout buf; *)
     to_string buf
 
+
+let fingerprint_ignoring_levels ob =
+    let sq = sequent_of (Expr.SubstOp.compute_subst Deque.empty
+        (noprops (Sequent ob.obl.core))) in
+    let summary position =
+        match (Option.get (Deque.nth sq.context position)).core with
+        | Defn (df, _, _, _) ->
+            let buf = Buffer.create 16 in
+            fp_leibniz_args buf (Expr.SubstOp.leibniz_args df);
+            Some (Buffer.contents buf)
+        | _ -> assert false in
+    let buf = fp_sequent ~summary sq in
+    bprintf buf "%s;IgnoreLevels" (verdicts ob);
+    to_string buf
+
+
 (* adds its fingerprint to an obligation *)
-let write_fingerprint ob =
-{ob with fingerprint = Some (fingerprint ob)}
+let write_fingerprint ~normalize ob =
+{ob with fingerprint = Some (fingerprint ~normalize ob)}

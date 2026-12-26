@@ -1236,6 +1236,15 @@ let obl_from_expr
     | _ -> failwith "Backend.Prep.obl_from_expr"
 
 
+let elaborate ob =
+    let expr: Expr.T.expr =
+        let expr = expr_from_obl ob in
+        let cx = Deque.empty in
+        let expr = Expr.Elab.normalize cx expr in
+        Expr.Levels.rm_expr_level cx expr in
+    obl_from_expr expr ob
+
+
 let normalize_expr ob =
     print_obl_and_msg ob (
         "Proof obligation before `Backend.Prep.expand_defs`:\n");
@@ -1243,12 +1252,7 @@ let normalize_expr ob =
     print_obl_and_msg ob (
         "Proof obligation after `Backend.Prep.expand_defs` and " ^
         "before `Expr.Elab.normalize`:\n");
-    let expr: Expr.T.expr =
-        let expr = expr_from_obl ob in
-        let cx = Deque.empty in
-        let expr = Expr.Elab.normalize cx expr in
-        Expr.Levels.rm_expr_level cx expr in
-    let ob = obl_from_expr expr ob in
+    let ob = elaborate ob in
     print_obl_and_msg ob "Proof obligation after `Expr.Elab.normalize`:\n";
     ob
 
@@ -1265,6 +1269,11 @@ let normalize_wrappers ob =
         let cx = Deque.empty in
         Expr.Wrapper_normal.normalize cx expr in
     obl_from_expr expr ob
+
+
+(* What `normalize_expand` does with an obligation before the rewriting, without
+   messages. *)
+let normalize ob = normalize_wrappers (elaborate (expand_defs ob))
 
 
 (* The rewriting of an obligation that its pragmas ask for, before a prover
@@ -1778,16 +1787,17 @@ let prepare_obligation_with_effects ob fpout thyout record print =
           - auto-expanding definitions for sound `ENABLED`, `\cdot` expansion
           - replacing `ENABLED` and `\cdot` with rigid quantification
       The fingerprints include both the assertion and `BY` statement
-      proof directives.
+      proof directives. What they tell about a hidden definition is computed
+      after the expansion of definitions and the normalization.
       *)
   if autouse then begin
     let (p1, expand_success) =
       normalize_expand (add_expr_level ob) fpout thyout record rewriting in
-    let fp_ob = Fingerprints.write_fingerprint p1 in
+    let fp_ob = Fingerprints.write_fingerprint ~normalize p1 in
     (lazy fp_ob, lazy (fp_ob, expand_success), meths)
   end else begin
     let const_fp_ob =
-      lazy (Fingerprints.write_fingerprint (add_expr_level ob)) in
+      lazy (Fingerprints.write_fingerprint ~normalize (add_expr_level ob)) in
     let p = lazy (
       normalize_expand (Lazy.force const_fp_ob) fpout thyout record rewriting)
     in

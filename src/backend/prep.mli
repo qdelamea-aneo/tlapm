@@ -20,13 +20,9 @@ val expand_defs:
     ?what:(Expr.T.wheredef -> bool) ->
     obligation -> obligation
 
-(*
-val normalize:
-    obligation ->
-    expand_enabled: bool ->
-    expand_cdot: bool ->
-    auto_expand_defs: bool ->
-        obligation
-*)
+val normalize: obligation -> obligation
+(** Expands the usable definitions and the `LET`s, and puts expressions in the
+    form that the front-ends expect. No other hypothesis is removed, added or
+    moved. *)
 
 val prepare_obligation: obligation -> obligation

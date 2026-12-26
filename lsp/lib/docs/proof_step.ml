@@ -564,8 +564,8 @@ end = struct
               (match o.fingerprint with
                 | None ->
                     let fingerprint =
-                      Tlapm_lib.Backend.Fingerprints.fingerprint
-                        ~ignore_levels:true o
+                      Tlapm_lib.Backend.Fingerprints
+                      .fingerprint_ignoring_levels o
                     in
                     { o with fingerprint = Some fingerprint }
                 | Some _ -> o)
