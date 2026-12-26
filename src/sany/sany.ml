@@ -1841,9 +1841,10 @@ and convert_suffices_proof_step (apply : Xml.op_appl_node) (proof : Proof.T.proo
     it a module-level mutable variable instead. This method returns both the
     converted root module and a context, which is a mapping from module names
     to module structures for the transitive closure of modules imported from
-    root.
+    root. [local_module name] says whether SANY read the module from a file of
+    the user; such a module is not replaced by the built-in one.
 *)
-let convert_ast (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
+let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   Hashtbl.reset let_definitions;
   entries :=
     List.fold_left
@@ -1855,10 +1856,10 @@ let convert_ast (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string 
       let toplevel_node : Xml.node = {location = None; level = None} in
       let mule : Xml.module_node = resolve_module_node toplevel_node mule_ref in
       match Coll.Sm.find_opt mule.name Module.Standard.initctx with
-      | Some std_mule ->
+      | Some std_mule when not (local_module mule.name) ->
         if Params.debugging "sany" then print_endline ("Using built-in standard module " ^ mule.name) else ();
         Coll.Sm.add mule.name std_mule map
-      | None ->
+      | _ ->
         if Params.debugging "sany" then print_endline ("Converting parsed module " ^ mule.name) else ();
         Coll.Sm.add mule.name (convert_module_node mule) map
     )
@@ -1874,9 +1875,18 @@ let convert_ast (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string 
 *)
 let parse (module_path : string) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   let ( >>= ) = Result.bind in
+  let search_path =
+    Filename.current_dir_name
+    :: Filename.dirname module_path
+    :: !Params.rev_search_path in
+  let local_module name =
+    not !Params.prefer_stdlib
+    && List.exists
+         (fun dir -> Sys.file_exists (Filename.concat dir (name ^ ".tla")))
+         search_path in
   Option.to_result ~none:(None, "TLAPS standard library cannot be found") Params.stdlib_path
   >>= (Xml.get_module_ast_xml module_path)
-  >>= convert_ast
+  >>= convert_ast ~local_module
 
 open Sexplib;;
 
