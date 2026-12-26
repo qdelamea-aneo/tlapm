@@ -18,33 +18,29 @@ RcvP(p)   == Rcv /\ p' = p
 NextP(p)  == SendP(p) \/ RcvP(p)
 SpecP(p)  == InitP(p) /\ [][NextP(p)]_<<x, p>>
 
-(* The formula provided by the rule EEProphecy: guard Send. *)
-Pred(p) == /\ p \in Pi
-           /\ [][/\ x' # x
-                 /\ IF Send THEN x' = p /\ p' \in Pi ELSE p' = p]_<<p, x>>
+(* p predicts the value of x after the next Send step. *)
+P == INSTANCE AuxProphecy WITH Values <- Pi,
+                               Uses   <- LAMBDA u, w : u = NotInt /\ w \in Int,
+                               Good   <- LAMBDA i, u, w : w = i
 
 zbar(p) == IF x = NotInt THEN p ELSE NotInt
 
 LEMMA NI == NotInt \notin Int  BY NoSetContainsEverything DEF NotInt
 -----------------------------------------------------------------------------
 THEOREM AddProphecy == Spec => \EE p : SpecP(p)
-<1>1. Spec => (Pi # {}) /\ [][Send => \E i \in Pi : x' = i]_x
-  <2>1. Send => \E i \in Pi : x' = i  BY DEF Send, Pi
-  <2>2. Pi # {}  BY DEF Pi
-  <2> QED BY <2>1, <2>2, PTL
-<1>2. (Pi # {}) /\ [][Send => \E i \in Pi : x' = i]_x => \EE p : Pred(p)
-  BY EEProphecy
-<1>3. Spec => \EE p : Pred(p)  BY <1>1, <1>2, PTL
-<1>4. ASSUME NEW VARIABLE q PROVE Spec /\ Pred(q) => \EE p : SpecP(p)
-  <2>1. Init /\ q \in Pi => InitP(q)  BY DEF InitP
-  <2>2. /\ [Next]_x
-        /\ [/\ x' # x
-            /\ IF Send THEN x' = q /\ q' \in Pi ELSE q' = q]_<<q, x>>
-        => [NextP(q)]_<<x, q>>
-    BY DEF Next, NextP, SendP, RcvP
-  <2>3. Spec /\ Pred(q) => SpecP(q)
-    BY <2>1, <2>2, PTL DEF Spec, Pred, SpecP
-  <2>4. SUFFICES ASSUME Spec /\ Pred(q) PROVE \EE p : SpecP(p)  OBVIOUS
+<1>1. Spec => P!Possible(x)
+  <2>1. [P!PossibleNext(x)]_x  BY DEF P!PossibleNext, Pi
+  <2>2. P!PossibleInit  BY DEF P!PossibleInit, Pi
+  <2> QED BY <2>1, <2>2, PTL DEF P!Possible
+<1>2. P!Possible(x) => \EE p : P!Prophecy(x, p)  BY P!ProphecyExists, AAElim
+<1>3. Spec => \EE p : P!Prophecy(x, p)  BY <1>1, <1>2, PTL
+<1>4. ASSUME NEW VARIABLE q PROVE Spec /\ P!Prophecy(x, q) => \EE p : SpecP(p)
+  <2>1. Init /\ P!ProphecyInit(q) => InitP(q)  BY DEF InitP, P!ProphecyInit
+  <2>2. [Next]_x /\ [P!ProphecyNext(x, q)]_<<q, x>> => [NextP(q)]_<<x, q>>
+    BY NI DEF Next, Send, Rcv, NextP, SendP, RcvP, P!ProphecyNext
+  <2>3. Spec /\ P!Prophecy(x, q) => SpecP(q)
+    BY <2>1, <2>2, PTL DEF Spec, P!Prophecy, SpecP
+  <2>4. SUFFICES ASSUME Spec /\ P!Prophecy(x, q) PROVE \EE p : SpecP(p)  OBVIOUS
   <2>5. SpecP(q)  BY <2>3, <2>4, PTL
   <2> QED BY <2>5, EEIntro
 <1> QED BY <1>3, <1>4, EEElim
