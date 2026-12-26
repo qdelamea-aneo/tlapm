@@ -67,7 +67,7 @@ text \<open>
 datatype time = Now | Always
 
 text \<open>
-  The origin of a fact.  tlapm keeps one bit, the property \<open>Expr.Provenance.derived\<close>: it is absent for
+  The origin of a fact.  tlapm keeps one bit, the mark of \<open>Expr.Provenance\<close>: it is absent for
   \<open>Assumption\<close>, and present for \<open>Module_Axiom\<close> (an \<open>ASSUME\<close> or \<open>AXIOM\<close> of a module) and for \<open>Proved\<close>.
 \<close>
 

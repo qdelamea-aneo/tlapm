@@ -344,7 +344,7 @@ is the case if every assumption of the context has at most level 1:
   `s'` be a behavior that starts with the first state of `s`, followed by
   `t`. An assumption of level at most 1 depends only on the first state of
   the behavior, so all assumptions hold of `s'`. By the invariant of
-  `Expr.Provenance.derived`, all proved facts of the context hold of `s'`
+  `Expr.Provenance`, all proved facts of the context hold of `s'`
   too. The context implies the premise, hence the premise holds of `s'`,
   that is of the first state of `s` and the next state `t`.
 
