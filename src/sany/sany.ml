@@ -146,6 +146,21 @@ type substitution_scope = {
 
 let substitution_scope : substitution_scope option ref = ref None
 
+(** The names given to some parameters instead of their own, by UID. *)
+let renamed_params : (int * string) list ref = ref []
+
+(** Expressions refer to declarations by name, as in the source. SANY expands
+    subexpressions like P!1, so that a reference can be in a place where its
+    name means something else. The UID attached to references, and to the
+    declarations and definitions inside theorems and expressions, lets
+    [Expr.Anon] refuse this.
+*)
+let with_uid (uid : int) (value : 'a wrapped) : 'a wrapped =
+  Property.assign value Expr.Anon.declaration uid
+
+let param_name (uid : int) (param : Xml.formal_param_node) : string =
+  Option.value (List.assoc_opt uid !renamed_params) ~default:param.name
+
 (** Sets a reference for the duration of a function call. *)
 let with_ref (r : 'a ref) (v : 'a) (f : unit -> 'b) : 'b =
   let saved = !r in
@@ -279,7 +294,7 @@ let resolve_theorem_node (node : Xml.node) (uid : int) : Xml.theorem_node =
 *)
 let resolve_bound_symbol (node : Xml.node) (uid : int) : hint =
   match (resolve_ref node uid).kind with
-  | FormalParamNode ({arity = 0} as xml) -> attach_props xml.node xml.name
+  | FormalParamNode ({arity = 0} as xml) -> attach_props xml.node (param_name uid xml) |> with_uid uid
   | FormalParamNode _ -> conversion_failure ("Bound symbol cannot be an operator: " ^ string_of_int uid) node.location
   | _ -> conversion_failure ("Unresolved formal parameter node UID: " ^ string_of_int uid) node.location
 
@@ -308,7 +323,7 @@ let is_builtin_op (node : Xml.node) (uid : int) (op : Xml.built_in_operator) : b
 *)
 let convert_leibniz_param_node (node : Xml.node) ({ref} : Xml.leibniz_param) : (hint * shape) =
   let fpn = resolve_formal_param_node node ref in
-  attach_props fpn.node fpn.name,
+  attach_props fpn.node (param_name ref fpn) |> with_uid ref,
   match fpn.arity with
   | 0 -> Shape_expr
   | n -> Shape_op n
@@ -534,7 +549,9 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
       [Submod m |> attach_props submod.node]
     | AssumeNode assume -> [convert_assume_node assume]
     | OpDeclNode op_decl_node -> Option.to_list (convert_op_decl_node op_decl_node mule)
-    | UserDefinedOpKind user_defined_op_kind -> convert_unit_user_defined_op_kind user_defined_op_kind mule.name
+    (* The copies that an INSTANCE makes: TLAPM makes them itself. *)
+    | UserDefinedOpKind op when op.originalOp <> uid -> []
+    | UserDefinedOpKind op -> convert_unit_user_defined_op_kind op mule.name
     | TheoremNode theorem_node -> Option.to_list (convert_theorem_node entry.uid 0 theorem_node mule)
     | ModuleInstanceKind instance -> Option.to_list (convert_unit_instance instance mule)
     | BuiltInKind _ -> conversion_failure "BuiltInKind not expected at module top-level" None
@@ -616,9 +633,10 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
     captured. For now we will just error in that case.
 *)
 and convert_instance (instance : Xml.instance_node) : Expr.T.instance =
-  let mk_arg (param : Xml.formal_param_node) : hint =
+  let mk_arg (uid : int) : hint =
+    let param = resolve_formal_param_node instance.node uid in
     match param.arity with
-    | 0 -> attach_props param.node param.name
+    | 0 -> attach_props param.node param.name |> with_uid uid
     | _ -> conversion_failure "TLAPM cannot handle operators as instance arguments" param.node.location
   in let mk_substitution (sub : Xml.substitution) : (hint * Expr.T.expr) =
     let target = resolve_op_decl_node instance.node sub.target_uid in (
@@ -626,7 +644,7 @@ and convert_instance (instance : Xml.instance_node) : Expr.T.instance =
       convert_expression_or_operator_argument instance.node sub.substitute
     )
   in {
-    inst_args = instance.parameters |> List.map (resolve_formal_param_node instance.node) |> List.map mk_arg;
+    inst_args = List.map mk_arg instance.parameters;
     inst_mod = instance.module_name;
     inst_sub = List.map mk_substitution instance.substitutions;
   }
@@ -1092,7 +1110,7 @@ and convert_subexpression (apply : Xml.op_appl_node) : Expr.T.expr =
     in the convert_subexpression method.
     TODO: How are things like M!N(a)!op represented?
 *)
-and convert_definition_reference (node : Xml.node) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
+and convert_definition_reference (node : Xml.node) (uid : int) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
   let convert_selector (component : string) : Expr.T.sel =
     if String.contains component '('
     then todo "Definition reference" "Function application in selector" node.location
@@ -1104,10 +1122,10 @@ and convert_definition_reference (node : Xml.node) (name : string) (op_or_apply 
   | [component] -> (
     let name = tlapm_name component in
     match op_or_apply with
-    | `Op -> Opaque name |> attach_props node
-    | `Apply [] -> Opaque name |> attach_props node
+    | `Op -> Opaque name |> attach_props node |> with_uid uid
+    | `Apply [] -> Opaque name |> attach_props node |> with_uid uid
     | `Apply args -> Apply (
-        Opaque name |> attach_props node,
+        Opaque name |> attach_props node |> with_uid uid,
         List.map (convert_expression_or_operator_argument node) args
       ) |> attach_props node
     )
@@ -1117,7 +1135,7 @@ and convert_definition_reference (node : Xml.node) (name : string) (op_or_apply 
       last,
       List.map (convert_expression_or_operator_argument node) (match op_or_apply with | `Op -> [] | `Apply args -> args)
     ) in Bang (
-      Opaque head |> noprops,
+      Opaque head |> noprops |> with_uid uid,
       List.map convert_selector prefix @ [last]
     ) |> attach_props node
 
@@ -1131,7 +1149,7 @@ and convert_user_defined_op_appl (apply : Xml.op_appl_node) (op : Xml.user_defin
       convert_lambda op,
       List.map (convert_expression_or_operator_argument apply.node) apply.operands
     ) |> attach_props apply.node else
-  convert_definition_reference apply.node (instantiated_name apply.node apply.operator op) (`Apply apply.operands)
+  convert_definition_reference apply.node apply.operator (instantiated_name apply.node apply.operator op) (`Apply apply.operands)
 
 (** Conversion of reference to in-scope operator parameters, such as in
     op(a, b, c) == a. This is a case where information is actually lost,
@@ -1140,9 +1158,9 @@ and convert_user_defined_op_appl (apply : Xml.op_appl_node) (op : Xml.user_defin
 *)
 and convert_formal_param_node_op_appl (apply : Xml.op_appl_node) (param : Xml.formal_param_node) : Expr.T.expr =
   match param.arity with
-  | 0 -> Opaque param.name |> attach_props param.node
+  | 0 -> Opaque (param_name apply.operator param) |> attach_props param.node |> with_uid apply.operator
   | n -> Apply (
-      Opaque param.name |> attach_props param.node,
+      Opaque (param_name apply.operator param) |> attach_props param.node |> with_uid apply.operator,
       List.map (convert_expression_or_operator_argument apply.node) apply.operands
     ) |> attach_props apply.node
 
@@ -1151,7 +1169,7 @@ and convert_formal_param_node_op_appl (apply : Xml.op_appl_node) (param : Xml.fo
     Bruijn index later on.
 *)
 and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_node) : Expr.T.expr =
-  convert_definition_reference apply.node (substituted_name apply.operator decl) (`Apply apply.operands)
+  convert_definition_reference apply.node apply.operator (substituted_name apply.operator decl) (`Apply apply.operands)
 
 (** OpApplNode is a very general node used by SANY to represent essentially
     all expression types. Things like \A x \in S : P are represented as an
@@ -1175,10 +1193,10 @@ and convert_op_appl_node (apply : Xml.op_appl_node) : Expr.T.expr =
   (* A reference to a named THEOREM or a proof step. It has operands if the
      theorem is that of an instance with parameters, like I(e)!T. *)
   | TheoremDefNode thm ->
-    convert_definition_reference apply.node thm.name (`Apply apply.operands)
+    convert_definition_reference apply.node apply.operator thm.name (`Apply apply.operands)
   (* A reference to a named ASSUME node *)
   | AssumeDefNode assume ->
-    convert_definition_reference apply.node assume.name (`Apply apply.operands)
+    convert_definition_reference apply.node apply.operator assume.name (`Apply apply.operands)
   | _ -> conversion_failure ("Invalid operator reference in OpApplNode : " ^ (Xml.show_entry_kind op_kind)) apply.node.location
 
 (** Some places in TLA⁺ syntax allow both normal expressions and also
@@ -1191,16 +1209,16 @@ and convert_expression_or_operator_argument (node : Xml.node) (op_expr : Xml.exp
   match op_expr with
   | Expression expr -> convert_expression expr
   | OpArg uid -> match (resolve_ref node uid).kind with
-    | FormalParamNode param -> Opaque param.name |> attach_props param.node
+    | FormalParamNode param -> Opaque (param_name uid param) |> attach_props param.node |> with_uid uid
     | UserDefinedOpKind userdef ->
       (* The XML export format identifies lambda operators with just the string name LAMBDA *)
       if userdef.name = "LAMBDA" then convert_lambda userdef else
       convert_definition_reference_in_scope node uid (fun () ->
-        convert_definition_reference userdef.node (instantiated_name node uid userdef) `Op)
+        convert_definition_reference userdef.node uid (instantiated_name node uid userdef) `Op)
     | BuiltInKind builtin ->
       let op = sany_to_tlapm_builtin builtin.node builtin.operator in
       Internal op |> attach_props builtin.node
-    | OpDeclNode decl -> convert_definition_reference decl.node (substituted_name uid decl) `Op
+    | OpDeclNode decl -> convert_definition_reference decl.node uid (substituted_name uid decl) `Op
     | ModuleInstanceKind instance -> conversion_failure ("Invalid operator argument reference to module instance: " ^ Option.get instance.name) instance.node.location
     | AssumeNode assume -> conversion_failure "Invalid operator argument reference to ASSUME" assume.node.location
     | AssumeDefNode assume -> conversion_failure ("Invalid operator argument reference to ASSUME: " ^ assume.name) assume.node.location
@@ -1228,12 +1246,20 @@ and convert_expression (expr : Xml.expression) : Expr.T.expr =
 (** Converts LAMBDA x : x + 1 type operators.
 *)
 and convert_lambda (op : Xml.user_defined_op_kind) : Expr.T.expr =
-  Lambda (
+  (* An expression of an instance, like I!F(x)!1, contains the substitutes of
+     the instance, which are written outside of the scope of the parameters. *)
+  let names =
+    if exists_subexpression (function Xml.SubstInNode _ -> true | _ -> false) op.body
+    then List.map (fun ({ref} : Xml.leibniz_param) ->
+      let param = resolve_formal_param_node op.node ref in
+      (ref, Printf.sprintf "%s__param%d" param.name ref)) op.params
+    else [] in
+  with_ref renamed_params (names @ !renamed_params) (fun () -> Lambda (
     List.map (convert_leibniz_param_node op.node) op.params,
     (* SANY represents a subexpression with arguments, like F!(x, y), as a
        LAMBDA, whose body may refer to LET definitions of F *)
     with_let_definitions op.node (fun () -> convert_expression op.body)
-  ) |> attach_props op.node
+  ) |> attach_props op.node)
 
 (** Converts a subexpression, like F!1 or F!:!G where F is a LET. SANY gives
     the expression inside the definition of F, which may refer to the LET
@@ -1272,7 +1298,7 @@ and convert_definition_reference_in_scope (node : Xml.node) (uid : int) (convert
 and convert_let_definition (node : Xml.node) (def_ref : int) : Expr.T.defn list =
   match (resolve_ref node def_ref).kind with
   | UserDefinedOpKind op ->
-    let definition = convert_user_defined_op_kind op in
+    let definition = convert_user_defined_op_kind ~uid:def_ref op in
     if op.recursive
     then let (hint, shape) = convert_recursive_decl op in
       [Recursive (hint, shape) |> noprops; definition]
@@ -1355,10 +1381,21 @@ and with_substitutions (subst : Xml.subst_in_node) (convert : unit -> Expr.T.exp
     of the definitions it refers to.
 *)
 and mentions_enabled (expr : Xml.expression) : bool =
-  let rec expression (expr : Xml.expression) = match expr with
+  exists_subexpression (fun expr -> match expr with
     | OpApplNode apply ->
       (match (resolve_ref apply.node apply.operator).kind with
        | BuiltInKind {operator = ENABLED | ActionComposition | WeakFairness | StrongFairness; _} -> true
+       | _ -> false)
+    | LabelNode {body = AssumeProveLike _; _} -> true
+    | _ -> false) expr
+
+(** Whether the predicate holds of the given expression or a part of it,
+    outside of the definitions it refers to and of ASSUME/PROVE.
+*)
+and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : bool =
+  let rec expression (expr : Xml.expression) = p expr || match expr with
+    | OpApplNode apply ->
+      (match (resolve_ref apply.node apply.operator).kind with
        | UserDefinedOpKind op when op.name = "LAMBDA" -> expression op.body
        | _ -> false)
       || List.exists operand apply.operands
@@ -1369,9 +1406,9 @@ and mentions_enabled (expr : Xml.expression) : bool =
           | UserDefinedOpKind op -> expression op.body
           | _ -> false) let_in.def_refs
     | LabelNode {body = Expression body; _} -> expression body
-    | LabelNode _ -> true
     | SubstInNode subst -> expression subst.body
-    | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _ | TheoremDefRef _ | AssumeDefRef _ -> false
+    | LabelNode _ | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _
+    | TheoremDefRef _ | AssumeDefRef _ -> false
   and operand (arg : Xml.expr_or_op_arg) = match arg with
     | Expression expr -> expression expr
     | OpArg uid -> (match (resolve_ref Xml.{location = None; level = None} uid).kind with
@@ -1431,7 +1468,7 @@ and convert_let_in_node ({node; def_refs; body} : Xml.let_in_node) : Expr.T.expr
 
 (** Converts user-defined operators defined within LET/IN expressions.
 *)
-and convert_user_defined_op_kind (op : Xml.user_defined_op_kind) : Expr.T.defn =
+and convert_user_defined_op_kind ?(uid : int option) (op : Xml.user_defined_op_kind) : Expr.T.defn =
   let body = convert_expression op.body in
   (* TLAPS represents op(x) == expr as op == LAMBDA x : expr *)
   let expr = match op.params with
@@ -1441,6 +1478,7 @@ and convert_user_defined_op_kind (op : Xml.user_defined_op_kind) : Expr.T.defn =
     |> attach_props op.node
   in
   let name = attach_props op.node (tlapm_name op.name) in
+  let name = match uid with None -> name | Some uid -> with_uid uid name in
   match leading_pragma op.precomments with
   | None -> Operator (name, expr) |> attach_props op.node
   | Some pragma -> Bpragma (name, expr, convert_backend_pragma op.node pragma) |> attach_props op.node
@@ -1568,6 +1606,7 @@ and convert_theorem_node (uid : int) (previous_proof_level : int) (thm : Xml.the
     the label conversion method.
 *)
 and convert_assume_prove (ap : Xml.assume_prove_node) : sequent =
+  if ap.boxed then todo "ASSUME/PROVE" "the form []ASSUME ... []PROVE ..." ap.node.location;
   let convert_hypothesis (hypothesis : Xml.assumption_kind) : Expr.T.hyp =
     match hypothesis with
     | Expression (LabelNode ({parameters = []; _} as label)) ->
@@ -1577,7 +1616,7 @@ and convert_assume_prove (ap : Xml.assume_prove_node) : sequent =
       let symbol = resolve_op_decl_node ns.node ns.symbol_ref in
       (* As TLAPM's parser does, a NEW VARIABLE is a variable, not a constant
          of state level *)
-      if symbol.kind = NewVariable then Flex (attach_props ns.node symbol.name) |> attach_props ns.node else
+      if symbol.kind = NewVariable then Flex (attach_props ns.node symbol.name |> with_uid ns.symbol_ref) |> attach_props ns.node else
       let arity = match symbol.arity with | 0 -> Shape_expr | n -> Shape_op n in
       let kind = match symbol.kind with
         | NewConstant -> Constant
@@ -1589,7 +1628,7 @@ and convert_assume_prove (ap : Xml.assume_prove_node) : sequent =
       in let domain = match ns.domain with
       | Some domain -> Bounded (convert_expression domain, Visible)
       | None -> Unbounded
-      in Fresh (noprops symbol.name, arity, kind, domain)
+      in Fresh (noprops symbol.name |> with_uid ns.symbol_ref, arity, kind, domain)
       |> attach_props ns.node
     | AssumeProveLike AssumeProveNode apl ->
       Fact (Sequent (convert_assume_prove apl) |> attach_props apl.node, Visible, NotSet) |> attach_props apl.node
@@ -1614,11 +1653,12 @@ and convert_sequent (seq : Xml.expr_or_assume_prove) : sequent =
     TODO: Determine whether labels should be able to handle operators here.
 *)
 and convert_label ?(in_assumption = false) (label : Xml.label_node) : Expr.T.expr = (
-  let mk_arg (param : Xml.formal_param_node) : hint =
+  let mk_arg (uid : int) : hint =
+    let param = resolve_formal_param_node label.node uid in
     match param.arity with
-    | 0 -> attach_props param.node param.name
+    | 0 -> attach_props param.node (param_name uid param) |> with_uid uid
     | _ -> conversion_failure "TLAPM cannot handle operators as label arguments" param.node.location
-  in let parameters = List.map (resolve_formal_param_node label.node) label.parameters |> List.map mk_arg in
+  in let parameters = List.map mk_arg label.parameters in
   (* TLAPM's parser makes labels of assumptions indexed labels *)
   let lbl = (if in_assumption then Xlabel (label.name, []) else Nlabel (label.name, parameters))
     |> attach_props label.node in
@@ -1770,7 +1810,7 @@ and convert_proof_step (node : Xml.node) (proof_level : int) (step : Xml.proof_s
 and convert_definition_proof_step (node : Xml.node) (def_refs : int list) : Proof.T.step =
   let mk_def (uid : int) : Expr.T.defn =
     match (resolve_ref node uid).kind with
-    | UserDefinedOpKind op -> convert_user_defined_op_kind op
+    | UserDefinedOpKind op -> convert_user_defined_op_kind ~uid op
     (* SANY gives neither the module nor the substitutions. *)
     | ModuleInstanceKind m when m.module_name = "" ->
       conversion_failure "INSTANCE in a DEFINE proof step is not supported with the SANY parser" node.location

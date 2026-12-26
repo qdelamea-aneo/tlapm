@@ -68,6 +68,29 @@ let shift_free_indices e =
   visitor#expr ((), Deque.empty) e
 
 
+let declaration : int pfuncs = Property.make "Expr.Anon.declaration"
+
+
+(* Whether the name `e` can mean what `hyp` declares. *)
+let check_declaration e hyp =
+    let name = match hyp.core with
+        | Fresh (nm, _, _, _) | Flex nm
+        | Defn ({core = Operator (nm, _) | Instance (nm, _)
+            | Bpragma (nm, _, _) | Recursive (nm, _)}, _, _, _) -> Some nm
+        | Fact _ | FreshTuply _ -> None in
+    match query e declaration, Option.bind name (fun nm ->
+            query nm declaration) with
+    | Some n, Some m when n <> m ->
+        Errors.err ~at:e
+            "The identifier `%s' is not the one that has this name here. \
+             The other one is declared outside, and is mentioned in a \
+             definition or a step of which a part is named here. Please \
+             rename one of them."
+            (match e.core with Opaque name -> name | _ -> "");
+        failwith "Expr.Anon: hidden identifier"
+    | _ -> ()
+
+
 class anon_sg = object (self: 'self)
   inherit [string list] Visit.map
         as super
@@ -79,7 +102,7 @@ class anon_sg = object (self: 'self)
     match e.core with
     | Bang (
             {core=Apply (
-                {core = Opaque op},
+                {core = Opaque op} as head,
                 args)},
             sels) -> begin
         let sels = List.map
@@ -95,6 +118,8 @@ class anon_sg = object (self: 'self)
                 is_inst =
             begin
             let hyp = self#find_name (snd scx) pfx in
+            Option.iter (fun (_, hyp) ->
+                check_declaration head hyp) hyp;
             match hyp with
             | None -> begin
                 match sels with
@@ -189,7 +214,7 @@ class anon_sg = object (self: 'self)
         (* The operator stands for no declaration or definition, whatever the
         context contains: only its arguments are anonymized. *)
         Apply (op, List.map (self#expr scx) args) @@ e
-    | Apply ({core = Opaque name}, args) ->
+    | Apply ({core = Opaque name} as op, args) ->
       begin
         if List.mem name (fst scx) then
             begin
@@ -203,6 +228,8 @@ class anon_sg = object (self: 'self)
                 let args = List.map (self#expr scx) args in
                 let cx = snd scx in
                 let pair = self#find_name cx name in
+                Option.iter (fun (_, hyp) ->
+                    check_declaration op hyp) pair;
                 match pair with  (* Replace operator application with the
                     de Bruijn index of the operator.
                     Defined operators are not expanded. *)

@@ -8,12 +8,18 @@ open E_t
 (** Whether a hypothesis declares or defines the given name. *)
 val hyp_is_named : string -> hyp -> bool
 
+(** On an `Opaque` name, a number that identifies the declaration or definition
+    that it stands for. On the name in a declaration or a definition, the
+    number of this one. Both are optional. *)
+val declaration : int Property.pfuncs
+
 (** The visitor replaces `Opaque` names by the indices of the last
     declarations with these names in the context, resolves subexpression
     references, removes `@`, and computes the times of the facts that have
     none. The state is the list of the names of the steps that do not
     introduce an assumption.
-    @raise Failure if a name is not declared *)
+    @raise Failure if a name is not declared, or if it stands for another
+    declaration than the one that has this name in the context *)
 class anon : object
   inherit [string list] E_visit.map
 

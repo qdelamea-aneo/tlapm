@@ -393,6 +393,9 @@ and assume_prove_node = {
   node        : node;
   assumptions : assumption_kind list;
   prove       : expression;
+  (** Whether it is written []ASSUME ... []PROVE ..., which is about all the
+      suffixes of a behavior. *)
+  boxed       : bool;
 }
 
 and assume_prove_like =
@@ -508,10 +511,11 @@ and xml_to_label_node (children : tree list) : label_node =
 
 and xml_to_assume_prove_node (children : tree list) : assume_prove_node =
   match extract_inline_node children with
-  | node, Node ("assumes", assumptions) :: Node ("prove", [prove]) :: _ -> {
+  | node, Node ("assumes", assumptions) :: Node ("prove", [prove]) :: flags -> {
     node;
     assumptions = List.map xml_to_assumption_kind assumptions;
     prove = xml_to_expression prove;
+    boxed = List.exists (is_tag "boxed") flags;
   }
   | _ -> ls_conversion_failure __FUNCTION__ children
 
