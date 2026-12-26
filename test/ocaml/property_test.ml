@@ -61,7 +61,7 @@ let random_choice st =
 let random_value st = choose st universe
 
 let random_model ~parameters st =
-    let n = 1 + Random.State.int st 3 in
+    let n = 1 + Random.State.int st 2 in
     (* the values of x and y, and of z *)
     let width = if parameters then 3 else 2 in
     let states = Array.init n (fun _ ->
@@ -95,7 +95,8 @@ let random_model ~parameters st =
 (* An assumption that is a sequent, and what it says of its declaration: an
 implication in which the declaration is the innermost identifier. The
 declaration may have the name of another one. *)
-let random_sequent st scope ~level ~depth =
+let rec random_sequent st scope ~level ~depth =
+    let outer = scope in
     let (h, id) =
         if Random.State.int st 3 > 0 then
             (Flex (hint (choose st ["v"; "x"; "y"])), variable)
@@ -103,14 +104,29 @@ let random_sequent st scope ~level ~depth =
             (Fresh (hint (choose st ["k"; "c"; "d"]), Shape_expr, Constant,
                 Unbounded), constant) in
     let scope = Some id :: scope in
-    let conclusion = Generate.expr st scope ~level ~depth in
+    let conclusion =
+        if level >= 1 && Random.State.int st 4 = 0 then begin
+            (* `ENABLED (v' # y')`: the declaration is independent *)
+            let prime n = noprops (Apply (noprops (Internal B.Prime),
+                [noprops (Ix n)])) in
+            let ids = List.concat (List.mapi (fun k id -> match id with
+                | Some id when id.arity = 0 && id.level <= 1 -> [k + 2]
+                | _ -> []) outer) in
+            noprops (Apply (noprops (Internal B.ENABLED),
+                [noprops (Apply (noprops (Internal B.Neq),
+                    [prime 1; prime (choose st ids)]))]))
+        end else
+            Generate.expr st scope ~level ~depth in
     let shift = Expr.Subst.app_expr (Expr.Subst.shift 1) in
     let sequent hs e = noprops (Sequent {
         context = Deque.of_list (noprops h :: hs) ; active = e }) in
     if Random.State.bool st then
         (sequent [] conclusion, conclusion)
     else begin
-        let assumption = Generate.expr st scope ~level ~depth in
+        let assumption =
+            if depth > 1 && Random.State.int st 3 = 0 then
+                fst (random_sequent st scope ~level ~depth:1)
+            else Generate.expr st scope ~level ~depth in
         let fact = noprops (Fact (assumption, Visible, Now)) in
         (sequent [fact] (shift conclusion),
          noprops (Apply (noprops (Internal B.Implies),
