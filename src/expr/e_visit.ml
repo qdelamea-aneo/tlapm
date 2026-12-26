@@ -1333,7 +1333,7 @@ end
 
 class virtual ['s] map_visible_hyp = object (self : 'self)
     (* Map expressions, visiting only visible hypotheses. *)
-    inherit ['s] map
+    inherit ['s] map as super
 
     method hyp scx h = match h.core with
       | Fresh (nm, shp, lc, dom) ->
@@ -1363,7 +1363,7 @@ end
 
 class virtual ['s] iter_visible_hyp = object (self : 'self)
     (* Iterate on expressions, visiting only visible hypotheses. *)
-    inherit ['s] iter
+    inherit ['s] iter as super
 
     method hyp scx h =
       begin
@@ -1388,7 +1388,7 @@ end
 
 class virtual ['s, 'a] foldmap_visible_hyp = object (self : 'self)
     (* Foldmap expressions, visiting only visible hypotheses. *)
-    inherit ['s, 'a] foldmap
+    inherit ['s, 'a] foldmap as super
 
     method hyp scx a h = match h.core with
       | Fresh (nm, shp, lc, dom) ->
@@ -1431,7 +1431,7 @@ end
 
 class virtual ['s, 'a] fold_visible_hyp = object (self : 'self)
     (* Fold expressions, visiting only visible hypotheses. *)
-    inherit ['s, 'a] fold
+    inherit ['s, 'a] fold as super
 
     method hyp scx a h = match h.core with
       | Fresh (nm, shp, lc, dom) ->
@@ -1527,6 +1527,54 @@ let collect_identifiers cx e =
     let scx = ((), cx) in
     visitor#expr scx e;
     set_to_list identifiers
+
+let collect_primed_vars cx e =
+    let primed_vars = Hashtbl.create 16 in
+    let visitor =
+        object (self: 'self)
+        inherit [bool] iter_visible_hyp as super
+
+        method expr (((prime_scope: bool), cx) as scx) e =
+            match e.core with
+            | Apply ({core=Internal Prime}, [arg]) ->
+                assert (not prime_scope);
+                self#expr (true, cx) arg
+            | Ix n ->
+                begin
+                assert (n >= 1);
+                let hyp = E_t.get_val_from_id cx n in
+                match hyp.core with
+                    | Flex name ->
+                        let var_name = name.core in
+                        if (prime_scope &&
+                                not (Hashtbl.mem primed_vars var_name)) then
+                            Hashtbl.add primed_vars var_name ()
+                    | _ -> ()
+                end
+            | Apply ({core=Internal ENABLED}, _) ->
+                assert (not prime_scope)
+            | Apply ({core=Internal Cdot}, [_; arg2]) ->
+                assert (not prime_scope);
+                self#expr scx arg2
+            | Apply ({core=Internal UNCHANGED}, [arg]) ->
+                assert (not prime_scope);
+                let prime_scope_ = true in
+                let scx_ = (prime_scope_, cx) in
+                self#expr scx_ arg
+            | Sub (_, action, subscript) ->
+                assert (not prime_scope);
+                self#expr scx action;
+                let prime_scope_ = true in
+                let scx_ = (prime_scope_, cx) in
+                self#expr scx_ subscript
+            | _ -> super#expr scx e
+    end
+    in
+    let prime_scope = false in
+    let scx = (prime_scope, cx) in
+    visitor#expr scx e;
+    set_to_list primed_vars
+
 
 class virtual ['s] map_rename = object (self : 'self)
   (* Rename hypotheses. The renaming of identifiers is implemented in the

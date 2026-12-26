@@ -19,6 +19,7 @@ module Visit = E_visit
 type hint = Util.hint
 type hints = Util.hints
 
+let noprops = Property.noprops
 let nowhere = Property.nowhere
 let (@@) = Property.(@@)
 let ($$) = Property.($$)
@@ -133,6 +134,154 @@ let assert_nonempty c what =
 let ops_of_qfr = function
     | Exists -> (make_internal Mem, And)
     | Forall -> (make_internal Notmem, Or)
+
+
+(* This function is currently unused,
+and present for testing purposes.
+It is a monolithic implementation,
+and without detection of Cartesian products.
+
+The optimized implementation is implemented with
+entry point the function `make_quant_from_tuply`,
+and the optimization comprises of switching
+between calling the function
+`make_quant_from_cartesian_product_dom`
+when a Cartesian product is recognized,
+and otherwise the function
+`make_quant_from_names_dom`.
+*)
+let make_quant_from_tuply_monolithic_nonoptimized
+        (quantifier: quantifier)
+        (tuply_bounds: tuply_bounds)
+        (predicate: expr):
+            expr =
+    (* Translate tuply quantifier to simple form.
+
+    In the presence of tuply declarations,
+    bounded quantification is translated to
+    unbounded quantification. This translation
+    moves the bounds from *all* constants to
+    the quantified expression.
+
+    In the presence of *only* tuply declarations
+    in the same quantifier, this translation
+    corresponds to the definition of TLA+ syntax.
+
+    If other declarations occur together with
+    tuply declarations, in the *same* quantifier,
+    then this translation removes structuring
+    information that could be utilized later,
+    in the backends.
+
+    The alternative would be to first split
+    each bounded quantifier into multiple
+    bounded quantifiers, with one `\in`
+    symbol per quantifier, and then apply
+    this function to only those quantifiers
+    that are tuply.
+
+    There is no loss of generality by the approach
+    taken in this function: the effect described
+    above can be obtained by rewriting the
+    composite bounded quantifier in the TLA+ file
+    as multiple nested bounded quantifiers.
+
+    For example, the expression:
+
+        \A x \in S, <<y, z>> \in R:  x + y = z
+
+    is translated to:
+
+        \A x, y, z:
+            \/ x + y = z
+            \/ x \notin S
+            \/ <<y, z>> \notin R
+
+    whereas the expression:
+
+        \A x \in S:  \A <<y, z>> \in R:  x + y = z
+
+    is translated to:
+
+        \A x \in S:  \A y, z:
+            \/ x + y = z
+            \/ <<y, z>> \notin R
+
+    In the second case, the bounded quantification
+    of `x` propagates to the backends.
+    This additional structural information may
+    be useful to specific backends.
+    *)
+    assert_nonempty tuply_bounds "bounds";
+    let mem_op, bool_op = ops_of_qfr quantifier in
+    let item_of e dom = make_apply mem_op [e; dom] in
+    let reducer (optdom, out) bound =
+        match bound with
+        | (Bound_name name, Domain dom) ->
+            let id = opaque_of name in
+            (* name \in dom  (when \E), or
+               name \notin dom  (when \A) *)
+            let item = item_of id dom in
+            (Some dom, item :: out)
+        | (Bound_name name, Ditto) ->
+            let dom = Option.get optdom in
+            let id = opaque_of name in
+            (* name \in dom  (when \E), or
+               name \notin dom  (when \A) *)
+            let item = item_of id dom in
+            (optdom, item :: out)
+        | (Bound_names names, Domain dom) ->
+            (* <<... names ...>> *)
+            let tuple = tuple_of_names names in
+            (* <<... names ...>> \in dom
+                (when \E), or
+               <<... names ...>> \notin dom
+                (when \A) *)
+            let item = item_of tuple dom in
+            (* `None` here resets the latest domain,
+            in order to catch errors where
+            a `(Bound_name _, Ditto)` is
+            the next item after
+            a `(Bound_names _, _)`. *)
+            (None, item :: out)
+        | _ -> assert false
+            (* tuply declarations can appear only
+            in bounded constant quantification.
+            Read p.294 of the book
+            "Specifying systems". *) in
+    let _, items = List.fold_left reducer
+        (None, []) tuply_bounds in
+    let items = List.rev (predicate :: items) in
+    (* when \E:
+        /\ name \in dom1
+        /\ <<... names ...>> \in dom2
+        /\ ...
+        /\ predicate
+
+    when \A:
+        \/ name \notin dom1
+        \/ <<... names ...>> \notin dom2
+        \/ ...
+        \/ predicate
+    *)
+    let junction = make_junction bool_op items in
+    (* Collect all declared identifiers,
+    and declare them without bounds.
+    *)
+    let mapper bound =
+        let make_bound name =
+            make_unbounded name Constant in
+        match bound with
+        | (Bound_name name, (Domain _ | Ditto)) ->
+            [make_bound name]
+        | (Bound_names names, Domain _) ->
+            List.map make_bound names
+        | _ -> assert false
+            (* see similar pattern-case above *)
+        in
+    let lists = List.map mapper tuply_bounds in
+    let bounds = List.concat lists in
+    Quant (quantifier, bounds, junction) @@ predicate
 
 
 let rev_partition_tuply_bounds

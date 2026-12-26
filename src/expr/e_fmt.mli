@@ -4,6 +4,7 @@ Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
 open Tla_parser
 open E_t
+open Ctx
 
 
 type ctx = hyp Deque.dq * int Ctx.ctx

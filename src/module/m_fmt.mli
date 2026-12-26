@@ -2,6 +2,7 @@
 
 Copyright (C) 2008-2010  INRIA and Microsoft Corporation
 *)
+open Ctx
 open M_t
 
 

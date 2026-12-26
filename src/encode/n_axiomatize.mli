@@ -5,8 +5,10 @@
  * Copyright (C) 2022  INRIA and Microsoft Corporation
  *)
 
+open Property
 open Expr.T
 
+open N_smb
 
 (** This module implements Axiomatization, the process by which every
     `Opaque s` with a {!smb} attached is replaced by a reference (De Bruijn
