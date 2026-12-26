@@ -32,37 +32,47 @@ let primed s = s ^ "__prime"
 
 (* {3 Context} *)
 
-let repls =
-  [ '_',  "__" (* keep the tempfiles readable *)
-  ; '\\', "backslash_"
-  ; '+',  "plussign_"
-  ; '-',  "hyphen_"
-  ; '*',  "asterisk_"
-  ; '/',  "slash_"
-  ; '%',  "percentsign_"
-  ; '^',  "circumflexaccent_"
-  ; '&',  "ampersand_"
-  ; '@',  "atsign_"
-  ; '#',  "pound_"
-  ; '$',  "dollarsign_"
-  ; '(',  "leftparenthesis_"
-  ; ')',  "rightparenthesis_"
-  ; '|',  "verticalbar_"
-  ; '.',  "period_"
-  ; ':',  "colon_"
-  ; '?',  "questionmark_"
-  ; '!',  "exclamationmark_"
-  ; '<',  "lessthansign_"
-  ; '>',  "greaterthansign_"
-  ; '=',  "equalsign_"
-  ; ' ',  "space_"
-  ]
+(* The result contains only letters, digits and underscores, whatever the
+characters of the argument, which can be those of a string of the
+specification. *)
+let escaped s =
+  let buf = Buffer.create 40 in
+  let repl = function
+    | 'a'..'z' | 'A'..'Z' | '0'..'9' as c -> String.make 1 c
+    | '_' -> "__" (* keep the tempfiles readable *)
+    | '\\' -> "backslash__"
+    | '+' -> "plussign__"
+    | '-' -> "hyphen__"
+    | '*' -> "asterisk__"
+    | '/' -> "slash__"
+    | '%' -> "percentsign__"
+    | '^' -> "circumflexaccent__"
+    | '&' -> "ampersand__"
+    | '@' -> "atsign__"
+    | '#' -> "pound__"
+    | '$' -> "dollarsign__"
+    | '(' -> "leftparenthesis__"
+    | ')' -> "rightparenthesis__"
+    | '|' -> "verticalbar__"
+    | '.' -> "period__"
+    | ':' -> "colon__"
+    | '?' -> "questionmark__"
+    | '!' -> "exclamationmark__"
+    | '<' -> "lessthansign__"
+    | '>' -> "greaterthansign__"
+    | '=' -> "equalsign__"
+    | ' ' -> "space__"
+    | c -> Printf.sprintf "char%d__" (Char.code c)
+  in
+  String.iter (fun c -> Buffer.add_string buf (repl c)) s ;
+  Buffer.contents buf
 
-let escaped =
-  List.fold_right begin fun (c, repl) ->
-    let rgx = Str.regexp (Str.quote (String.make 1 c)) in
-    Str.global_replace rgx repl
-  end repls
+(* The name of a formula, for a comment and for a quoted symbol. *)
+let printable s =
+  String.map (function
+    | '|' | '\\' -> '_'
+    | ' '..'~' as c -> c
+    | _ -> '_') s
 
 let format_smt s =
   "smt__" ^ escaped s
@@ -79,7 +89,7 @@ let lookup_id cx n =
   Ctx.string_of_ident (fst (Ctx.index cx n))
 
 let quoted_symbol s =
-  "|" ^ s ^ "|"
+  "|" ^ printable s ^ "|"
 
 
 (* {3 Expression Formatting} *)
@@ -336,34 +346,23 @@ and fmt_expr cx oe =
   | Let ([], e) ->
       fmt_expr cx e
 
-  | Let (ds, e) ->
-      let ncx, vs =
-        let rec f acc_cx acc_vs ds =
-          match ds with
-          | [] -> (acc_cx, acc_vs)
-          | { core = Operator (_, { core = Lambda _ }) } :: _ ->
-              error ~at:oe "Higher-order LET expression"
-          | { core = Operator (nm, e) } :: ds ->
-              let acc_cx, nm = adj acc_cx nm in
-              let acc_vs = (nm, e) :: acc_vs in
-              f acc_cx acc_vs ds
-          | _ ->
-              error ~at:oe "Unsupported LET expression"
-        in
-        f cx [] ds
-      in
-      let pp_print_vbind cx ff (nm, e) =
-        fprintf ff "(%s %a)" nm
-        (pp_print_expr cx) e
-      in
+  (* Each definition is in the scope of those before it, unlike the bindings
+   * of one `let` of SMT-LIB *)
+  | Let ({ core = Operator (_, { core = Lambda _ }) } :: _, _) ->
+      error ~at:oe "Higher-order LET expression"
+
+  | Let ({ core = Operator (nm, e) } :: ds, f) ->
+      let ncx, nm = adj cx nm in
       Fu.Atm begin fun ff ->
-        pp_print_sexpr begin fun ff (vs, e) ->
-          fprintf ff "let %a@ %a"
-          (pp_print_sexpr (
-            pp_print_delimited ~sep:pp_print_space (pp_print_vbind cx))) vs
-          (pp_box @@@ pp_print_expr ncx) e
-        end ff (vs, e)
+        pp_print_sexpr begin fun ff () ->
+          fprintf ff "let ((%s %a))@ %a" nm
+          (pp_print_expr cx) e
+          (pp_box @@@ pp_print_expr ncx) (Let (ds, f) @@ oe)
+        end ff ()
       end
+
+  | Let _ ->
+      error ~at:oe "Unsupported LET expression"
 
   | Quant (q, bs, e) ->
       let ncx, rbs =
@@ -468,7 +467,7 @@ let preprocess ~solver sq =
     |> Type.Synthesize.main ~typelvl
     |> Encode.Rewrite.elim_notmem
     |> Encode.Rewrite.elim_compare
-    |> Encode.Rewrite.elim_multiarg
+    |> Encode.Rewrite.elim_multiarg ~disable_arithmetic
     |> Encode.Rewrite.elim_bounds (* make all '\in' visible *)
     |> Encode.Rewrite.sort_recfields
     |> Encode.Rewrite.simplify_sets ~rwlvl ~disable_arithmetic
@@ -511,8 +510,8 @@ let pp_print_assert ?meta cx ff e =
     | Some m ->
         fprintf ff ";; %s"
         begin match m.hkind with
-        | Axiom -> "Axiom: " ^ m.name
-        | Hypothesis -> "Hypothesis: " ^ m.name
+        | Axiom -> "Axiom: " ^ printable m.name
+        | Hypothesis -> "Hypothesis: " ^ printable m.name
         | Goal -> "Goal"
         end;
         pp_print_newline ff ();

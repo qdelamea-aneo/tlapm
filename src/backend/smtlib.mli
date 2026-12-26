@@ -5,9 +5,9 @@
  * Copyright (C) 2022  INRIA and Microsoft Corporation
  *)
 
-(** Replacement strings for special characters.
-    Shared with module Thf *)
-val repls : (char * string) list
+(** Replace special characters by strings.  The result contains only letters,
+    digits and underscores.  Shared with module Thf *)
+val escaped : string -> string
 
 (** Print in SMT-LIB format a sequent reduced to first-order logic
     without TLA+ primitives

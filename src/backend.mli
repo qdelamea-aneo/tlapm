@@ -75,7 +75,7 @@ module Toolbox: sig
 end
 
 module Smtlib: sig
-    val repls: (char * string) list
+    val escaped: string -> string
 end
 
 module Interrupted = Interrupted

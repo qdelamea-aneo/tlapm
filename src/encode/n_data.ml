@@ -147,12 +147,14 @@ let untyped_data tla_smb =
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   (* Records *)
   | Rec fs ->
+      (* The name of a symbol identifies it, so the separator is a character
+         that is not in the name of a field. *)
       let n = List.length fs in
-      ("Record_" ^ (String.concat "_" fs),
+      ("Record_" ^ (String.concat "." fs),
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   | RecSet fs ->
       let n = List.length fs in
-      ("RecordSet_" ^ String.concat "_" fs,
+      ("RecordSet_" ^ String.concat "." fs,
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   (* Sequences *)
   | SeqSeq ->

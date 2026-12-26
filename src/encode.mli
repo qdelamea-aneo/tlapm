@@ -11,7 +11,7 @@ module Rewrite : sig
   val elim_notmem : sequent -> sequent
   val elim_compare : sequent -> sequent
   val elim_except : sequent -> sequent
-  val elim_multiarg : sequent -> sequent
+  val elim_multiarg : disable_arithmetic:bool -> sequent -> sequent
   val elim_except : sequent -> sequent
   val elim_tuples : sequent -> sequent
   val elim_records : sequent -> sequent

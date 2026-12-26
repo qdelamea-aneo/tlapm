@@ -29,13 +29,7 @@ let primed s = s ^ "__prime"
 
 let init_cx = Ctx.dot
 
-let repls = Smtlib.repls
-
-let escaped =
-  List.fold_right begin fun (c, repl) ->
-    let rgx = Str.regexp (Str.quote (String.make 1 c)) in
-    Str.global_replace rgx repl
-  end repls
+let escaped = Smtlib.escaped
 
 let format_l s =
   if String.length s > 0 then
@@ -347,27 +341,15 @@ and pp_print_thf_quant cx ff oe =
 
 and pp_print_thf_let cx ff oe =
   match oe.core with
-  | Let (ds, e) ->
-      let ncx, vs =
-        let rec f acc_cx acc_vs ds =
-          match ds with
-          | [] -> (acc_cx, acc_vs)
-          | { core = Operator (nm, e) } :: ds ->
-              let acc_cx, nm = adj_l acc_cx nm in
-              let acc_vs = (nm, e) :: acc_vs in
-              f acc_cx acc_vs ds
-          | _ ->
-              error ~at:oe "unsupported LET expression"
-        in
-        f cx [] ds
-      in
-      let pp_print_vbind cx ff (nm, e) =
-        fprintf ff "%s :=@ %a" nm
-        (pp_print_thf_atomic cx) e
-      in
-      fprintf ff "@[<hov 2>$let([ %a ],@ %a@])"
-      (pp_print_delimited (pp_print_vbind cx)) vs
-      (pp_print_thf_atomic ncx) e
+  (* Each definition is in the scope of those before it *)
+  | Let ({ core = Operator (nm, e) } :: ds, f) ->
+      let ncx, nm = adj_l cx nm in
+      fprintf ff "@[<hov 2>$let([ %s :=@ %a ],@ %a@])" nm
+      (pp_print_thf_atomic cx) e
+      (pp_print_thf_atomic ncx) (Let (ds, f) @@ oe)
+
+  | Let _ ->
+      error ~at:oe "unsupported LET expression"
 
   | _ ->
       pp_print_thf_ite cx ff oe
@@ -452,7 +434,7 @@ let preprocess ~solver sq =
     |> Encode.Rewrite.elim_notmem
     |> Encode.Rewrite.elim_compare
     |> Encode.Rewrite.elim_except
-    |> Encode.Rewrite.elim_multiarg
+    |> Encode.Rewrite.elim_multiarg ~disable_arithmetic:true
     |> Encode.Rewrite.elim_bounds (* make all '\in' visible *)
     |> Encode.Rewrite.simplify_sets ~rwlvl:1 ~disable_arithmetic:true (* simplify equalities between sets by ext. *)
     |> debug "Disambiguate and Simplify:"

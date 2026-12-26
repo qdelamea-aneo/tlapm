@@ -355,7 +355,7 @@ let elim_except sq =
 
 (* {3 Multi-arguments Functions Elimination} *)
 
-let elim_multiarg_visitor = object (self : 'self)
+let elim_multiarg_visitor ~disable_arithmetic = object (self : 'self)
   inherit [unit] Visit.map as super
 
   method expr scx oe =
@@ -375,11 +375,21 @@ let elim_multiarg_visitor = object (self : 'self)
         in
         let v = assign ("t" %% []) Props.ty0_prop (TAtm TAIdv) in
         let b = Product bs %% [] in
-        let e = self#expr scx e in
+        (* `t` is declared around the variables of `e`, and each definition is
+         * in the scope of those before it. *)
+        let n = List.length vs in
+        let num i =
+          let e = Num (string_of_int i, "") %% [] in
+          if disable_arithmetic then e
+          else assign (assign e Props.tpars_prop [])
+            Props.icast_prop (TAtm TAInt)
+        in
+        let e = self#expr scx e |>
+          subst#expr (Subst.bumpn n (Subst.shift 1)) in
         let dfs =
           List.mapi begin fun i v ->
             Operator (v, FcnApp (
-              Ix 1 %% [], [ Num (string_of_int (i + 1), "") %% [] ]
+              Ix (i + 1) %% [], [ num (i + 1) ]
             ) %% []) %% []
           end vs
         in
@@ -395,9 +405,9 @@ let elim_multiarg_visitor = object (self : 'self)
     | _ -> super#expr scx oe
 end
 
-let elim_multiarg sq =
+let elim_multiarg ~disable_arithmetic sq =
   let cx = ((), Deque.empty) in
-  snd (elim_multiarg_visitor #sequent cx sq)
+  snd ((elim_multiarg_visitor ~disable_arithmetic)#sequent cx sq)
 
 
 (* {3 Tuples Elimination} *)
@@ -1257,7 +1267,7 @@ let simplify_sets_visitor ~disable_arithmetic = object (self : 'self)
           | Some [ty0] -> ty0
           | _ -> error ~at:oe "internal error"
         in
-        rewrite_subseteq ty0 e f @@ oe
+        rewrite_by_extensionality ty0 e f @@ oe
 
     | Apply ({ core = Internal B.Neq } as op, [ e ; f ])
       when (pol = Negative) && (match query op Props.tpars_prop with
@@ -1272,7 +1282,7 @@ let simplify_sets_visitor ~disable_arithmetic = object (self : 'self)
           | _ -> error ~at:oe "internal error"
         in
         Apply (Internal B.Neg %% [],
-          [ rewrite_subseteq ty0 e f %% [] ]) @@ oe
+          [ rewrite_by_extensionality ty0 e f %% [] ]) @@ oe
 
     (* x \subseteq y
      *    -->

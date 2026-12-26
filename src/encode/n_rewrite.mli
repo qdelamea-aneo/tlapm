@@ -27,7 +27,7 @@ val elim_compare : sequent -> sequent
 val elim_except : sequent -> sequent
 
 (** Reduce functions to one-argument functions (using tuples) *)
-val elim_multiarg : sequent -> sequent
+val elim_multiarg : disable_arithmetic:bool -> sequent -> sequent
 (** NOTE: Call before {!elim_tuples}, since this introduces new tuples *)
 
 (** Reduce tuples to functions *) (* FIXME remove *)

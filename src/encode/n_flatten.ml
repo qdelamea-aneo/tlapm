@@ -11,7 +11,6 @@ open Property
 open Ext
 
 module Subst = Expr.Subst
-module Is = Util.Coll.Is
 
 let subst = N_subst.subst
 
@@ -171,7 +170,10 @@ type bp =
   ; bp_ctx : ctx            (** Context of the rewritten application *)
   ; bp_orig_ix : int        (** Index of the original operator (must be declared) *)
   ; bp_ho_args : expr list  (** The original HO arguments in the order they appear *)
-  ; bp_lf_vars : int list   (** The local free variables of all HO arguments (no duplicates) *)
+  ; bp_lf_vars : int list   (** The local free variables of all HO arguments (no duplicates), in the order
+                                of their first occurrences.  This order does not depend on the context, so
+                                that two applications that {!same_app} identifies get their arguments in
+                                the same order. *)
   }
 
 let bp_prop = make "Encode.Flatten.bp_prop"
@@ -196,6 +198,24 @@ let is_sndord_hyp h =
   match h.core with
   | Fresh (_, Shape_op _, _, _) -> true
   | _ -> false
+
+(* The variables of the local context that occur in the expressions, in the
+ * order of their first occurrences *)
+let local_vars ctx es =
+  let vars = ref [] in
+  let visitor = object
+    inherit [unit] Expr.Visit.iter as super
+    method expr ((), hx as scx) e =
+      begin match e.core with
+      | Ix n ->
+          let ix = n - Deque.size hx in
+          if ix > 0 && ix <= local_sz ctx && not (List.mem ix !vars) then
+            vars := ix :: !vars
+      | _ -> super#expr scx e
+      end
+  end in
+  List.iter (visitor#expr ((), Deque.empty)) es;
+  List.rev !vars
 
 let find_hoapp_visitor = object (self : 'self)
   inherit [int, bp option] Expr.Visit.foldmap as super
@@ -231,16 +251,7 @@ let find_hoapp_visitor = object (self : 'self)
               end
             in
 
-            let is_local ix = (ix <= local_sz ctx) in
-            let lf_vars =
-              List.fold_left begin fun vs e ->
-                let vs_e = Expr.Collect.fvs e in
-                let vs_e = Is.filter is_local vs_e in
-                Is.union vs vs_e
-              end Is.empty ho_args |>
-              Is.elements |>
-              List.sort ~cmp:(fun i j -> Stdlib.compare j i)
-            in
+            let lf_vars = local_vars ctx ho_args in
 
             let bp =
               { bp_id = new_bp_id ()
@@ -266,17 +277,18 @@ let find_hoapp gtx e =
   Option.map (fun bp -> bp, e) obp
 
 
+let lf_types bp =
+  bp.bp_lf_vars |>
+  List.map (get_hyp bp.bp_ctx) |>
+  List.map get_ty2 |>
+  List.map downcast_ty1 |>
+  List.map downcast_ty0
+
 let mk_flat_declaration bp =
   let h = get_hyp bp.bp_ctx bp.bp_orig_ix in
   let Ty2 (ty1s, ty0) = get_ty2 h in
   let ty0s_1 = List.filter_map safe_downcast_ty0 ty1s in
-  let ty0s_2 =
-    bp.bp_lf_vars |>
-    List.map (get_hyp bp.bp_ctx) |>
-    List.map get_ty2 |>
-    List.map downcast_ty1 |>
-    List.map downcast_ty0
-  in
+  let ty0s_2 = lf_types bp in
   let ty1 = Ty1 (ty0s_1 @ ty0s_2, ty0) in
   let s = hyp_name h ^ "_flatnd_" ^ string_of_int bp.bp_id in
   let v = assign (s %% []) Props.ty1_prop ty1 in
@@ -340,7 +352,7 @@ let instantiate bp e =
   let ctx = bp.bp_ctx in
 
   (* If the local context has depth 5, but only the vars 2 and 4 occur
-   * in the HO argument, then the following mapping is applied to it:
+   * in the HO argument, 4 first, then the following mapping is applied to it:
      * 1 |-> X
      * 2 |-> 1
      * 3 |-> X
@@ -350,6 +362,7 @@ let instantiate bp e =
      * 7 |-> 4
      * ...
      * n |-> n-3
+   * If 2 occurs first, 2 |-> 2 and 4 |-> 1.
    * Where 'X' is a dummy expression
    * Other representation:
      * cons(X, cons(1, cons(X, cons(2, cons(X, cons(3, cons(4, ..)))))))
@@ -359,18 +372,13 @@ let instantiate bp e =
    * in case it ends up in the final output *)
   let dummy = Bang (Opaque "IAmError" %% [], []) %% [] in
   let maptos =
-    List.init (local_sz ctx) (fun i -> i + 1) |> fun l ->
-    (* fold left to iterate left-to-right *)
-    List.fold_left begin fun (j, maptos) i ->
-      if List.mem i lf_vars then
-        let j' = j + 1 in
-        let e = Ix j' %% [] in
-        (j', e :: maptos)
-      else
-        let e = dummy in
-        (j, e :: maptos)
-    end (0, []) l |>
-    snd |> List.rev
+    (* The quantifiers below bind the variables in the order of [lf_vars] *)
+    let rec index i = function
+      | [] -> dummy
+      | ix :: ixs when ix = i -> Ix (1 + List.length ixs) %% []
+      | _ :: ixs -> index i ixs
+    in
+    List.init (local_sz ctx) (fun i -> index (i + 1) lf_vars)
   in
   let shift = Subst.shift (List.length lf_vars) in
   let squash = List.fold_right Subst.scons maptos shift in
@@ -395,7 +403,6 @@ let instantiate bp e =
   in
   let e = subst#expr inst e in
 
-  (* lf_vars set in decreasing order *)
   let bs =
     List.map begin fun ix ->
       let h = get_hyp ctx ix in
@@ -469,11 +476,16 @@ let rewrite_expr bp s e =
 let compare_expr bp1 bp2 e1 e2 =
   (* Compare e1 and e2 in their respective original contexts bp1 and bp2
    * (field bp_ctx).
-   * Global variables must match, but since the contexts are desynchronized,
-   * only the names are compared (same for function {!same_app} below.)
-   * Variables that are bound locally in bp1 or bp2 do not need to match. *)
+   * The global context only grows at its end, so global variables are compared
+   * by their distance to its beginning (same for function {!same_app} below).
+   * Variables that are bound locally in bp1 or bp2 become the arguments of
+   * the flattened operator, so they match if they become the same argument. *)
   let lsz1 = local_sz bp1.bp_ctx in
   let lsz2 = local_sz bp2.bp_ctx in
+  let argument bp ix =
+    fst (Option.get (List.find_opt (fun (_, ix') -> ix = ix')
+      (List.mapi (fun i ix -> (i, ix)) bp.bp_lf_vars)))
+  in
   let rec comp s e1 e2 =
     match e1.core, e2.core with
     | Ix m, Ix n ->
@@ -481,12 +493,10 @@ let compare_expr bp1 bp2 e1 e2 =
           m = n
         else if m > s && (m - s) <= lsz1
              && n > s && (n - s) <= lsz2 then
-          true
+          argument bp1 (m - s) = argument bp2 (n - s)
         else if m > s && (m - s) > lsz1
              && n > s && (n - s) > lsz2 then
-          let h1 = get_hyp bp1.bp_ctx (m - s) in
-          let h2 = get_hyp bp2.bp_ctx (n - s) in
-          hyp_name h1 = hyp_name h2
+          sz bp1.bp_ctx - (m - s) = sz bp2.bp_ctx - (n - s)
         else
           false
     | Opaque s1, Opaque s2 ->
@@ -506,9 +516,8 @@ let compare_expr bp1 bp2 e1 e2 =
   comp 0 e1 e2
 
 let same_app bp' bp =
-  let h1 = get_hyp bp'.bp_ctx bp'.bp_orig_ix in
-  let h2 = get_hyp bp.bp_ctx bp.bp_orig_ix in
-  hyp_name h1 = hyp_name h2
+  sz bp'.bp_ctx - bp'.bp_orig_ix = sz bp.bp_ctx - bp.bp_orig_ix
+  && lf_types bp' = lf_types bp
   && List.for_all2 (compare_expr bp' bp) bp'.bp_ho_args bp.bp_ho_args
 
 let rec match_previous_bp bps bp =
