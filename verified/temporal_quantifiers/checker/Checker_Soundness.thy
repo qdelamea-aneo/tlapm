@@ -231,7 +231,7 @@ proof (induction es G rule: ee_instance.induct)
   then have "holds \<xi> (replace 0 e G) \<sigma>" using "2.IH" "2.prems"(2) by blast
   then have "holds \<xi> G (Ins 0 (state_of \<xi> e \<circ> \<sigma>) \<sigma>)" by (simp only: allowed_sound[OF e])
   then show ?case unfolding holds_EE using stut_refl by blast
-qed simp_all
+qed (auto simp: regroup_holds)
 
 lemma aa_instance_sound: "aa_instance es G = Some F \<Longrightarrow> holds \<xi> G \<sigma> \<Longrightarrow> holds \<xi> F \<sigma>"
 proof (induction es G rule: aa_instance.induct)
@@ -242,7 +242,7 @@ proof (induction es G rule: aa_instance.induct)
     using "2.prems"(2) stut_refl[of \<sigma>] holds_AA[of \<xi> G \<sigma>] unfolding mk_AA_def by blast
   then have "holds \<xi> (replace 0 e G) \<sigma>" by (simp only: allowed_sound[OF e])
   then show ?case using "2.IH"[OF e F] by blast
-qed simp_all
+qed (auto simp: regroup_holds)
 
 
 subsection \<open>The rules\<close>

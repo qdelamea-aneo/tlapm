@@ -70,4 +70,4 @@ from the innermost binder.
 
 The conditions of the rules are functions on terms, each with a theorem in `checker/`: `level`, `si` (invariant under
 stuttering), `replaceable` (when `F[e/x]` in the text has the meaning of the substitution), `same` (equal up to the
-two sides of an equation).
+two sides of an equation), `regroup` (nests the conjunctions and the disjunctions of `F[e/x]` to the right, as in the facts).

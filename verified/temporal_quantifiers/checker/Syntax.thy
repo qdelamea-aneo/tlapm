@@ -332,4 +332,39 @@ primrec same :: "tm \<Rightarrow> tm \<Rightarrow> bool" where
 | "same (TBox F) = (\<lambda>u. case u of TBox F' \<Rightarrow> same F F' | _ \<Rightarrow> False)"
 | "same (TEE F) = (\<lambda>u. case u of TEE F' \<Rightarrow> same F F' | _ \<Rightarrow> False)"
 
+
+subsection \<open>Grouping of conjunctions and disjunctions\<close>
+
+text \<open>
+  \<open>regroup F\<close> is \<open>F\<close> with the conjunctions and the disjunctions nested to the right.  The terms given to the checker
+  are written so, but \<open>replace\<close> can put a conjunction to the left in another one: for \<open>e = (a \<and> b)\<close>, the
+  text of \<open>F[e/x]\<close> has \<open>(a \<and> b) \<and> c\<close> where that of the fact has \<open>a \<and> (b \<and> c)\<close>.
+\<close>
+
+fun join_and :: "tm \<Rightarrow> tm \<Rightarrow> tm" where
+  "join_and (TAnd F G) H = TAnd F (join_and G H)"
+| "join_and F H = TAnd F H"
+
+fun join_or :: "tm \<Rightarrow> tm \<Rightarrow> tm" where
+  "join_or (TOr F G) H = TOr F (join_or G H)"
+| "join_or F H = TOr F H"
+
+primrec regroup :: "tm \<Rightarrow> tm" where
+  "regroup (TVar i) = TVar i"
+| "regroup (TRigid i) = TRigid i"
+| "regroup (TParam l k p) = TParam l k p"
+| "regroup (TBool b) = TBool b"
+| "regroup (TOp s es) = TOp s (map regroup es)"
+| "regroup (TBind s n ds e) = TBind s n (map regroup ds) (regroup e)"
+| "regroup (TEq a b) = TEq (regroup a) (regroup b)"
+| "regroup (TNot F) = TNot (regroup F)"
+| "regroup (TAnd F G) = join_and (regroup F) (regroup G)"
+| "regroup (TOr F G) = join_or (regroup F) (regroup G)"
+| "regroup (TImp F G) = TImp (regroup F) (regroup G)"
+| "regroup (TPrime e) = TPrime (regroup e)"
+| "regroup (TEnabled A) = TEnabled (regroup A)"
+| "regroup (TSquare A v) = TSquare (regroup A) (regroup v)"
+| "regroup (TBox F) = TBox (regroup F)"
+| "regroup (TEE F) = TEE (regroup F)"
+
 end

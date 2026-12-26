@@ -39,6 +39,7 @@ module Ee_checker : sig
   val trace_formula : tm
   val allowed : tm -> tm -> bool
   val replace : nat -> tm -> tm -> tm
+  val regroup : tm -> tm
   val ee_instance : tm list -> tm -> tm option
   val assumptions : hyp list -> tm list
   val aa_instance : tm list -> tm -> tm option
@@ -769,8 +770,61 @@ let rec replace
     | c, e, TBox f -> TBox (replace c e f)
     | c, e, TEE f -> TEE (replace (Suc c) (lift Zero_nat e) f);;
 
+let rec join_and
+  x0 h = match x0, h with TAnd (f, g), h -> TAnd (f, join_and g h)
+    | TVar v, h -> TAnd (TVar v, h)
+    | TRigid v, h -> TAnd (TRigid v, h)
+    | TParam (v, va, vb), h -> TAnd (TParam (v, va, vb), h)
+    | TBool v, h -> TAnd (TBool v, h)
+    | TOp (v, va), h -> TAnd (TOp (v, va), h)
+    | TBind (v, va, vb, vc), h -> TAnd (TBind (v, va, vb, vc), h)
+    | TEq (v, va), h -> TAnd (TEq (v, va), h)
+    | TNot v, h -> TAnd (TNot v, h)
+    | TOr (v, va), h -> TAnd (TOr (v, va), h)
+    | TImp (v, va), h -> TAnd (TImp (v, va), h)
+    | TPrime v, h -> TAnd (TPrime v, h)
+    | TEnabled v, h -> TAnd (TEnabled v, h)
+    | TSquare (v, va), h -> TAnd (TSquare (v, va), h)
+    | TBox v, h -> TAnd (TBox v, h)
+    | TEE v, h -> TAnd (TEE v, h);;
+
+let rec join_or x0 h = match x0, h with TOr (f, g), h -> TOr (f, join_or g h)
+                  | TVar v, h -> TOr (TVar v, h)
+                  | TRigid v, h -> TOr (TRigid v, h)
+                  | TParam (v, va, vb), h -> TOr (TParam (v, va, vb), h)
+                  | TBool v, h -> TOr (TBool v, h)
+                  | TOp (v, va), h -> TOr (TOp (v, va), h)
+                  | TBind (v, va, vb, vc), h -> TOr (TBind (v, va, vb, vc), h)
+                  | TEq (v, va), h -> TOr (TEq (v, va), h)
+                  | TNot v, h -> TOr (TNot v, h)
+                  | TAnd (v, va), h -> TOr (TAnd (v, va), h)
+                  | TImp (v, va), h -> TOr (TImp (v, va), h)
+                  | TPrime v, h -> TOr (TPrime v, h)
+                  | TEnabled v, h -> TOr (TEnabled v, h)
+                  | TSquare (v, va), h -> TOr (TSquare (v, va), h)
+                  | TBox v, h -> TOr (TBox v, h)
+                  | TEE v, h -> TOr (TEE v, h);;
+
+let rec regroup
+  = function TVar i -> TVar i
+    | TRigid i -> TRigid i
+    | TParam (l, k, p) -> TParam (l, k, p)
+    | TBool b -> TBool b
+    | TOp (s, es) -> TOp (s, map regroup es)
+    | TBind (s, n, ds, e) -> TBind (s, n, map regroup ds, regroup e)
+    | TEq (a, b) -> TEq (regroup a, regroup b)
+    | TNot f -> TNot (regroup f)
+    | TAnd (f, g) -> join_and (regroup f) (regroup g)
+    | TOr (f, g) -> join_or (regroup f) (regroup g)
+    | TImp (f, g) -> TImp (regroup f, regroup g)
+    | TPrime e -> TPrime (regroup e)
+    | TEnabled a -> TEnabled (regroup a)
+    | TSquare (a, v) -> TSquare (regroup a, regroup v)
+    | TBox f -> TBox (regroup f)
+    | TEE f -> TEE (regroup f);;
+
 let rec ee_instance
-  x0 f = match x0, f with [], f -> Some f
+  x0 f = match x0, f with [], f -> Some (regroup f)
     | e :: es, TEE f ->
         (if allowed e f then ee_instance es (replace Zero_nat e f) else None)
     | e :: es, TVar v -> None
@@ -795,7 +849,7 @@ let rec assumption = function Assumed (u, f) -> [f]
 let rec assumptions gamma = maps assumption gamma;;
 
 let rec aa_instance
-  x0 f = match x0, f with [], f -> Some f
+  x0 f = match x0, f with [], f -> Some (regroup f)
     | e :: es, TNot (TEE (TNot f)) ->
         (if allowed e f then aa_instance es (replace Zero_nat e f) else None)
     | e :: es, TVar v -> None

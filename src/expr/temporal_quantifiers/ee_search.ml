@@ -35,6 +35,11 @@ let lower d r e =
   in
   if d = 0 && r = 0 then e else go d r 0 0 e
 
+(* The conjunction (disjunction) of [c], which is nested to the right, and [e]. *)
+let rec append op c e = match c with
+  | (TAnd (a, b) | TOr (a, b)) when op a b = c -> op a (append op b e)
+  | _ -> op c e
+
 (* First-order matching.  The pattern lives in the scope of [k] variables to be
    instantiated; the instance does not.  [sub.(i)] is the term for `TVar i`. *)
 let matching k (sub : tm option array) pat inst =
@@ -61,10 +66,26 @@ let matching k (sub : tm option array) pat inst =
        with No -> Array.blit saved 0 sub 0 k; go d r a e; go d r b c)
     | TNot a, TNot b | TPrime a, TPrime b | TEnabled a, TEnabled b | TBox a, TBox b -> go d r a b
     | TEE a, TEE b -> go (d + 1) r a b
-    | TAnd (a, b), TAnd (c, e) | TOr (a, b), TOr (c, e) | TImp (a, b), TImp (c, e)
+    | TAnd (a, b), TAnd (c, e) ->
+      junction d r (fun e f -> TAnd (e, f)) a b c e
+    | TOr (a, b), TOr (c, e) ->
+      junction d r (fun e f -> TOr (e, f)) a b c e
+    | TImp (a, b), TImp (c, e)
     | TSquare (a, b), TSquare (c, e) -> go d r a c; go d r b e
     | (TRigid _ | TBool _), _ when pat = inst -> ()
     | _ -> raise No
+  (* `a /\ b` against `c /\ e`, both nested to the right: a variable `a` can
+  also be the conjunction of `c` and the first conjuncts of `e`. *)
+  and junction d r op a b c e =
+    let saved = Array.copy sub in
+    try go d r a c; go d r b e
+    with No ->
+      Array.blit saved 0 sub 0 k;
+      match a, e with
+      | TVar i, (TAnd (e1, e2) | TOr (e1, e2))
+        when d <= int i && int i < d + k && op e1 e2 = e ->
+          junction d r op a b (append op c e1) e2
+      | _ -> raise No
   in
   go 0 0 pat inst
 

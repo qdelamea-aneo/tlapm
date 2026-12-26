@@ -132,18 +132,19 @@ fun lifts :: "nat \<Rightarrow> tm \<Rightarrow> tm" where
   "lifts 0 F = F"
 | "lifts (Suc k) F = lift 0 (lifts k F)"
 
-text \<open>\<open>F[e\<^sub>1/x\<^sub>1, \<dots>, e\<^sub>k/x\<^sub>k]\<close>, if the \<open>e\<^sub>i\<close> are state functions and the replacement is allowed.\<close>
+text \<open>\<open>F[e\<^sub>1/x\<^sub>1, \<dots>, e\<^sub>k/x\<^sub>k]\<close>, if the \<open>e\<^sub>i\<close> are state functions and the replacement is allowed.
+  Conjunctions and disjunctions are regrouped (\<open>regroup\<close>).\<close>
 
 definition allowed :: "tm \<Rightarrow> tm \<Rightarrow> bool"
   where "allowed e F \<longleftrightarrow> level e \<le> 1 \<and> replaceable 0 e F"
 
 fun ee_instance :: "tm list \<Rightarrow> tm \<Rightarrow> tm option" where
-  "ee_instance [] F = Some F"
+  "ee_instance [] F = Some (regroup F)"
 | "ee_instance (e # es) (TEE F) = (if allowed e F then ee_instance es (replace 0 e F) else None)"
 | "ee_instance (e # es) _ = None"
 
 fun aa_instance :: "tm list \<Rightarrow> tm \<Rightarrow> tm option" where
-  "aa_instance [] F = Some F"
+  "aa_instance [] F = Some (regroup F)"
 | "aa_instance (e # es) (TNot (TEE (TNot F))) =
      (if allowed e F then aa_instance es (replace 0 e F) else None)"
 | "aa_instance (e # es) _ = None"

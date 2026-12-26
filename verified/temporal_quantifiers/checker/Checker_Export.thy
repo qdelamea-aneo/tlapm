@@ -34,7 +34,7 @@ text \<open>
 
 export_code
     check trace_formula insert_formula mk_neq mk_dia mk_AA mk_angle mk_dia_angle mk_WF mk_SF
-    level si wf same allowed lifts replace conjuncts readings ee_body aa_body ee_instance aa_instance
+    level si wf same regroup allowed lifts replace conjuncts readings ee_body aa_body ee_instance aa_instance
     available assumptions sequents context_si outside names among Obligation Assumed EEIntro Plus PState TVar Suc
   in OCaml module_name Ee_checker file_prefix ee_checker
 

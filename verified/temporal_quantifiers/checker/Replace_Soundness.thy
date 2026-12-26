@@ -423,6 +423,21 @@ qed
 corollary same_holds: "same F G \<Longrightarrow> holds \<xi> F \<sigma> = holds \<xi> G \<sigma>"
   unfolding holds_def by (simp add: same_sound)
 
+
+subsection \<open>\<open>regroup\<close>\<close>
+
+lemma eval_join_and: "\<lbrakk>join_and F G\<rbrakk> \<xi> \<sigma> = \<lbrakk>TAnd F G\<rbrakk> \<xi> \<sigma>"
+  by (induction F G rule: join_and.induct) simp_all
+
+lemma eval_join_or: "\<lbrakk>join_or F G\<rbrakk> \<xi> \<sigma> = \<lbrakk>TOr F G\<rbrakk> \<xi> \<sigma>"
+  by (induction F G rule: join_or.induct) simp_all
+
+theorem regroup_sound: "\<lbrakk>regroup e\<rbrakk> \<xi> \<sigma> = \<lbrakk>e\<rbrakk> \<xi> \<sigma>"
+  by (induction e arbitrary: \<xi> \<sigma>) (simp_all add: eval_join_and eval_join_or comp_def cong: map_cong)
+
+corollary regroup_holds: "holds \<xi> (regroup F) \<sigma> = holds \<xi> F \<sigma>"
+  unfolding holds_def by (simp only: regroup_sound)
+
 end
 
 end
