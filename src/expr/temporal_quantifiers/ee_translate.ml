@@ -226,7 +226,10 @@ let builtin (b : B.builtin) (es : C.tm list) : C.tm =
   let uninterpreted k =
     if List.length es = k then symbol (Builtin b) es else wrong k in
   let unsupported () =
-    refuse "the operator %s is not supported" (B.builtin_to_string b) in
+    let name = match b with
+      | Actplus -> "-+->"
+      | _ -> B.builtin_to_string b in
+    refuse "the operator %s is not supported" name in
   match b with
   | TRUE -> constant (C.TBool true)
   | FALSE -> constant (C.TBool false)
