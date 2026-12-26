@@ -49,6 +49,15 @@ type dep_data =
 
 (* {3 Data} *)
 
+(* The name of a symbol identifies it, so different lists of fields give
+   different strings.  If no field contains an underscore, the separator is an
+   underscore, and there is no period; else the string starts with a period. *)
+let join_fields fs =
+  if List.exists (fun f -> String.contains f '_') fs then
+    String.concat "" (List.map (fun f -> "." ^ f) fs)
+  else
+    String.concat "_" fs
+
 let untyped_data tla_smb =
   begin match tla_smb with
   (* Logic *)
@@ -147,14 +156,12 @@ let untyped_data tla_smb =
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   (* Records *)
   | Rec fs ->
-      (* The name of a symbol identifies it, so the separator is a character
-         that is not in the name of a field. *)
       let n = List.length fs in
-      ("Record_" ^ (String.concat "." fs),
+      ("Record_" ^ join_fields fs,
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   | RecSet fs ->
       let n = List.length fs in
-      ("RecordSet_" ^ String.concat "." fs,
+      ("RecordSet_" ^ join_fields fs,
                         List.init n (fun _ -> t_cst t_idv),   t_idv)
   (* Sequences *)
   | SeqSeq ->
