@@ -89,22 +89,30 @@ let random_model ~parameters st =
     ((if parameters then [p; a] else [])
         @ [Semantics.variable 0; Semantics.variable 1; c; d; g; e], point)
 
-(* An assumption that is a sequent *)
+(* An assumption that is a sequent, and what it says of its declaration: an
+implication in which the declaration is the innermost identifier. The
+declaration may have the name of another one. *)
 let random_sequent st scope ~level ~depth =
-    let (h, id) = choose st [
-        (Flex (hint "v"), variable);
-        (Fresh (hint "k", Shape_expr, Constant, Unbounded), constant);
-        ] in
-    let scope = Some id :: scope in
-    let facts = Random.State.int st 2 in
-    let (hs, scope) =
-        if facts = 0 then ([], scope)
+    let (h, id) =
+        if Random.State.int st 3 > 0 then
+            (Flex (hint (choose st ["v"; "x"; "y"])), variable)
         else
-            ([noprops (Fact (Generate.expr st scope ~level ~depth, Visible, Now))],
-             None :: scope) in
-    noprops (Sequent {
-        context = Deque.of_list (noprops h :: hs) ;
-        active = Generate.expr st scope ~level ~depth })
+            (Fresh (hint (choose st ["k"; "c"; "d"]), Shape_expr, Constant,
+                Unbounded), constant) in
+    let scope = Some id :: scope in
+    let conclusion = Generate.expr st scope ~level ~depth in
+    let shift = Expr.Subst.app_expr (Expr.Subst.shift 1) in
+    let sequent hs e = noprops (Sequent {
+        context = Deque.of_list (noprops h :: hs) ; active = e }) in
+    if Random.State.bool st then
+        (sequent [] conclusion, conclusion)
+    else begin
+        let assumption = Generate.expr st scope ~level ~depth in
+        let fact = noprops (Fact (assumption, Visible, Now)) in
+        (sequent [fact] (shift conclusion),
+         noprops (Apply (noprops (Internal B.Implies),
+            [assumption; conclusion])))
+    end
 
 (* An instance of an axiom about ENABLED, except for its conditions *)
 let random_axiom st scope ~depth =
@@ -112,13 +120,19 @@ let random_axiom st scope ~depth =
     let apply b args = noprops (Apply (noprops (Internal b), args)) in
     let enabled a = apply B.ENABLED [a] in
     let a = expr 2 and b = expr (1 + Random.State.int st 2) in
-    let (e, f) = match Random.State.int st 4 with
+    let (e, f) = match Random.State.int st 5 with
         | 0 -> (enabled (apply B.Disj [a; b]),
                 apply B.Disj [enabled a; enabled b])
         | 1 -> (enabled (apply B.Conj [a; b]),
                 apply B.Conj [enabled a; enabled b])
         | 2 -> (enabled (apply B.Conj [a; b]),
                 apply B.Conj [b; enabled a])
+        | 3 ->
+            (* x' = A *)
+            let x = noprops (Ix (choose st (List.concat (List.mapi
+                (fun k id -> if id = Some variable then [k + 1] else [])
+                scope)))) in
+            (enabled (apply B.Eq [apply B.Prime [x]; a]), expr 1)
         | _ ->
             let bounds = [(hint "i", Constant,
                 Domain (noprops (SetEnum [b; expr 0])))] in
@@ -130,12 +144,17 @@ let random_axiom st scope ~depth =
 let random_obligation
         ?(axiom=false) st ~parameters ~level ~depth ~definitions ~sequents ~visibility =
     let scope = List.rev_map (fun (_, id) -> Some id) (declared ~parameters) in
-    let hyps = List.map (fun (h, _) -> noprops h)
-        (declared ~parameters) in
+    (* Different declarations can have the same name. *)
+    let same_names = Random.State.int st 4 = 0 in
+    let name nm = if same_names then "x" else nm in
+    let hyps = List.map (fun (h, _) -> noprops (match h with
+        | Flex nm -> Flex (hint (name nm.core))
+        | Fresh (nm, shp, k, dom) -> Fresh (hint (name nm.core), shp, k, dom)
+        | h -> h)) (declared ~parameters) in
     let rec define k (scope, hyps) =
         if k = 0 then (scope, hyps)
         else begin
-            let name = Printf.sprintf "D%d" k in
+            let name = name (Printf.sprintf "D%d" k) in
             let e = Generate.body st scope ~level:(min level 2) ~depth in
             let d = noprops (Operator (hint name, e)) in
             define (k - 1) (
@@ -145,14 +164,15 @@ let random_obligation
     let (scope, hyps) = define (Random.State.int st (definitions + 1))
         (scope, hyps) in
     (* `NEW e \in {a, b}` *)
-    let (scope, hyps) =
-        if Random.State.int st 3 > 0 then (scope, hyps)
+    let (scope, hyps, domain) =
+        if Random.State.int st 3 > 0 then (scope, hyps, None)
         else begin
             let element () = Generate.expr st scope ~level:(min level 2) ~depth:1 in
             let dom = noprops (SetEnum [element (); element ()]) in
             (Some constant :: scope,
-             hyps @ [noprops (Fresh (hint "e", Shape_expr, Constant,
-                Bounded (dom, Visible)))])
+             hyps @ [noprops (Fresh (hint (name "e"), Shape_expr, Constant,
+                Bounded (dom, Visible)))],
+             Some (Expr.Subst.app_expr (Expr.Subst.shift 1) dom))
         end in
     let apply b args = noprops (Apply (noprops (Internal b), args)) in
     let value = min level 2 in
@@ -165,14 +185,14 @@ let random_obligation
         | 0 -> Generate.expr st scope ~level:(min level 1) ~depth:1
         | _ -> noprops (Ix (choose st identifiers)) in
     let (a, b) = (small (), small ()) in
+    let primed = level >= 2 && Random.State.int st 5 = 0 in
     let equation () =
         let e = match Random.State.int st 6 with
             | 0 -> apply B.Equiv [a; b]
             | 1 -> apply B.Conj [apply B.Eq [a; b];
                 Generate.expr st scope ~level ~depth:1]
             | _ -> apply B.Eq [a; b] in
-        if level >= 2 && Random.State.int st 6 = 0 then apply B.Prime [e]
-        else e in
+        if primed then apply B.Prime [e] else e in
     (* two operators that are equal for all constants, perhaps *)
     let operator () = Generate.operator st scope ~level:value ~depth:1 in
     let (f, g) = (operator (), operator ()) in
@@ -185,10 +205,15 @@ let random_obligation
             | _ -> assert false in
         noprops (Quant (Forall, [(hint "b", Constant, No_domain)],
             apply B.Eq [instance f; instance g])) in
-    let template = Random.State.int st 6 in
+    let template = Random.State.int st 8 in
+    let said = ref None in
     let facts = List.init (Random.State.int st 3) (fun k ->
         let e = match Random.State.int st 4 with
-            | 0 when sequents -> random_sequent st scope ~level ~depth:(depth - 1)
+            | 0 when sequents ->
+                let (e, implication) =
+                    random_sequent st scope ~level ~depth:(depth - 1) in
+                said := Some implication;
+                e
             | 1 -> Generate.expr st scope ~level ~depth:(depth - 1)
             | _ when template = 2 -> equal_for_constants ()
             | _ -> equation () in
@@ -210,8 +235,13 @@ let random_obligation
             else apply B.Eq [apply B.Prime [e]; e]
         | 1 ->
             (* D(a) = D(b) *)
-            let d = noprops (Ix (choose st operators)) in
-            let instance a = noprops (Apply (d, [a])) in
+            let n = choose st operators in
+            let level = match List.nth scope (n - 1) with
+                | Some id -> id.level
+                | None -> 3 in
+            let instance a =
+                let e = noprops (Apply (noprops (Ix n), [a])) in
+                if primed && level <= 1 then apply B.Prime [e] else e in
             apply B.Eq [instance a; instance b]
         | 2 ->
             (* Op(f) = Op(g) *)
@@ -228,6 +258,13 @@ let random_obligation
                     Expr.Subst.app_expr
                         (Expr.Subst.scons f (Expr.Subst.shift 0)) p in
             apply B.Eq [instance f; instance g]
+        | 3 when !said <> None ->
+            (* an instance of what a sequent says *)
+            Expr.Subst.app_expr (Expr.Subst.scons (small ())
+                (Expr.Subst.shift 0)) (Option.get !said)
+        | 4 when level >= 3 && domain <> None ->
+            apply (B.Box true)
+                [apply B.Mem [noprops (Ix 1); Option.get domain]]
         | _ ->
             (* P(a) = P(b), or P(a) <=> P(b) *)
             let p = Generate.expr st (Some constant :: scope)
