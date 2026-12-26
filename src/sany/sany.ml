@@ -292,6 +292,7 @@ let resolve_def (node : Xml.node) (ref : int) : use_def wrapped =
     match (resolve_ref node ref).kind with
     | UserDefinedOpKind op -> Dvar op.name |> attach_props node
     | TheoremDefNode thm -> Dvar thm.name |> attach_props node
+    | AssumeDefNode assume -> Dvar assume.name |> attach_props node
     | other -> conversion_failure ("Invalid definition reference in BY proof: " ^ (Xml.show_entry_kind other)) node.location
 
 (** Predicate for quickly checking whether a given UID corresponds to the
@@ -1171,10 +1172,13 @@ and convert_op_appl_node (apply : Xml.op_appl_node) : Expr.T.expr =
   | FormalParamNode param -> convert_formal_param_node_op_appl apply param
   (* A reference to a CONSTANT or VARIABLE identifier *)
   | OpDeclNode decl -> convert_op_decl_node_op_appl apply decl
-  (* A reference to a named THEOREM or a proof step *)
-  | TheoremDefNode thm -> convert_definition_reference apply.node thm.name `Op
+  (* A reference to a named THEOREM or a proof step. It has operands if the
+     theorem is that of an instance with parameters, like I(e)!T. *)
+  | TheoremDefNode thm ->
+    convert_definition_reference apply.node thm.name (`Apply apply.operands)
   (* A reference to a named ASSUME node *)
-  | AssumeDefNode assume -> convert_definition_reference apply.node assume.name `Op
+  | AssumeDefNode assume ->
+    convert_definition_reference apply.node assume.name (`Apply apply.operands)
   | _ -> conversion_failure ("Invalid operator reference in OpApplNode : " ^ (Xml.show_entry_kind op_kind)) apply.node.location
 
 (** Some places in TLA⁺ syntax allow both normal expressions and also
