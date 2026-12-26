@@ -18,14 +18,13 @@ Tags: [PROVED] by Isabelle2025/HOL in this session; [RUN] observed; [ARG] hand a
 
 - The two in the kernel are TRACE and INSERT, recognised in the real `AuxKernel.tla`; the four are true statements, listed in section 4. With `--parser sany`, on the first four rows: 442 accepted by both, 0 refused only by the new one [RUN].
 - **What it refuses on purpose:** EEHistory, EEClock, EEPace, EEProphecy, that is 80 accepted uses in the first three rows. They become theorems of the TLA+ library.
-- **What it gains:** witnesses may be state functions. `\EE h : H!Hist(<<x, m>>, h)` follows from `H!History` with AAElim in one step [RUN, `prototype/results/TupleTest.tla`], so the tuple modules `AuxHistoryT` and `AuxProphecyT` are no longer needed for this.
+- **What it gains:** witnesses may be state functions. `\EE h : H!Hist(<<x, m>>, h)` follows from `H!History` with AAElim in one step [RUN], so the tuple modules `AuxHistoryT` and `AuxProphecyT` are no longer needed for this.
 
-**What remains trusted:** the translation from tlapm's expressions (prototype: 238 lines), the marking of facts as derived, Isabelle's kernel and code generator, OCaml, and the argument that the values of TLA+ satisfy the assumptions of section 3. **Not done:** integration in tlapm (pragma for the two axioms, messages, removal of the old rules).
+**What remains trusted:** the translation from tlapm's expressions (`src/expr/temporal_quantifiers/ee_translate.ml`), the marking of facts as derived, Isabelle's kernel and code generator, OCaml, and the argument that the values of TLA+ satisfy the assumptions of section 3.
 
     ./check.sh                              # both sessions from scratch: 49 s with start-up [RUN]
     ./export.sh                             # writes src/expr/temporal_quantifiers/ee_checker.ml
     dune build @test/ocaml/runtest          # 46 tests, 0 failures [RUN]
-    cd prototype && ./build.sh && ./compare.sh OUT File.tla ...
 
 I made a second session, `TLA_EE_Checker` in `checker/`, on top of `TLA_EE` in the same ROOT, instead of one session: a change in the checker does not recheck the semantics.
 
@@ -107,16 +106,15 @@ The checker also requires `wf` of the quantified goal or fact. The theorem does 
 ## 5. Evidence outside Isabelle
 
 - **`test/ocaml/ee_checker_test.ml`** [RUN]: 46 obligations written by hand, 16 accepted and 30 refused. The refused ones include the shapes of 23 tests `tquant_*_stest`, among them `eeelim_action_goal`, `eeelim_action_assumption`, `eeelim_temporal_param`, `eeelim_lead_unavailable`, `eeintro_witness_in_body`, `eeintro_noninjective`, `eeintro_nonsi_body`, `eeintro_eq_self`, `aaintro_hyp_mentions_var`, `aaelim_noninjective`. Refusals are also tested with explicit wrong witnesses, so they do not rest on a failure of the search.
-- **`compare.sh`** [RUN]: both checkers on the same obligation, one line per obligation, in `prototype/results/`. The other backends are stubs that fail, so these runs do not say whether the files still prove. The one test file whose first of several modules must be proved before the next is read (`LeadingFact_test`) was run with the real backends. One soundness test (`tquant_eeelim_enabled_lambda_prime`) is rejected by tlapm before any rule is tried. Both checkers use the same unfolding of definitions, so an error there would not show.
+- **Comparison with the rules written by hand** [RUN]: both checkers on the same obligation, one line per obligation. The other backends are stubs that fail, so these runs do not say whether the files still prove. The one test file whose first of several modules must be proved before the next is read (`LeadingFact_test`) was run with the real backends. One soundness test (`tquant_eeelim_enabled_lambda_prime`) is rejected by tlapm before any rule is tried. Both checkers use the same unfolding of definitions, so an error there would not show.
 - **Time** [RUN]: at most 7 ms per obligation, 0.08 s for the 579 obligations of the first three rows (translation, search and check).
 
-These runs test the translation; they do not verify it. An independent test (print the obligation back to TLA+) is still to be written.
+These runs do not verify the translation. `test/ocaml/translation_test.ml` compares the values of random formulas and of their translations in random models.
 
 ## 6. For the next agent
 
-- **Integration.** `prototype/translate.ml` is inserted in `e_tquant.ml` before its "Entry points" by `apply.py`. It needs from the old file only the unfolding and the view of the obligation (lines 1-500 and 1118-1290 roughly); `slevel`, `si`, `wf`, `safepos`, `eq` and the rules can go. Refusal messages can be computed from the exported functions (`si`, `wf`, `available`, `outside`, ...), without trust.
 - **`nat`** is exported as `Zero_nat | Suc of nat`: indices are small, and the usual alternative would add a dependency on Zarith. Numerals are strings.
-- **An assumption that cannot be translated** may be replaced by `TParam PTemporal` only if no fact with `k > 0` is sent. The prototype does this; otherwise requirement 1 of section 3 would be unjustified for an ill-formed assumption.
+- **An assumption that cannot be translated** may be replaced by `TParam PTemporal` only if no fact with `k > 0` is sent. `Ee_translate.obligation` does this; otherwise requirement 1 of section 3 would be unjustified for an ill-formed assumption.
 - **Proof traps.** `metis` and `rule` with an unknown formula loop; instantiate. `simp` sometimes unfolds `sigma o f` on one side only; use `simp only`. `tools/trace_checker.py Theory` shows the last step that was started when a build says only "Timeout".
 
 | File | Lines | Content |
@@ -129,7 +127,6 @@ These runs test the translation; they do not verify it. An independent test (pri
 | `checker/Checker_Soundness.thy` | 493 | one theorem per rule, `check_sound`, `proved_step_is_derived` |
 | `checker/Closed_Formulas.thy` | 209 | TRACE and INSERT, `checker_sound`, consistency |
 | `checker/Checker_Export.thy` | 41 | oracle check, export |
-| `src/expr/temporal_quantifiers/` | | `ee_checker.ml` (generated), `ee_search.ml` (untrusted) |
-| `prototype/` | | `translate.ml`, `apply.py`, `build.sh`, `compare.sh`, `results/` |
+| `src/expr/temporal_quantifiers/` | | `ee_checker.ml` (generated), `ee_translate.ml` (trusted), `ee_search.ml`, `ee_explain.ml`, `ee_print.ml` (untrusted) |
 
 To review the statement one must read `Syntax.thy` (terms only), `Evaluation.thy` (`eval`), `Checker.thy` (`hyp`, `rule`) and the definitions at the start of `Checker_Soundness.thy`. The functions of the checker need no review for soundness.
