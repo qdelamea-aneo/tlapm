@@ -158,7 +158,7 @@ class expansion
             (fun position arg ->
                 let level = E_levels.level_of cx arg in
                 let max_level = match position with
-                    | E_evaluation.Free -> 3
+                    | E_evaluation.Free | Next -> 3
                     | Current -> 1
                     | Bound -> if instantiation then 0 else 1 in
                 level > max_level || E_evaluation.binds_argument memo cx arg)

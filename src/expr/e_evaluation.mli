@@ -9,10 +9,17 @@ type position =
   | Current
       (** As [Free], but within the operator, which binds the primed variables
           of the expression. Correct for a state-level expression. *)
+  | Next
+      (** Of an argument of an operator: under a prime of the operator, or
+          not, but not within `ENABLED` or `\cdot` of the operator. The prime
+          is that of an `ENABLED` or `\cdot` around the application, if there
+          is one. *)
   | Free
-      (** In a state of the step at which the whole formula is evaluated. *)
+      (** In a state of the step at which the whole formula is evaluated. Of
+          an argument of an operator: where the application is evaluated. *)
 
-(** The order: `Bound < Current < Free`. *)
+(** What is correct for both positions. `Bound < Current < Free` and
+    `Bound < Next < Free`; [min Current Next] is `Bound`. *)
 val min : position -> position -> position
 
 (** What is known about the operators of the contexts visited so far. It can
@@ -24,8 +31,10 @@ val new_memo : unit -> memo
     pair of the position of what is not under a prime, and of what is. The
     argument of an operator is visited with the positions at which the
     operator evaluates it. An argument of an operator about which nothing is
-    known is visited as [Bound], and so are the operator and the arguments of
-    an application in which {!binds_argument} holds for an argument. *)
+    known is visited as [Bound]. If an argument of an application is itself an
+    operator, then the operator that is applied and all its arguments are
+    visited with (at least) the positions at which this argument evaluates
+    its own arguments. *)
 class virtual visitor : memo -> object
     inherit [position * position] E_visit.iter
 

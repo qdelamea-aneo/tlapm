@@ -141,16 +141,43 @@ let test_leibniz () =
         ("(p) == \\A p1 \\in p : p1 = x'",      [true]);
         ("(p) == \\A b : (b = p)'",             [false]);
         ("(p) == x'",                           [true]);
+        (* operators passed to operator parameters *)
+        ("(p) == Ap(Same, p)",                  [true]);
+        ("(p) == Ap(Prime, p)",                 [false]);
+        ("(p) == Ap(LAMBDA q : q, p)",          [true]);
+        ("(p) == Ap(LAMBDA q : q', p)",         [false]);
+        ("(p) == Ap(LAMBDA q : q' = p, x)",     [true]);
+        ("(p) == Ap(LAMBDA q : q = p', x)",     [false]);
+        ("(p) == Ap(LAMBDA q : Ap(Prime, q), p)", [false]);
+        ("(p) == Nest(Prime, p)",               [false]);
+        ("(p) == Nest(Same, p)",                [true]);
+        ("(p, q) == Swap(Prime, Same, p, q)",   [true; false]);
+        ("(p) == Ap(F, p)",                     [true]);
+        ("(p) == Twice(=, p)",                  [true]);
+        ("(p) == LET t(q) == q' IN Ap(t, p)",   [false]);
+        ("(p) == LET t(q) == q IN Ap(t, p)",    [true]);
+        ("(p) == LET t(G(_)) == G(p) IN t(Prime)", [false]);
+        ("(p) == LET t(G(_)) == G(p) IN t(Same)", [true]);
+        ("(p) == LET t(G(_)) == LET u == Ap(G, p) IN u IN t(Prime)", [false]);
+        ("(p) == ApPrime(Same, p)",             [false]);
         ] in
-    let definitions = "Prime(p) == p'\nSame(p) == p\nSecond(p, q) == p = q'\n" in
+    let definitions = "Prime(p) == p'\nSame(p) == p\nSecond(p, q) == p = q'\n\
+        Ap(G(_), p) == G(p)\nNest(G(_), p) == Ap(LAMBDA q : Ap(G, q), p)\n\
+        Two(G(_), H(_), p, q) == G(p) = H(q)\n\
+        Swap(G(_), H(_), p, q) == Two(H, G, p, q)\n\
+        Twice(G(_, _), p) == G(p, p)\n\
+        ApPrime(G(_), p) == Ap(LAMBDA q : G(q)', p)\n" in
     let units = List.mapi (fun k (e, _) -> Printf.sprintf "D%d%s" k e) rows in
     let cx = context (declarations ^ definitions ^ String.concat "\n" units) in
     List.iteri (fun k (name, expected) ->
         let name' = Printf.sprintf "D%d" k in
         let n = index cx name' in
-        List.iteri (fun i leibniz ->
-            check "is_leibniz_arg" (Printf.sprintf "%s, %d" name i) leibniz
-                (Expr.SubstOp.is_leibniz_arg cx n i)) expected;
+        let args = List.map (fun _ -> noprops (Ix (index cx "x"))) expected in
+        List.iteri (fun i (leibniz, actual) ->
+            check "are_leibniz_args" (Printf.sprintf "%s, %d" name i)
+                leibniz actual)
+            (List.combine expected
+                (Expr.SubstOp.are_leibniz_args cx (noprops (Ix n)) args));
         check "is_leibniz" name (List.for_all Fun.id expected)
             (Expr.SubstOp.is_leibniz cx (noprops (Ix n)))) rows;
     let is_leibniz e = Expr.SubstOp.is_leibniz cx (noprops e) in
@@ -162,10 +189,66 @@ let test_leibniz () =
         let cx = Deque.snoc cx (declare kind) in
         check "is_leibniz" "a declared operator" expected
             (Expr.SubstOp.is_leibniz cx (noprops (Ix 1)));
-        check "is_leibniz_arg" "a declared operator" expected
-            (Expr.SubstOp.is_leibniz_arg cx 1 0))
+        check "are_leibniz_args" "a declared operator" true
+            (Expr.SubstOp.are_leibniz_args cx (noprops (Ix 1))
+                [noprops (Ix 1)] = [expected]))
         [ (Constant, true); (State, false); (Action, false);
-          (Temporal, false); (Unknown, false) ]
+          (Temporal, false); (Unknown, false) ];
+    (* the stored conditions *)
+    let sq = noprops (Sequent { context = cx ; active = noprops (Num ("0", "")) }) in
+    let cx = match (Expr.SubstOp.compute_subst Deque.empty sq).core with
+        | Sequent sq -> sq.context
+        | _ -> assert false in
+    let open Expr.SubstOp in
+    List.iter (fun (name, expected) ->
+        match (get_val_from_id cx (index cx name)).core with
+        | Defn (df, _, _, _) ->
+            check "leibniz_args" name true (leibniz_args df = expected)
+        | _ -> assert false)
+        [ ("Prime", [| Never |]);
+          ("Ap", [| If []; If [0] |]);
+          ("Nest", [| If []; If [0] |]);
+          ("Swap", [| If []; If []; If [1]; If [0] |]);
+          ("ApPrime", [| Never; Never |]) ]
+
+(* definition of an operator, where it evaluates its arguments *)
+let test_evaluation () =
+    let open Expr.Evaluation in
+    let rows = [
+        ("(p) == p = x",                        [Free]);
+        ("(p) == p' = x",                       [Next]);
+        ("(p) == ENABLED (x' = Prime(p))",      [Bound]);
+        ("(p) == ENABLED (x' = Ap(Prime, p))",  [Bound]);
+        ("(p) == Ap(Prime, p)",                 [Next]);
+        ("(p) == p' = 0 /\\ ENABLED (x' = p)",  [Bound]);
+        ("(p) == ENABLED (x' = p)",             [Current]);
+        ("(p) == ENABLED (x' = p')",            [Bound]);
+        ("(p) == Bind(p)",                      [Bound]);
+        ("(p, q) == Bind(p) /\\ q",             [Bound; Free]);
+        (* operators passed to operator parameters *)
+        ("(p) == Ap(Same, p)",                  [Free]);
+        ("(p) == Ap(Bind, p)",                  [Bound]);
+        ("(p) == Ap(LAMBDA q : Bind(q), p)",    [Bound]);
+        ("(p) == Ap(LAMBDA q : Ap(Bind, q), p)", [Bound]);
+        ("(p) == LET t(G(_)) == G(p) IN t(Same)", [Free]);
+        ("(p) == LET t(G(_)) == G(p) IN t(Bind)", [Bound]);
+        ("(p) == LET t(G(_)) == ENABLED (x' = G(p)) IN t(Prime)", [Bound]);
+        ("(p) == Ap(LAMBDA q : ENABLED (x' = q), p)", [Current]);
+        ("(p) == ENABLED (x' = y /\\ Ap(LAMBDA q : ENABLED (x' = q), p))",
+            [Current]);
+        ("(p) == Ap(LAMBDA q : ENABLED (x' = q), p')", [Bound]);
+        ("(p) == ENABLED (x' = y /\\ Ap(LAMBDA q : q = x', p))", [Current]);
+        ("(p) == ENABLED (x' = y /\\ Ap(LAMBDA q : q' = x', p))", [Bound]);
+        ] in
+    let definitions =
+        "Same(p) == p\nPrime(p) == p'\nBind(p) == ENABLED (x' = p')\nAp(G(_), p) == G(p)\n" in
+    let units = List.mapi (fun k (e, _) -> Printf.sprintf "D%d%s" k e) rows in
+    let cx = context (declarations ^ definitions ^ String.concat "\n" units) in
+    List.iteri (fun k (name, expected) ->
+        let n = index cx (Printf.sprintf "D%d" k) in
+        check "arguments" name true
+            (arguments (new_memo ()) cx n (List.length expected) = expected))
+        rows
 
 (* The rule LevelComparison: the declarations of the nested sequent, its
 conclusion, the declarations of the goal, the goal *)
@@ -241,6 +324,7 @@ let () =
     test_wrapper_names ();
     test_parameters ();
     test_leibniz ();
+    test_evaluation ();
     test_level_comparison ();
     Printf.printf "%d checks, %d wrong\n" !count !failures;
     if !failures > 0 then exit 1

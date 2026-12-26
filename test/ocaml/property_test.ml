@@ -633,8 +633,12 @@ A random module `Inner` is instantiated in a random module, by the parser and
 the elaborator of tlapm, directly or through another random module
 `Middle`.  The instances may have a parameter.  The last definition is
 applied to random arguments, and its value is compared to its meaning (see
-`meanings`). *)
-let instance ~nested after st =
+`meanings`).
+
+With `chain`, the module starts with an operator that primes its argument and
+with one that applies an operator, and has more definitions: what a
+definition does with its argument is then often hidden in others. *)
+let instance ?(chain=false) ~nested after st =
     (* An operator that is not Leibniz is applied to the substituted
     expressions, not to the variables of the module: this is not what is
     computed here. *)
@@ -646,7 +650,17 @@ let instance ~nested after st =
         (declared ~parameters:false)) in
     let empty = { variables = ["x"; "y"] ; constants = ["c"; "d"] ;
         operator = "G" ; units = [] } in
-    let inner = random_definitions st ~count:2 { empty with
+    let units = if not chain then [] else begin
+        let ix n = noprops (Ix n) in
+        let apply op args = noprops (Apply (noprops op, args)) in
+        [ Define ("P", noprops (Lambda ([(hint "p", Shape_expr)],
+            apply (Internal B.Prime) [ix 1])));
+          Define ("A", noprops (Lambda (
+            [(hint "F", Shape_op 1); (hint "p", Shape_expr)],
+            apply (Ix 2) [ix 1]))) ]
+    end in
+    let inner = random_definitions st ~count:(if chain then 4 else 2) {
+        units ;
         variables = (if nested then ["u"] else ["u"; "v"]) ;
         constants = ["k"] ; operator = "H" } in
     let (used, modules) =
@@ -722,7 +736,12 @@ let instance ~nested after st =
             | [] -> op
             | _ -> noprops (Apply (op,
                 List.map (Expr.Subst.app_expr shift) arguments)) in
-        let e = after cx e in
+        let e = match after cx e with
+            | e -> e
+            (* `I!D`, for an instance `I(a) == INSTANCE ...`, is not
+            supported as the name of an operator that is passed. *)
+            | exception Failure msg when chain && msg = "Expr.Levels: ARITY" ->
+                raise (Unsupported "an operator of an instance is passed") in
         let env = Deque.fold_left (fun env h -> match h.core with
             | Defn (d, _, _, _) -> Semantics.define i env d :: env
             | _ -> env) outer_env cx in
@@ -924,7 +943,10 @@ let time = analysis (fun cx e _ value _ points ->
         | Some _ -> Wrong "it holds at a point and not at a later one")
 
 (* A definition that is Leibniz in an argument has the same value for two
-arguments that have the same value in the current state. *)
+arguments that have the same value in the current state. If the definition has
+an operator parameter, this is so for the operators for which it is said to
+be Leibniz. In an operator, its value depends only on the values of the
+applications of the operator at the current point. *)
 let leibniz st =
     let seed = Random.State.bits st in
     analysis (fun cx _ env _ _ points ->
@@ -933,16 +955,45 @@ let leibniz st =
         let argument k = Meaning (fun _ w -> any k w) in
         let agrees_at w k k' = Meaning (fun _ w' ->
             if current w' = current w then any k w' else any k' w') in
-        let results = List.mapi (fun j (Meaning d) ->
+        let operator_agrees_at w (Meaning f) = Meaning (fun args w' ->
+            if w' = w then f args w' else any 2 w') in
+        (* the operators of the context, with their meanings, and `'` *)
+        let operators =
+            (noprops (Internal B.Prime),
+             Meaning (fun args w -> match args with
+                | [Meaning f] -> f [] (next w)
+                | _ -> raise (Unsupported "prime")))
+            :: List.concat (List.mapi (fun j d ->
+                match (get_val_from_id cx (j + 1)).core with
+                | Fresh (_, Shape_op 1, _, _)
+                | Defn ({core = Operator (_,
+                    {core = Lambda ([_, Shape_expr], _)})}, _, _, _) ->
+                    [(noprops (Ix (j + 1)), d)]
+                | _ -> []) env) in
+        let e = noprops (Internal B.TRUE) in
+        let check j args test =
+            let op = noprops (Ix (j + 1)) in
+            List.map2 (fun leibniz test ->
+                if not leibniz then Vacuous
+                else if List.for_all test points then Ok
+                else Wrong (hyp_name (get_val_from_id cx (j + 1))
+                    ^ " is not Leibniz"))
+                (Expr.SubstOp.are_leibniz_args cx op args) test in
+        let results = List.concat (List.mapi (fun j (Meaning d) ->
             match (get_val_from_id cx (j + 1)).core with
             | Defn ({core = Operator (_, {core = Lambda ([_, Shape_expr], _)})},
-                    _, _, _) when Expr.SubstOp.is_leibniz_arg cx (j + 1) 0 ->
-                if List.for_all (fun w ->
-                    d [argument 0] w = d [agrees_at w 0 1] w) points
-                then Ok
-                else Wrong (hyp_name (get_val_from_id cx (j + 1))
-                    ^ " is not Leibniz")
-            | _ -> Vacuous) env in
+                    _, _, _) ->
+                check j [e] [fun w ->
+                    d [argument 0] w = d [agrees_at w 0 1] w]
+            | Defn ({core = Operator (_, {core = Lambda (
+                    [(_, Shape_op 1); (_, Shape_expr)], _)})}, _, _, _) ->
+                List.concat_map (fun (op, f) ->
+                    check j [op; e] [
+                        (fun w -> d [f; argument 0] w
+                            = d [operator_agrees_at w f; argument 0] w);
+                        (fun w -> d [f; argument 0] w
+                            = d [f; agrees_at w 0 1] w)]) operators
+            | _ -> [Vacuous]) env) in
         match List.find_opt (function Wrong _ -> true | _ -> false) results with
         | Some wrong -> wrong
         | None -> if List.mem Ok results then Ok else Vacuous) st
@@ -1031,6 +1082,10 @@ let properties = [
     ("INSTANCE, normal form", instance ~nested:false normalized);
     ("INSTANCE, expansion", instance ~nested:false (fun cx e ->
         expand cx (normalized cx e)));
+    ("INSTANCE, chains", instance ~chain:true ~nested:false unchanged);
+    ("INSTANCE, chains, expansion",
+        instance ~chain:true ~nested:false (fun cx e ->
+            expand cx (normalized cx e)));
     ("INSTANCE of INSTANCE", instance ~nested:true unchanged);
     ("INSTANCE of INSTANCE, normal form", instance ~nested:true normalized);
     ("INSTANCE of INSTANCE, expansion", instance ~nested:true (fun cx e ->

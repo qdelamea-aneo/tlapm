@@ -21,7 +21,7 @@ class settled_visitor =
         if u <> E_evaluation.Free then begin
         let max_level = match u with
             | Bound -> 0
-            | Current | Free -> 1 in
+            | Current | Next | Free -> 1 in
         let level = match (get_val_from_id cx n).core with
             | Flex _ -> 1
             | Fresh (_, _, kind, _) ->

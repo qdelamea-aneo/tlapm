@@ -3,15 +3,30 @@ open Property
 open E_t
 
 
-(* The order of the constructors matters. *)
-type position = Bound | Current | Free
+type position = Bound | Current | Next | Free
 
-let min (a: position) (b: position): position = Stdlib.min a b
+let min (a: position) (b: position): position =
+    match a, b with
+    | Free, c | c, Free -> c
+    | Bound, _ | _, Bound -> Bound
+    | Current, Current -> Current
+    | Next, Next -> Next
+    | Current, Next | Next, Current -> Bound
 
 
-(* `operator_arguments` is the function `application_arguments` below. *)
+(* The positions of what an operator evaluates at a position, where the
+operator is applied at the positions `(u, p)`. *)
+let compose ((u, p): position * position) (position: position) =
+    match position with
+    | Free -> (u, p)
+    | Next -> (min u p, Bound)
+    | Current -> (min u Current, Bound)
+    | Bound -> (Bound, Bound)
+
+
+(* `application` is the function `application_positions` below. *)
 class virtual visitor_with
-        (operator_arguments: ctx -> expr -> expr list -> position list option) =
+        (application: ctx -> expr -> expr list -> position * position list) =
     object (self: 'self)
     inherit [position * position] E_visit.iter as super
 
@@ -20,7 +35,7 @@ class virtual visitor_with
     method action_operator (_: ctx) (_: expr) = ()
 
     method expr (((u, p), cx) as scx) e =
-        let inner = (min u Current, Bound) in
+        let inner = compose (u, p) Current in
         match E_wrapper.of_expr e with
         | Some w ->
             let cx = E_wrapper.context cx w in
@@ -61,21 +76,14 @@ class virtual visitor_with
         | Apply ({core=Ix _ | Lambda _} as op, args) ->
             (* An operator can itself put an argument in the scope of
             `ENABLED` or `\cdot`. *)
-            let bound = (Bound, Bound) in
-            let (state, positions) = match operator_arguments cx op args with
-                | Some positions -> ((u, p), positions)
-                | None -> (bound, List.map (fun _ -> Bound) args) in
+            let (operator, positions) = application cx op args in
+            let state = compose (u, p) operator in
             begin match op.core with
             | Ix n -> self#leaf state cx n e
             | _ -> self#expr (state, cx) op
             end;
             List.iter2
-                (fun position arg ->
-                    let state = match position with
-                        | Free -> (u, p)
-                        | Current -> inner
-                        | Bound -> bound in
-                    self#expr (state, cx) arg)
+                (fun position arg -> self#expr (compose (u, p) position, cx) arg)
                 positions args
         | _ -> super#expr scx e
 end
@@ -86,13 +94,13 @@ type memo = position list E_context_memo.t
 
 (* The least position of the occurrences of the declaration at `target`
 (counted from the front of the context). *)
-class least_position operator_arguments (target: int) =
+class least_position application (target: int) =
     object (self: 'self)
-    inherit visitor_with operator_arguments
+    inherit visitor_with application
 
     val mutable result: position = Free
     val visited: unit E_context_memo.t array array =
-        Array.init 3 (fun _ -> Array.init 3 (fun _ -> E_context_memo.create ()))
+        Array.init 4 (fun _ -> Array.init 4 (fun _ -> E_context_memo.create ()))
 
     method result = result
 
@@ -106,7 +114,8 @@ class least_position operator_arguments (target: int) =
                     _, _, _) ->
                 (* A definition of a `LET` in the scope of the declaration.
                 What it mentions is evaluated where it is used. *)
-                let index = function Bound -> 0 | Current -> 1 | Free -> 2 in
+                let index = function
+                    | Bound -> 0 | Current -> 1 | Next -> 2 | Free -> 3 in
                 E_context_memo.find visited.(index u).(index p) cx n (fun () ->
                     self#expr ((u, p), cx_front cx n) body)
             | Defn ({core=Recursive _ | Instance _}, _, _, _) ->
@@ -123,8 +132,8 @@ let rec lambda_arguments (memo: memo) cx params body: position list =
     List.mapi
         (fun i _ ->
             let visitor =
-                new least_position (application_arguments memo) (base + i) in
-            visitor#expr ((Free, Free), cx) body;
+                new least_position (application_positions memo) (base + i) in
+            visitor#expr ((Free, Next), cx) body;
             visitor#result)
         params
 
@@ -133,7 +142,7 @@ and arguments_memo memo cx n n_args =
     match (get_val_from_id cx n).core with
     (* a function of the values of its arguments *)
     | Fresh (_, _, Constant, _) -> all Free
-    (* a parameter that is an operator: see `application_arguments` *)
+    (* a parameter that is an operator: see `application_positions` *)
     | Fresh (_, _, Unknown, _) -> all Free
     | Defn ({core=Operator (_, {core=Lambda (params, body)})
             | Bpragma (_, {core=Lambda (params, body)}, _)}, _, _, _)
@@ -144,41 +153,52 @@ and arguments_memo memo cx n n_args =
     | FreshTuply _ | Flex _ | Defn _ | Fact _ -> all Bound
 
 
-(* The positions of the arguments of an application, where the operators among
-the arguments are known. If one of them binds, nothing is known about the
-application: the operator `op` can apply it to its other arguments, or to
-anything that is mentioned in the definition of `op`. *)
-and application_arguments memo cx op args: position list option =
-    if List.exists (binds_argument memo cx) args then
-        None
-    else match op.core with
-    | Ix n ->
-        Some (arguments_memo memo cx n (List.length args))
-    | Lambda (params, body) when List.length params = List.length args ->
-        Some (lambda_arguments memo cx params body)
-    | _ -> None
+(* The positions at which the operator `op` is evaluated in an application, and
+those of its arguments, where the operators among the arguments are known. The
+operator can apply them to its other arguments, and to anything that is
+mentioned in its definition. *)
+and application_positions memo cx op args: position * position list =
+    let positions = match op.core with
+        | Ix n -> arguments_memo memo cx n (List.length args)
+        | Lambda (params, body) when List.length params = List.length args ->
+            lambda_arguments memo cx params body
+        | _ -> List.map (fun _ -> Bound) args in
+    let passed = List.fold_left min Free
+        (List.map (operator_position memo cx) args) in
+    (* With `Next`, what is mentioned in the definition can be primed by an
+    operator that is passed, within an `ENABLED` of the definition. *)
+    ((if passed = Next then Bound else passed),
+     List.map (min passed) positions)
 
-and binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
-    let any = List.exists (fun position -> position <> Free) in
+(* The least position at which the operator `e` evaluates its arguments. `Free`
+if `e` is not an operator. *)
+and operator_position memo cx (e: expr): position =
+    let least = List.fold_left min Free in
     match e.core with
     | Lambda (params, body) ->
-        any (lambda_arguments memo cx params body)
+        least (lambda_arguments memo cx params body)
     | Ix n ->
         begin match (get_val_from_id cx n).core with
         | Defn ({core=Operator (_, {core=Lambda (params, _)})
                 | Bpragma (_, {core=Lambda (params, _)}, _)}, _, _, _) ->
-            any (arguments_memo memo cx n (List.length params))
-        | Fresh (_, Shape_op _, (State | Action | Temporal), _) -> true
+            least (arguments_memo memo cx n (List.length params))
+        | Fresh (_, Shape_op _, (State | Action | Temporal), _) -> Bound
         | Fresh (_, Shape_op _, (Constant | Unknown), _)
         | Fresh (_, Shape_expr, _, _)
-        | FreshTuply _ | Flex _ | Defn _ | Fact _ -> false
+        | FreshTuply _ | Flex _ | Defn _ | Fact _ -> Free
         end
-    | Internal b -> Builtin.is_modal b
-    | _ -> false
+    | Internal (Prime | StrongPrime) -> Next
+    | Internal b -> if Builtin.is_modal b then Bound else Free
+    | _ -> Free
 
 
 let new_memo () = E_context_memo.create ()
 let arguments = arguments_memo
 
+let binds_argument (memo: memo) (cx: ctx) (e: expr): bool =
+    match operator_position memo cx e with
+    | Bound | Current -> true
+    | Next | Free -> false
 
-class virtual visitor memo = visitor_with (application_arguments memo)
+
+class virtual visitor memo = visitor_with (application_positions memo)
