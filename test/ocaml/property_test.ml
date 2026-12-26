@@ -619,7 +619,73 @@ let leibniz st =
         | Some wrong -> wrong
         | None -> if List.mem Ok results then Ok else Vacuous) st
 
+(* Change one place of an expression: another identifier, another quantifier,
+or the two arguments of a binary operator exchanged. *)
+let edit st e =
+    let places = ref 0 and target = ref (-1) in
+    let hit () =
+        incr places;
+        !places = !target in
+    let visitor = object
+        inherit [unit] Expr.Visit.map as super
+        method expr (((), cx) as scx) e =
+            let size = Deque.size cx in
+            match e.core with
+            | Ix _ when size > 0 && hit () ->
+                noprops (Ix (1 + Random.State.int st size))
+            | Quant (q, bs, a) when hit () ->
+                super#expr scx (noprops (
+                    Quant ((if q = Forall then Exists else Forall), bs, a)))
+            | Apply (op, [a; b]) when hit () ->
+                super#expr scx (noprops (Apply (op, [b; a])))
+            | _ -> super#expr scx e
+    end in
+    ignore (visitor#expr ((), Deque.empty) e);
+    target := 1 + Random.State.int st (max 1 !places);
+    places := 0;
+    visitor#expr ((), Deque.empty) e
+
+(* All values of the variables in two successive states, and of the
+constants. *)
+let all_models =
+    List.map (function
+        | [x; y; x'; y'; c; d; e] ->
+            (List.map Semantics.constant [c; d; e],
+             world [| [x; y]; [x'; y'] |] 1 0)
+        | _ -> assert false) (tuples 7 universe)
+
+(* Two obligations with the same fingerprint are both valid, or none is. *)
+let fingerprints st =
+    let case = random_case st
+        ~level:2 ~depth:2 ~definitions:0 ~sequents:false ~visibility:Hidden in
+    let e = noprops (Sequent case.sq) in
+    (case, fun () ->
+        let e' = edit st e in
+        let sequent e =
+            match (Expr.Levels.recompute_level Deque.empty e).core with
+            | Sequent sq -> sq
+            | _ -> assert false in
+        let sq = sequent e and sq' = sequent e' in
+        let fingerprint sq = Backend.Fingerprints.fingerprint {
+            Proof.T.id = Some 1 ; obl = noprops sq ; fingerprint = None ;
+            kind = Ob_main } in
+        if fingerprint sq <> fingerprint sq' then Vacuous
+        else begin
+            let g = Meaning (fun _ _ -> raise (Unsupported "G")) in
+            let valid sq =
+                List.for_all (fun (constants, w) ->
+                    match constants with
+                    | [c; d; e] -> obligation_holds (intended case)
+                        [Semantics.variable 0; Semantics.variable 1; c; d; g; e]
+                        sq w
+                    | _ -> assert false) all_models in
+            if valid sq = valid sq' then Ok
+            else Wrong ("same fingerprint, but not both are valid:\n"
+                ^ show_sequent sq')
+        end)
+
 let properties = [
+    ("fingerprints", fingerprints);
     ("levels", levels);
     ("rigid expressions", rigid);
     ("state-level expressions", state_level);

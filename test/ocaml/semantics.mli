@@ -13,6 +13,9 @@ val show_value : value -> string
 (** The values of variables, bound identifiers and unknown functions. *)
 val universe : value list
 
+(** All lists of the given length of elements of the list. *)
+val tuples : int -> 'a list -> 'a list list
+
 (** A state: the values of the variables in scope, in the order of their
     declarations. *)
 type state = value list
