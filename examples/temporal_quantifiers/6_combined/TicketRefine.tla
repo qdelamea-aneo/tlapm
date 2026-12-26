@@ -22,74 +22,67 @@ Low(last)        == INSTANCE TicketLow
 High(used, next) == INSTANCE TicketHigh
 
 H == INSTANCE AuxHistory WITH
-       F <- LAMBDA u : {},
-       G <- LAMBDA u, w, h : IF w # -1 THEN h \cup {w} ELSE h
-P == INSTANCE AuxPredict WITH
-       Pi <- Nat,
-       C  <- LAMBDA u, w : u = -1 /\ w # -1,             \* a ticket is printed
-       P  <- LAMBDA i, u, w : w = i                      \* and it is i
+       Init   <- LAMBDA u : {},
+       Update <- LAMBDA u, w, h : IF w # -1 THEN h \cup {w} ELSE h
+P == INSTANCE AuxProphecy WITH
+       Values <- Nat,
+       Uses   <- LAMBDA u, w : u = -1 /\ w # -1,             \* a ticket is printed
+       Good   <- LAMBDA i, u, w : w = i                      \* and it is i
 
 nextBar(last, p) == IF x # -1 THEN -1 ELSE IF p > last THEN p ELSE last + 1
 --------------------------------------------------------------------------------
-LEMMA HistoryExists == \EE h : H!Hist(x, h)
-BY H!History, AAElim
+LEMMA HistoryExists == \EE h : H!History(x, h)
+BY H!HistoryExists, AAElim
 
 LEMMA ProphecyExists ==
-  ASSUME NEW VARIABLE last PROVE Low(last)!Spec => \EE p : P!Predict(x, p)
-<1>1. P!Possible(x) => \EE p : P!Predict(x, p)  BY P!Prediction, AAElim
-<1>2. [Low(last)!Next]_<<x, last>> => [x = -1 /\ x' # -1 => \E i \in Nat : x' = i]_x
-  BY DEF Low!Next, Low!Print, Low!Take, Low!Empty
-<1>3. Nat # {}  OBVIOUS
+  ASSUME NEW VARIABLE last PROVE Low(last)!Spec => \EE p : P!Prophecy(x, p)
+<1>1. P!Possible(x) => \EE p : P!Prophecy(x, p)  BY P!ProphecyExists, AAElim
+<1>2. [Low(last)!Next]_<<x, last>> => [P!PossibleNext(x)]_x
+  BY DEF P!PossibleNext, Low!Next, Low!Print, Low!Take, Low!Empty
+<1>3. P!PossibleInit  BY DEF P!PossibleInit
 <1>. QED BY <1>1, <1>2, <1>3, PTL DEF Low!Spec, P!Possible
 
 LEMMA Refinement ==
-  ASSUME NEW VARIABLE last, NEW VARIABLE h, NEW VARIABLE p,
-         NEW VARIABLE a, NEW VARIABLE n
-  PROVE  /\ Low(last)!Spec /\ H!Hist(x, h) /\ P!Predict(x, p)
-         /\ [](a = h) /\ [](n = nextBar(last, p))
-         => High(a, n)!Spec
+  ASSUME NEW VARIABLE last, NEW VARIABLE h, NEW VARIABLE p
+  PROVE  /\ Low(last)!Spec /\ H!History(x, h) /\ P!Prophecy(x, p)
+         => High(h, nextBar(last, p))!Spec
 <1>. DEFINE Inv == /\ x \in Nat \cup {-1} /\ last \in Nat \cup {-1}
                    /\ h \subseteq Nat /\ \A i \in h : i =< last
-<1>1. Low(last)!Init /\ h = {} => Inv
-  BY DEF Low!Init, Low!Empty
+<1>1. Low(last)!Init /\ H!HistoryInit(x, h) => Inv
+  BY DEF H!HistoryInit, Low!Init, Low!Empty
 <1>2. /\ Inv /\ [Low(last)!Next]_<<x, last>>
-      /\ [x' # x /\ h' = IF x' # -1 THEN h \cup {x'} ELSE h]_<<h, x>>
+      /\ [H!HistoryNext(x, h)]_<<h, x>>
       => Inv'
-  BY DEF Low!Next, Low!Print, Low!Take, Low!Empty
-<1>3. Low(last)!Init /\ h = {} /\ p \in Nat /\ a = h /\ n = nextBar(last, p)
-        => High(a, n)!Init
-  BY DEF Low!Init, High!Init, nextBar, Low!Empty, High!Empty
+  BY DEF H!HistoryNext, Low!Next, Low!Print, Low!Take, Low!Empty
+<1>3. Low(last)!Init /\ H!HistoryInit(x, h) /\ P!ProphecyInit(p)
+        => p \in Nat /\ High(h, nextBar(last, p))!Init
+  BY DEF H!HistoryInit, P!ProphecyInit, Low!Init, High!Init, nextBar, Low!Empty, High!Empty
 <1>4. /\ Inv /\ [Low(last)!Next]_<<x, last>>
-      /\ [x' # x /\ h' = IF x' # -1 THEN h \cup {x'} ELSE h]_<<h, x>>
-      /\ [/\ x' # x
-          /\ IF x = -1 /\ x' # -1 THEN x' = p /\ p' \in Nat ELSE p' = p]_<<p, x>>
-      /\ p \in Nat /\ a = h /\ n = nextBar(last, p) /\ (a = h)' /\ (n = nextBar(last, p))'
-      => [High(a, n)!Next]_<<x, a, n>>
-  BY DEF Low!Next, Low!Print, Low!Take, High!Next, High!Print, High!Take,
+      /\ [H!HistoryNext(x, h)]_<<h, x>>
+      /\ [P!ProphecyNext(x, p)]_<<p, x>>
+      /\ p \in Nat
+      => [High(h, nextBar(last, p))!Next]_<<x, h, nextBar(last, p)>>
+  BY DEF H!HistoryNext, P!ProphecyNext, Low!Next, Low!Print, Low!Take, High!Next, High!Print, High!Take,
          nextBar, Low!Empty, High!Empty
-<1>5. /\ p \in Nat
-      /\ [/\ x' # x
-          /\ IF x = -1 /\ x' # -1 THEN x' = p /\ p' \in Nat ELSE p' = p]_<<p, x>>
-      => (p \in Nat)'
-  OBVIOUS
+<1>5. p \in Nat /\ [P!ProphecyNext(x, p)]_<<p, x>> => (p \in Nat)'
+  BY DEF P!ProphecyNext
 <1>. HIDE DEF Inv
 <1>. QED BY <1>1, <1>2, <1>3, <1>4, <1>5, PTL
-         DEF Low!Spec, High!Spec, H!Hist, P!Predict
+         DEF Low!Spec, High!Spec, H!History, P!Prophecy
 --------------------------------------------------------------------------------
 THEOREM Implements ==
   (\EE last : Low(last)!Spec) => \EE used, next : High(used, next)!Spec
 <1>1. SUFFICES ASSUME NEW VARIABLE last, Low(last)!Spec
                PROVE  \EE used, next : High(used, next)!Spec
   BY EEElim
-<1>2. SUFFICES ASSUME NEW VARIABLE h, H!Hist(x, h)
+<1>2. SUFFICES ASSUME NEW VARIABLE h, H!History(x, h)
                PROVE  \EE used, next : High(used, next)!Spec
   BY HistoryExists, EEElim
-<1>3. \EE p : P!Predict(x, p)  BY <1>1, ProphecyExists, PTL
-<1>4. SUFFICES ASSUME NEW VARIABLE p, P!Predict(x, p)
+<1>3. \EE p : P!Prophecy(x, p)  BY <1>1, ProphecyExists, PTL
+<1>4. SUFFICES ASSUME NEW VARIABLE p, P!Prophecy(x, p)
                PROVE  \EE used, next : High(used, next)!Spec
   BY <1>3, EEElim
-<1>5. ASSUME NEW VARIABLE a, NEW VARIABLE n
-      PROVE  [](a = h) /\ [](n = nextBar(last, p)) => High(a, n)!Spec
+<1>5. High(h, nextBar(last, p))!Spec
   BY <1>1, <1>2, <1>4, Refinement, PTL
 <1>. QED BY <1>5, EEIntro
 ================================================================================

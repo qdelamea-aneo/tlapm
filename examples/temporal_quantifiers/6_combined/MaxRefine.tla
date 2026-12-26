@@ -24,8 +24,8 @@
 (* h and s are not added to the specification one after the other, as in the   *)
 (* papers.  The library says that they exist for ANY behavior of the visible   *)
 (* pair <<x, turn>>:                                                           *)
-(*     \EE h : H!Hist(vis, h)     h' = h, plus x when the server is on *)
-(*     \EE s : S!CountDown(vis, s)                                     *)
+(*     \EE h : H!History(vis, h)     h' = h, plus x when the server is on      *)
+(*     \EE s : S!After(vis, s)       s' = 1 when the server gets the turn      *)
 (* so each comes from a closed theorem, and they can be used in any order.     *)
 EXTENDS Integers, TLAPS
 CONSTANT Num
@@ -38,89 +38,85 @@ High(seen, stored) == INSTANCE MaxHigh
 vis == <<x, turn>>
 
 (* u and w are the values of <<x, turn>> before and after a step *)
-H == INSTANCE AuxHistoryT WITH
-       F <- LAMBDA u : {0},
-       G <- LAMBDA u, w, h : IF u[2] = "server" THEN h \cup {u[1]} ELSE h
-S == INSTANCE AuxStutterT WITH
-       K0 <- LAMBDA u : 0,
-       K  <- LAMBDA u, w : IF w[2] = "server" THEN 1 ELSE 0
+H == INSTANCE AuxHistory WITH
+       Init   <- LAMBDA u : {0},
+       Update <- LAMBDA u, w, h : IF u[2] = "server" THEN h \cup {u[1]} ELSE h
+S == INSTANCE AuxStuttering WITH
+       InitCount <- LAMBDA u : 0,
+       Count     <- LAMBDA u, w : IF w[2] = "server" THEN 1 ELSE 0
 
 (* The refinement mapping.  h gets x at the step Answer, one step later than   *)
 (* seen: between Store and Answer, seen is h with x.                           *)
-storedBar(s)  == turn = "server" /\ s = 0
+storedBar(s)  == <<turn, s>> = <<"server", 0>>
 seenBar(h, s) == IF storedBar(s) THEN h \cup {x} ELSE h
 --------------------------------------------------------------------------------
-LEMMA HistoryExists == \EE h : H!Hist(vis, h)
-BY H!History2, AAElim
+LEMMA HistoryExists == \EE h : H!History(vis, h)
+BY H!HistoryExists, AAElim
 
-LEMMA StutterExists == \EE s : S!CountDown(vis, s)
-<1>1. S!Counts(vis) => \EE s : S!CountDown(vis, s)
-  BY S!CountDownExists2, AAElim
-<1>2. S!Counts0(vis) /\ S!CountsA(vis)
-  BY DEF S!Counts0, S!CountsA
-<1>. QED BY <1>1, <1>2, PTL DEF S!Counts
+LEMMA StutterExists == \EE s : S!After(vis, s)
+<1>1. S!Countable(vis) => \EE s : S!After(vis, s)
+  BY S!AfterExists, AAElim
+<1>2. S!CountableInit(vis) /\ S!CountableNext(vis)
+  BY DEF S!CountableInit, S!CountableNext
+<1>. QED BY <1>1, <1>2, PTL DEF S!Countable
 
 LEMMA Refinement ==
-  ASSUME NEW VARIABLE m, NEW VARIABLE h, NEW VARIABLE s,
-         NEW VARIABLE a, NEW VARIABLE b
-  PROVE  /\ Low(m)!Spec /\ H!Hist(vis, h) /\ S!CountDown(vis, s)
-         /\ [](a = seenBar(h, s)) /\ [](b = storedBar(s))
-         => High(a, b)!Spec
+  ASSUME NEW VARIABLE m, NEW VARIABLE h, NEW VARIABLE s
+  PROVE  /\ Low(m)!Spec /\ H!History(vis, h) /\ S!After(vis, s)
+         => High(seenBar(h, s), storedBar(s))!Spec
 <1>. DEFINE Inv == /\ x \in Int /\ turn \in {"client", "server"}
                    /\ h \subseteq Int /\ m \in h /\ \A n \in h : n =< m
                    /\ s \in {0, 1} /\ (turn = "client" => s = 0)
-            Map == a = seenBar(h, s) /\ b = storedBar(s)
-<1>1. Low(m)!Init /\ h = {0} /\ s = 0 => Inv  BY DEF Low!Init
+<1>1. Low(m)!Init /\ H!HistoryInit(vis, h) /\ S!AfterInit(vis, s)
+        => Inv
+  BY DEF Low!Init, H!HistoryInit, S!AfterInit
 <1>2. /\ Inv /\ [Low(m)!Next]_<<x, turn, m>>
-      /\ [H!HistA(vis, h)]_<<h, vis>> /\ [S!AfterA(vis, s)]_<<s, vis>>
+      /\ [H!HistoryNext(vis, h)]_<<h, vis>> /\ [S!AfterNext(vis, s)]_<<s, vis>>
       => Inv'
-  BY NumInt DEF Low!Next, Low!Ask, Low!Answer, H!HistA, S!AfterA, vis
-<1>3. Low(m)!Init /\ h = {0} /\ s = 0 /\ Map => High(a, b)!Init
-  BY DEF Low!Init, High!Init, seenBar, storedBar
-<1>4. /\ Inv /\ [Low(m)!Next]_<<x, turn, m>> /\ Map /\ Map'
-      /\ [H!HistA(vis, h)]_<<h, vis>> /\ [S!AfterA(vis, s)]_<<s, vis>>
-      => [High(a, b)!Next]_<<x, turn, a, b>>
-  <2>1. SUFFICES ASSUME Inv, [Low(m)!Next]_<<x, turn, m>>, Map, Map',
-                        [H!HistA(vis, h)]_<<h, vis>>, [S!AfterA(vis, s)]_<<s, vis>>
-                 PROVE  [High(a, b)!Next]_<<x, turn, a, b>>
+  BY NumInt DEF Low!Next, Low!Ask, Low!Answer, H!HistoryNext, S!AfterNext, vis
+<1>3. Low(m)!Init /\ H!HistoryInit(vis, h) /\ S!AfterInit(vis, s)
+        => High(seenBar(h, s), storedBar(s))!Init
+  BY DEF Low!Init, High!Init, seenBar, storedBar, H!HistoryInit, S!AfterInit
+<1>4. /\ Inv /\ [Low(m)!Next]_<<x, turn, m>>
+      /\ [H!HistoryNext(vis, h)]_<<h, vis>> /\ [S!AfterNext(vis, s)]_<<s, vis>>
+      => [High(seenBar(h, s), storedBar(s))!Next]_<<x, turn, seenBar(h, s), storedBar(s)>>
+  <2>1. SUFFICES ASSUME Inv, [Low(m)!Next]_<<x, turn, m>>,
+                        [H!HistoryNext(vis, h)]_<<h, vis>>, [S!AfterNext(vis, s)]_<<s, vis>>
+                 PROVE  [High(seenBar(h, s), storedBar(s))!Next]_<<x, turn, seenBar(h, s), storedBar(s)>>
     OBVIOUS
   <2>2. CASE Low(m)!Ask                              \* Ask: seen, stored are unchanged
-    <3>1. High(a, b)!Ask
-      BY <2>1, <2>2 DEF Low!Ask, High!Ask, H!HistA, S!AfterA, vis, seenBar, storedBar
+    <3>1. High(seenBar(h, s), storedBar(s))!Ask
+      BY <2>1, <2>2 DEF Low!Ask, High!Ask, H!HistoryNext, S!AfterNext, vis, seenBar, storedBar
     <3>. QED BY <3>1 DEF High!Next
   <2>3. CASE Low(m)!Answer                           \* Answer: x' is the maximum of h, x
-    <3>1. High(a, b)!Answer
-      BY <2>1, <2>3 DEF Low!Answer, High!Answer, H!HistA, S!AfterA, vis, seenBar, storedBar
+    <3>1. High(seenBar(h, s), storedBar(s))!Answer
+      BY <2>1, <2>3 DEF Low!Answer, High!Answer, H!HistoryNext, S!AfterNext, vis, seenBar, storedBar
     <3>. QED BY <3>1 DEF High!Next
   <2>4. CASE UNCHANGED <<x, turn, m>>
     <3>1. CASE s' # s                                \* the inserted step is Store
-      <4>1. High(a, b)!Store
-        BY <2>1, <2>4, <3>1 DEF High!Store, H!HistA, S!AfterA, vis, seenBar, storedBar
+      <4>1. High(seenBar(h, s), storedBar(s))!Store
+        BY <2>1, <2>4, <3>1 DEF High!Store, H!HistoryNext, S!AfterNext, vis, seenBar, storedBar
       <4>. QED BY <4>1 DEF High!Next
     <3>2. CASE s' = s
-      BY <2>1, <2>4, <3>2 DEF H!HistA, vis, seenBar, storedBar
+      BY <2>1, <2>4, <3>2 DEF H!HistoryNext, vis, seenBar, storedBar
     <3>. QED BY <3>1, <3>2
   <2>. QED BY <2>1, <2>2, <2>3, <2>4 DEF Low!Next
-<1>5. H!Hist(vis, h) => h = {0} /\ [][H!HistA(vis, h)]_<<h, vis>>
-  BY PTL DEF H!Hist, H!HistA
-<1>6. S!CountDown(vis, s) => s = 0 /\ [][S!AfterA(vis, s)]_<<s, vis>>
-  BY PTL DEF S!CountDown, S!Start
 <1>. HIDE DEF Inv
-<1>. QED BY <1>1, <1>2, <1>3, <1>4, <1>5, <1>6, PTL DEF Low!Spec, High!Spec
+<1>. QED BY <1>1, <1>2, <1>3, <1>4, PTL
+         DEF Low!Spec, High!Spec, H!History, S!After
 --------------------------------------------------------------------------------
 THEOREM Implements ==
   (\EE m : Low(m)!Spec) => \EE seen, stored : High(seen, stored)!Spec
 <1>1. SUFFICES ASSUME NEW VARIABLE m, Low(m)!Spec
                PROVE  \EE seen, stored : High(seen, stored)!Spec
   BY EEElim
-<1>2. SUFFICES ASSUME NEW VARIABLE h, H!Hist(vis, h)
+<1>2. SUFFICES ASSUME NEW VARIABLE h, H!History(vis, h)
                PROVE  \EE seen, stored : High(seen, stored)!Spec
   BY HistoryExists, EEElim
-<1>3. SUFFICES ASSUME NEW VARIABLE s, S!CountDown(vis, s)
+<1>3. SUFFICES ASSUME NEW VARIABLE s, S!After(vis, s)
                PROVE  \EE seen, stored : High(seen, stored)!Spec
   BY StutterExists, EEElim
-<1>4. ASSUME NEW VARIABLE a, NEW VARIABLE b
-      PROVE  [](a = seenBar(h, s)) /\ [](b = storedBar(s)) => High(a, b)!Spec
+<1>4. High(seenBar(h, s), storedBar(s))!Spec
   BY <1>1, <1>2, <1>3, Refinement, PTL
 <1>. QED BY <1>4, EEIntro
 ================================================================================
