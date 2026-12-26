@@ -6,8 +6,9 @@ open Util.Coll
 open M_t
 
 
-(* module/save.ml *)
-val external_deps: mule_ Property.wrapped ->
-    Hs.t * Hs.t * mule Sm.t
-(* tlapm.ml *)
+(** The names of modules in a module that are not its submodules, and the
+    names of its submodules. *)
+val external_deps: mule_ Property.wrapped -> Hs.t * Hs.t
+
+(** The modules in the order of their dependencies, flattened. *)
 val schedule: modctx -> modctx * mule list

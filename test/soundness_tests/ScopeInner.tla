@@ -1,0 +1,3 @@
+---- MODULE ScopeInner ----
+P == TRUE
+====

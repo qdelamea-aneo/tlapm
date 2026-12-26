@@ -205,10 +205,9 @@ let complete_load ?clock ?root:(r="") mcx =
     clocking clock
     begin fun () ->
         let requested = ref Hs.empty in
-        (* suffices to compare to found modules by name.
-        `Module.Elab` will add submodules of extended modules to the
-        module context, before those are instantiated.
-        *)
+        (* The names of the submodules of all modules.  A name that is not a
+        file can be a submodule of an extended module; `M_elab` checks that
+        it is visible.  *)
         let found = ref Hs.empty in
         let mods = ref Deque.empty in
         Sm.iter (fun _ mule -> mods := Deque.snoc !mods mule) mcx;
@@ -217,17 +216,8 @@ let complete_load ?clock ?root:(r="") mcx =
             | None -> mcx
             | Some (mule, rest) ->
                 mods := rest;
-                let (eds, submodule_names, submodules) =
-                    M_dep.external_deps mule in
+                let (eds, submodule_names) = M_dep.external_deps mule in
                 found := Hs.union submodule_names !found;
-                let mcx = Sm.merge
-                    (fun k v1 v2 -> if v1 = None then v2 else v1)
-                    mcx submodules in
-                (*
-                print_string "\n--------\n";
-                Hs.iter (fun x -> print_string (x.core ^ "\n")) eds;
-                print_string "\n--------\n";
-                *)
                 let mcx = Hs.fold begin
                     fun ed mcx ->
                         (* let mn = ed in *)
@@ -250,12 +240,7 @@ let complete_load ?clock ?root:(r="") mcx =
                                     No corresponding source found either!"
                                     fnx.core;
                                 failwith "Module.Parser.load_module"
-                        (* else load it only if it is not already defined
-                        (either because a file already loaded, or
-                        because a submodule of
-                        the current module, or a submodule of
-                        a module already loaded)
-                        *)
+                        (* else load it only if it is not loaded already *)
                         else if (Sm.mem ed.core mcx) then mcx
                         else
                             try

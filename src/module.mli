@@ -84,9 +84,9 @@ module Gen : sig
 end
 
 module Flatten : sig
-  val flatten :
-    T.modctx -> T.mule -> Util.Coll.Ss.t ->
-      (T.mule_ Property.wrapped * Util.Coll.Ss.t)
+  type modules
+  val modules : T.modctx -> modules
+  val flatten : modules -> T.mule -> T.mule
 end
 
 module Elab : sig
@@ -103,7 +103,7 @@ module Dep : sig
   open Util.Coll
 
   val external_deps : T.mule_ Property.wrapped ->
-    Hs.t * Hs.t * T.mule Sm.t
+    Hs.t * Hs.t
   val schedule: T.modctx -> T.modctx * T.mule list
 end
 

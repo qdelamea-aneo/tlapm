@@ -72,6 +72,9 @@ class anon_sg = object (self: 'self)
   inherit [string list] Visit.map
         as super
 
+  method find_name cx name =
+    Deque.find ~backwards:true cx (hyp_is_named name)
+
   method expr scx e =
     match e.core with
     | Bang (
@@ -91,10 +94,7 @@ class anon_sg = object (self: 'self)
                 sels
                 is_inst =
             begin
-            let hyp = Deque.find
-                ~backwards:true
-                (snd scx)
-                (hyp_is_named pfx) in
+            let hyp = self#find_name (snd scx) pfx in
             match hyp with
             | None -> begin
                 match sels with
@@ -202,8 +202,7 @@ class anon_sg = object (self: 'self)
             begin
                 let args = List.map (self#expr scx) args in
                 let cx = snd scx in
-                let name_test = hyp_is_named name in
-                let pair = Deque.find ~backwards:true cx name_test in
+                let pair = self#find_name cx name in
                 match pair with  (* Replace operator application with the
                     de Bruijn index of the operator.
                     Defined operators are not expanded. *)
@@ -277,7 +276,7 @@ class anon_sg = object (self: 'self)
   method pform scx pf = match pf.core with
     | Nlabel (l, ns) ->
         let xs = List.map begin
-          fun n -> match Deque.find ~backwards:true (snd scx) (hyp_is_named n.core) with
+          fun n -> match self#find_name (snd scx) n.core with
             | None ->
                 Util.eprintf ~at:pf "Identifier \"%s\" in label parameters not found" n.core ;
                 Errors.set pf (Printf.sprintf "Identifier \"%s\" in label parameters not found" n.core);

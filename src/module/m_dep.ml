@@ -13,15 +13,16 @@ open Expr.T
 open M_t
 
 
-(* let debug = Printf.eprintf *)
-
-
+(* The names of modules in `m` that are not submodules of `m`, and the names
+of all submodules of `m`.  A submodule is visible after its text, in the
+modules that contain it.  The other names are modules that are files, or
+submodules of the modules that `m` extends. *)
 let external_deps m =
   let deps = ref Hs.empty in
-  let instances = ref Hs.empty in
-  let locals = ref Hs.empty in
-  let submodules = ref Sm.empty in
-  let mapper = object (self : 'self)
+  let submodules = ref Hs.empty in
+  let depend visible (name : Util.hint) =
+    if not (Hs.mem name visible) then deps := Hs.add name !deps in
+  let mapper visible = object (self : 'self)
     inherit [unit] Proof.Visit.iter_concrete as super
     method defn scx df = begin match df.core with
       | Recursive (_, _) -> ()
@@ -30,47 +31,45 @@ let external_deps m =
       | Bpragma (_,e,l) ->
           self#expr scx e
       | Instance (_, ins) ->
-          deps := Hs.add (ins.inst_mod @@ df) !deps;
-          instances := Hs.add (ins.inst_mod @@ df) !instances;
+          depend visible (ins.inst_mod @@ df);
           List.iter begin
             fun (_, e) -> self#expr scx e
           end ins.inst_sub
     end; super#defn scx df
   end in
-  let rec visit mu = match mu.core with
+  let rec visit visible mu = match mu.core with
     | Submod subm ->
         let m = subm.core in
-        locals := Hs.add m.name !locals;
-        submodules := Sm.add m.name.core subm !submodules;
-        List.iter (fun s -> deps := Hs.add s !deps) subm.core.extendees;
-        List.iter visit m.body
+        List.iter (depend visible) m.extendees;
+        ignore (List.fold_left visit visible m.body);
+        submodules := Hs.add m.name !submodules;
+        Hs.add m.name visible
     | Anoninst (ins, _) ->
-        ignore (mapper#defn ((), Deque.empty)
-                  (Instance ("_" @@ mu, ins) @@ mu))
+        ignore ((mapper visible)#defn ((), Deque.empty)
+                  (Instance ("_" @@ mu, ins) @@ mu));
+        visible
     | _ ->
         List.iter begin
-          fun h -> ignore (mapper#hyp ((), Deque.empty) h)
+          fun h -> ignore ((mapper visible)#hyp ((), Deque.empty) h)
         end (hyps_of_modunit mu);
         (* a DEFINE step can contain an INSTANCE *)
         begin match mu.core with
-          | Theorem (_, _, _, prf, _, _) -> mapper#proof ((), Deque.empty) prf
+          | Theorem (_, _, _, prf, _, _) ->
+              (mapper visible)#proof ((), Deque.empty) prf
           | _ -> ()
-        end
+        end;
+        visible
   in
-  List.iter visit m.core.body;
-  deps := Hs.diff !deps !locals;
-  List.iter (fun s -> deps := Hs.add s !deps) m.core.extendees;
-  !deps, !locals, !submodules
+  ignore (List.fold_left visit Hs.empty m.core.body);
+  List.iter (depend Hs.empty) m.core.extendees;
+  !deps, !submodules
 
 (**
  @param mcx Sm (StringMap) of mule_ wrapped *)
 let schedule mcx =
 
   (* computes the dependency order between modules*)
-  let moddeps = Sm.fold begin
-    fun key modul accum ->
-      Sm.add key (let (e, _, _) = (external_deps modul) in e) accum
-  end mcx Sm.empty in
+  let moddeps = Sm.map (fun modul -> fst (external_deps modul)) mcx in
   let seen = ref Hs.empty in
   let order = ref [] in
   let rec spin mn m =
@@ -79,23 +78,26 @@ let schedule mcx =
       seen := Hs.add mn !seen;
       Hs.iter begin
         fun dep ->
-          spin dep.core (Sm.find dep.core mcx);
+          match Sm.find_opt dep.core mcx with
+          | Some m -> spin dep.core m
+          (* a submodule of an extended module, which comes before `m`; if
+          there is no such module, then `M_elab` reports it *)
+          | None -> ()
       end (Sm.find mn.core moddeps);
       order := m :: !order
     end
   in
   Sm.iter spin mcx;
-  let order = List.rev !order in
-  let (mc, order) = List.fold_left begin
-    fun (mc, order) m ->
-      let m = match m.core.stage with
+  let modules = M_flatten.modules mcx in
+  let order = List.rev_map begin
+    fun m ->
+      match m.core.stage with
         | Special | Flat | Final _ -> m
-        | Parsed -> fst (M_flatten.flatten mcx m Ss.empty)
-      in
-      let mc = Sm.add m.core.name.core m mc in
-      (mc, m :: order)
-  end (Sm.empty, []) order in
-  let order = List.rev order in
+        | Parsed -> M_flatten.flatten modules m
+  end !order in
+  let mc = List.fold_left begin
+    fun mc m -> Sm.add m.core.name.core m mc
+  end Sm.empty order in
   (mc, order)
 
 
@@ -164,6 +166,6 @@ let%test_module _ = (module struct
     let test_case = create_test_case  test_case_list in
       Hs.exists
         (fun x -> x.core = "TLC")
-        (let (e, _, _) = (external_deps (Sm.find "a" test_case)) in e)
+        (fst (external_deps (Sm.find "a" test_case)))
 
 end)

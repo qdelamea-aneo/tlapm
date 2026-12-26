@@ -137,20 +137,25 @@ let module_parameters (tla_module: M_t.mule):
       scan StringSet.empty tla_module.core.body
 
 
+(* The names that are visible in the unit that is elaborated, see `M_scope`. *)
+type scope = {
+  find_module : string -> M_t.mule option;
+  find_name : Expr.T.ctx -> string -> (int * Expr.T.hyp) option;
+}
+
+
 let find_instantiated_module
         (instance: Expr.T.instance wrapped)
-        (mcx: M_t.modctx):
+        (scope: scope):
             M_t.mule =
     let module_name = instance.core.inst_mod in
-    let found_module = StringMap.mem module_name mcx in
-    if not found_module then begin
+    match scope.find_module module_name with
+    | Some tla_module -> tla_module
+    | None ->
         Errors.err ~at:instance
             "Module %S not found"
             module_name;
         failwith "Module.Elab.is_instance_of_module"
-    end else
-        let tla_module = StringMap.find module_name mcx in
-        tla_module
 
 
 let instance_substitution_to_map
@@ -184,6 +189,29 @@ let assert_instance_substitutes_declared_identifiers
     HintMap.iter check substitution_map
 
 
+(* A submodule can extend a module that an enclosing module extends too.  Then
+the constants and variables of this module are not parameters of the submodule,
+but declarations of its context, and they stay what they are.  SANY writes
+`x <- x` for them.  The instance without these substitutions; `cx` is its
+context. *)
+let without_enclosing_declarations
+        anon cx (tla_module: M_t.mule) parameters
+        (instance: Expr.T.instance wrapped) =
+    let is_enclosing (nm, e) =
+        not (StringSet.mem nm.core parameters) &&
+        match (anon#expr ([], cx) e).core with
+        | Ix n when Deque.size cx - n < tla_module.core.defdepth ->
+            begin match Deque.nth ~backwards:true cx (n - 1) with
+            | Some ({core = Flex _ | Fresh _} as h) -> hyp_name h = nm.core
+            | _ -> false
+            end
+        | _ -> false
+    in
+    let inst_sub = List.filter
+        (fun sub -> not (is_enclosing sub)) instance.core.inst_sub in
+    { instance.core with inst_sub } @@ instance
+
+
 let extend_context
         (cx: Expr.T.ctx)
         (instance_args: hints):
@@ -206,14 +234,14 @@ let complete_with_statement_params
         inst
         substitution_map
         (module_parameters: StringSet.t)
-        cx
+        find_name
             =
     (* Complete the substitution with the missing parameters *)
     let f s subst =
         if HintMap.mem (s @@ inst) subst then
             subst
         else
-            match Deque.find cx (Expr.Anon.hyp_is_named s) with
+            match find_name s with
             | None ->
                 Errors.err ~at:inst "%s" (
                     "Required parameter " ^ s ^ " for module " ^
@@ -712,17 +740,20 @@ occurs. *)
 
 let instantiate
         anon
-        (mcx: M_t.modctx)
+        (scope: scope)
         cx
         (instance: Expr.T.instance wrapped)
         ~local
         ~iname =
-    let tla_module = find_instantiated_module instance mcx in
+    let tla_module = find_instantiated_module instance scope in
         let module_name = instance.core.inst_mod in
         (* let mule = tla_module in *)
-        let inst = instance in
     (* compute the substitution *)
     let module_parameters = module_parameters tla_module in
+    let cx = extend_context cx instance.core.inst_args in
+    let instance = without_enclosing_declarations
+        anon cx tla_module module_parameters instance in
+    let inst = instance in
         (* let mule_params = module_parameters in *)
     let substitution_map = instance_substitution_to_map instance in
         (* let subst = substitution_map in *)
@@ -730,10 +761,9 @@ let instantiate
         substitution_map
         module_parameters
         module_name;
-    let cx = extend_context cx inst.core.inst_args in
     let subst = complete_with_statement_params
                     instance substitution_map
-                    module_parameters cx in
+                    module_parameters (scope.find_name cx) in
     let subst = anonymize_substitution anon cx subst in
     (* bring mule body to here *)
     let cx_shift = Deque.size cx - tla_module.core.defdepth in
@@ -777,41 +807,23 @@ de Bruijn indices).
 let anon = object (self : 'self)
   inherit Proof.Anon.anon as super
 
-  val mutable __mcx : modctx = StringMap.empty
+  val mutable scope : scope = {
+    find_module = (fun _ -> None) ;
+    find_name = Expr.Anon.anon#find_name
+  }
 
-  method mexpr mcx scx e =
-    __mcx <- mcx ;
-    self#expr scx e
+  (* To be called before the methods below are applied to a unit. *)
+  method enter s = scope <- s
 
-  method mdefn mcx scx df =
-    __mcx <- mcx ;
-    self#defn scx df
+  method scope = scope
 
-  method mproof mcx scx prf =
-    __mcx <- mcx ;
-    self#proof scx prf
-
-  method musable mcx scx us =
-    __mcx <- mcx ;
-    self#usable scx us
-
-  method mhyp mcx scx hyp =
-    __mcx <- mcx ;
-    self#hyp scx hyp
-
-  method msequent mcx scx sq =
-    __mcx <- mcx ;
-    self#sequent scx sq
+  method find_name cx name = scope.find_name cx name
 
   method defns scx dfs =
     match dfs with
     | {core = Instance (nm, inst)} as df :: dfs ->
-        if not (StringMap.mem inst.inst_mod __mcx) then begin
-          Errors.err ~at:df "Module %S unknown\n%!" inst.inst_mod;
-          failwith "Module.Elab.anon#defns"
-        end;
         let submus =
-          instantiate self __mcx (snd scx) (inst @@ df) ~local:Local ~iname:nm
+          instantiate self scope (snd scx) (inst @@ df) ~local:Local ~iname:nm
         in
         let rec make_defs sofar = function
           | [] -> List.rev sofar
@@ -859,23 +871,137 @@ end
 
 (******************************************************************************)
 
-let assert_module_exists name mcx mu =
-    if not (StringMap.mem name mcx) then begin
-      Errors.err ~at:mu "Module %S unknown\n%!" name;
-      failwith "Module.Elab.normalize";
-    end
+(* What has been declared and defined so far, in the module that is elaborated
+and in the modules that contain it: the positions in the context, and the
+submodules. *)
+type known = {
+  names : int M_scope.names;
+  submodules : mule M_scope.names;
+}
 
 
-(* is_anon = false => not yet anonymised *)
+let ambiguous ~at what name =
+    Errors.err ~at
+        "The name %s is ambiguous: two of the extended modules contain \
+         different %s with this name." name what;
+    failwith "Module.Elab: ambiguous name"
+
+
+(* The hypothesis at a position of the context, as it is at the end. *)
+let hyp_at cx position =
+    let index = Deque.size cx - position in
+    let hyp = Option.get (Deque.nth ~backwards:true cx (index - 1)) in
+    app_hyp (shift index) hyp
+
+
+(* Whether two positions of the context have the same meaning. *)
+let same_meaning cx p q =
+    p = q ||
+    match (hyp_at cx p).core, (hyp_at cx q).core with
+    | Defn (d, _, _, _), Defn (e, _, _, _) -> Expr.Eq.defn d e
+    | _ -> false
+
+
+(* The scope of the unit `mu`, which is written in the module `origin` and
+elaborated in the context `cx` of the module. *)
+let scope_of mcx known (origin: M_scope.origin) cx mu =
+    let find_module name =
+        match M_scope.visible known.submodules origin name with
+        | [] -> StringMap.find_opt name mcx
+        | [m] -> Some m
+        | _ -> ambiguous ~at:mu "submodules" name
+    in
+    let base = Deque.size cx in
+    let find_name scx name =
+        let size = Deque.size scx in
+        (* What the unit itself declares comes first: bound identifiers,
+        assumptions, steps of the proof. *)
+        let depth = ref 0 in
+        let found = Deque.find ~backwards:true scx (fun h ->
+            incr depth ;
+            !depth > size - base || Expr.Anon.hyp_is_named name h) in
+        match found with
+        | Some (depth, _) when depth < size - base -> found
+        | _ ->
+            let positions = M_scope.visible known.names origin name in
+            match List.rev positions with
+            | [] -> None
+            | p :: others ->
+                if not (List.for_all (same_meaning cx p) others) then
+                    ambiguous ~at:mu "declarations or definitions" name ;
+                let depth = size - 1 - p in
+                Some (depth,
+                      Option.get (Deque.nth ~backwards:true scx depth))
+    in
+    { find_module ; find_name }
+
+
+(* `known` with what the hypotheses `hyps` declare, which are added to a
+context of size `size`. *)
+let declare known origin ~exported size hyps =
+    let add (names, position) h =
+        let names = match h.core with
+            | Fresh (nm, _, _, _) | Flex nm
+            | Defn ({core = Operator (nm, _) | Instance (nm, _)
+                          | Bpragma (nm, _, _) | Recursive (nm, _)}, _, _, _) ->
+                M_scope.add names origin ~exported nm.core position
+            | Fact _ | FreshTuply _ -> names
+        in
+        (names, position + 1)
+    in
+    let (names, _) = List.fold_left add (known.names, size) hyps in
+    { known with names }
+
+
+(* Several modules that are extended, or a module and one that it extends, can
+declare the same constant or variable.  This is one declaration.  The position
+of the first one, if there is one in the context `cx` of a module whose
+enclosing modules have the context `outer`. *)
+let earlier_declaration known ~outer cx decl =
+    let nm = hyp_name decl in
+    let same position =
+        position >= Deque.size outer &&
+        match (hyp_at cx position).core, decl.core with
+        | Flex _, Flex _ -> true
+        | Fresh (_, shp, Constant, Unbounded),
+          Fresh (_, shp', Constant, Unbounded) when shp = shp' -> true
+        | (Flex _ | Fresh _), _ ->
+            Errors.err ~at:decl
+                "%s is declared twice, and the two declarations are \
+                 different." nm;
+            failwith "Module.Elab: different declarations"
+        | _ -> false
+    in
+    List.find_opt same (M_scope.all known.names nm)
+
+
+(* The units that a module contains, and those that come from an instance.
+What an instance adds has been anonymized; the flag says whether the instance
+exports it. *)
+type source = Written | Instantiated of bool
+
+
 let rec normalize mcx cx m =
+    let origin = M_scope.root m.core.name.core in
+    let known = { names = M_scope.empty ; submodules = M_scope.empty } in
+    let (m, summ) = normalize_in mcx known origin cx m in
+    (StringMap.add m.core.name.core m mcx, m, summ)
+
+
+(* `origin` is that of the units that do not say it, see `M_scope`. *)
+and normalize_in mcx known origin cx m =
   let origbody = m.core.body in
   let prefix = ref Deque.empty in
   let emit mu = prefix := Deque.snoc !prefix mu in
   let gencx = cx in
-  let rec spin mcx cx = function
+  let rec spin known cx = function
     | [] -> cx
-    | (mu, is_anon) :: mus ->
+    | (mu, source) :: mus ->
       begin
+        let origin =
+            Option.default origin (query mu M_scope.origin_prop) in
+        let scope = scope_of mcx known origin cx mu in
+        anon#enter scope ;
         let print cx mu s =
             let hs = hyps_of_modunit mu in
             let pr_mu ff =
@@ -888,19 +1014,24 @@ let rec normalize mcx cx m =
                          "((%s)) modunit = %thyps = %t@." s
                          pr_mu pr_seq
             in
-        let continue mcx cx mu s =
+        let exported = match mu.core, source with
+            | Definition (_, _, _, ex), _ -> ex <> Local
+            | _, Written -> true
+            | _, Instantiated exported -> exported
+        in
+        let continue known cx mu s =
             emit mu;
             print cx mu s;
-            let cx = Deque.append_list cx (hyps_of_modunit mu) in
-            spin mcx cx mus
+            let hyps = hyps_of_modunit mu in
+            let known =
+                declare known origin ~exported (Deque.size cx) hyps in
+            spin known (Deque.append_list cx hyps) mus
         in
         let const_visitor =
             object inherit Expr.Constness.const_visitor end in
         let redundant nm = match nm with
             | None -> false
-            | Some nm ->
-                let what = Expr.Anon.hyp_is_named nm.core in
-                Deque.find cx what != None
+            | Some nm -> M_scope.own known.names origin nm.core <> None
         in
         let map_proof cx nm sq pf mu m = begin
         (* add a definition for the theorem if it is named,
@@ -936,7 +1067,7 @@ let rec normalize mcx cx m =
                     (exprify_sequent sq @@ mu)
                     (Proof.Fmt.pp_print_proof (cx, Ctx.dot))
                     pf;
-            let pf = anon#mproof mcx ([], cx) pf in
+            let pf = anon#proof ([], cx) pf in
             (* comment this condition check to generate proofs for
             all modules, including submodules, even when the parser
             marks submodules as not important.
@@ -947,78 +1078,98 @@ let rec normalize mcx cx m =
                 pf
             end
             in
-        let create_instance inst mcx cx mu ~local ~iname =
-            assert_module_exists inst.inst_mod mcx mu;
+        let create_instance inst cx mu ~local ~iname =
             Util.eprintf ~debug:"inst" ~at:mu
                 "Instantiating: %t@."
                 (fun ff -> ignore (M_fmt.pp_print_modunit (cx, Ctx.dot) ff mu));
             let submus =
-                instantiate anon mcx cx (inst @@ mu)
+                instantiate anon scope cx (inst @@ mu)
                     ~local:local ~iname:iname in
             (* iterate over the list of statements introduced by `INSTANCE`,
             concatenated with the remaining module units (the list `mus`).
             *)
-            let is_anon = true in
-            let same x = (x, is_anon) in
-            let submus = List.map same submus in
-            spin mcx cx (submus @ mus)
+            let from_instance x =
+                (assign x M_scope.origin_prop origin,
+                 Instantiated (local <> Local)) in
+            let submus = List.map from_instance submus in
+            spin known cx (submus @ mus)
             in
         match mu.core with
         | Anoninst (inst, loc) ->
-            create_instance inst mcx cx mu ~local:loc ~iname:("" @@ mu)
+            create_instance inst cx mu ~local:loc ~iname:("" @@ mu)
         | Definition ({core = Instance (nm, inst)}, _, _, ex) ->
-            create_instance inst mcx cx mu ~local:ex ~iname:nm
+            create_instance inst cx mu ~local:ex ~iname:nm
         | Definition ({core = Operator (nm, _)} as df, wd, vis, ex)
             (* treat pragma definitions as usual operator definitions *)
         | Definition ({core = Bpragma (nm, _, _)} as df, wd, vis, ex) ->
           begin
-            let df =
-                if is_anon then df else anon#mdefn mcx ([], cx) df in
+            let df = match source with
+                | Instantiated _ -> df
+                | Written -> anon#defn ([], cx) df in
             let df = const_visitor#defn ((), cx) df in
             let mu = Definition (df, wd, vis, ex) @@ mu in
             (* merge identical operator definitions *)
+            let size = Deque.size cx in
             let h = Defn (df, wd, vis, ex) @@ mu in
-            match Deque.find ~backwards:true cx
-                             (Expr.Anon.hyp_is_named nm.core) with
-            | Some (x, ({core = Defn (d, _, _, _)} as oh)) ->
-                let oh = app_hyp (shift (x + 1)) oh in
-                let eq =
-                  match d.core with
-                  | Recursive _ -> true
-                  | _ -> Expr.Eq.hyp oh h
-                in
-                if eq then begin
-                  let mus,flags = List.split mus in
-                  let (_, mus) =
-                    M_subst.app_modunits (scons (Ix (x + 1) @@ h) (shift 0)) (mus) in
-                  let mus = List.combine mus flags in
-                    spin mcx cx mus
-                end else begin
-                  continue mcx cx mu "Definition1"
-                end
-            | _ ->
-                continue mcx cx mu "Definition2"
+            let same position = match (hyp_at cx position).core with
+                | Defn ({core = Recursive _}, _, _, _) ->
+                    M_scope.own known.names origin nm.core = Some position
+                | _ -> Expr.Eq.hyp (hyp_at cx position) h
+            in
+            match List.find_opt same (M_scope.all known.names nm.core) with
+            | Some position ->
+                let names = M_scope.add known.names origin ~exported
+                    nm.core position in
+                let known = { known with names } in
+                let mus, sources = List.split mus in
+                let ix = Ix (size - position) @@ h in
+                let (_, mus) =
+                    M_subst.app_modunits (scons ix (shift 0)) mus in
+                spin known cx (List.combine mus sources)
+            | None ->
+                continue known cx mu "Definition"
           end
         | Recursives _
-        | Definition ({core = Recursive _}, _, _, _)
+        | Definition ({core = Recursive _}, _, _, _) ->
             (* FIXME eliminate redundant definitions here too *)
+            continue known cx mu "Recursives"
         | Constants _
-        | Variables _ -> continue mcx cx mu "Variables"
-        | Axiom (nm, e) ->
-            if redundant nm then begin
-              spin mcx cx mus
-            end else begin
-              let e = anon#mexpr mcx ([], cx) e in
-              let e = const_visitor#expr ((), cx) e in
-              (* an assumption holds at all times, so it must be constant *)
-              if Expr.Levels.get_level (Expr.Levels.compute_level cx e) > 0
-              then begin
-                Errors.err ~at:e "Assumptions must be level 0 (Constant).";
-                failwith "Module.Elab.normalize"
-              end;
-              let mu = Axiom (nm, e) @@ mu in
-              continue mcx cx mu "Axiom"
+        | Variables _ ->
+            (* the declarations that the context does not contain yet *)
+            let (known, keep) = List.fold_left (fun (known, keep) decl ->
+                match earlier_declaration known ~outer:gencx cx decl with
+                | None -> (known, true :: keep)
+                | Some position ->
+                    let names = M_scope.add known.names origin ~exported
+                        (hyp_name decl) position in
+                    ({ known with names }, false :: keep))
+                (known, []) (hyps_of_modunit mu) in
+            let keep = List.rev keep in
+            let select xs = List.concat (List.map2 (fun keep x ->
+                if keep then [x] else []) keep xs) in
+            begin match mu.core with
+            | Constants cs when List.mem false keep ->
+                let cs = select cs in
+                if cs = [] then spin known cx mus
+                else continue known cx (Constants cs @@ mu) "Constants"
+            | Variables vs when List.mem false keep ->
+                let vs = select vs in
+                if vs = [] then spin known cx mus
+                else continue known cx (Variables vs @@ mu) "Variables"
+            | _ -> continue known cx mu "Declarations"
             end
+        | Axiom (nm, e) ->
+            let e = anon#expr ([], cx) e in
+            let e = const_visitor#expr ((), cx) e in
+            (* an assumption holds at all times, so it must be constant *)
+            if Expr.Levels.get_level (Expr.Levels.compute_level cx e) > 0
+            then begin
+              Errors.err ~at:e "Assumptions must be level 0 (Constant).";
+              failwith "Module.Elab.normalize"
+            end;
+            (* An assumption is never dropped, even if its name is known:
+            theorems can depend on it. *)
+            continue known cx (Axiom (nm, e) @@ mu) "Axiom"
         | Theorem (nm, sq, naxs, pf, pf_orig, summ) ->
             let (nm, pf, pf_orig) =
               if redundant nm then begin
@@ -1031,23 +1182,29 @@ let rec normalize mcx cx m =
               end else (nm, pf, pf_orig)
             in
             begin
-              let (_, sq) = anon#msequent mcx ([], cx) sq in
+              let (_, sq) = anon#sequent ([], cx) sq in
               let (_, sq) = const_visitor#sequent ((),cx) sq in
               let pf = map_proof cx nm sq pf mu m in
               let mu = Theorem (nm, sq, naxs, pf, pf_orig, summ) @@ mu in
-              continue mcx cx mu "Theorem"
+              continue known cx mu "Theorem"
             end
         | Mutate (uh, us) ->
-            let us = anon#musable mcx ([], cx) us in
+            let us = anon#usable ([], cx) us in
             let mu = Mutate (uh, us) @@ mu in
-            continue mcx cx mu "Mutate"
+            continue known cx mu "Mutate"
         | Submod m ->
-            let (mcx, m, _) = normalize mcx cx m in
-            let mu = Submod m @@ mu in
-            continue mcx cx mu "Submod"
+            let name = m.core.name.core in
+            let inner = {
+                M_scope.id = M_scope.submodule_id origin.id name;
+                extends = []; parent = Some origin} in
+            let (m, _) = normalize_in mcx known inner cx m in
+            let submodules = M_scope.add known.submodules origin
+                ~exported:true name m in
+            let known = { known with submodules } in
+            continue known cx (Submod m @@ mu) "Submod"
         end
   in
-  let _cx = spin mcx cx (List.map (fun x -> x, false) m.core.body) in
+  let _cx = spin known cx (List.map (fun x -> x, Written) m.core.body) in
     Util.eprintf ~debug:"noprinting" "%a"
         (fun fmt cx -> ignore (
             Expr.Fmt.pp_print_sequent (Deque.empty, Ctx.dot) fmt cx))
@@ -1089,6 +1246,4 @@ let rec normalize mcx cx m =
     | Final _ ->
         Errors.bug ~at:m "Elaborating a final module"
   in
-  let m = { m.core with defdepth = Deque.size gencx } @@ m in
-  let mcx = StringMap.add m.core.name.core m mcx in
-  (mcx, m, summ)
+  ({ m.core with defdepth = Deque.size gencx } @@ m, summ)
