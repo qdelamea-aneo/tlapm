@@ -54,7 +54,7 @@ Le travail a été découpé en six phases : environnement, étude (cinq notes d
 | `test/soundness_tests`, tests de rejet | 28/28 | 28/28 |
 | Contrôle « échoue au bon endroit pour la bonne raison » (tests des règles) | 136/136 | non exécuté |
 
-« Conforme » veut dire que le théorème faux n'est pas prouvé, à une exception près : `trailing_identifier`, un défaut du parseur par défaut, reste prouvé et reste marqué comme tel. La suite amont marquait dix théorèmes faux « bug connu, toujours prouvé » ; les neuf autres ne le sont plus **[mesuré]**. Les 35 marques équivalentes de `test/fast` sont inchangées.
+« Conforme » veut dire que le théorème faux n'est pas prouvé, à une exception près au moment de cette mesure : `trailing_identifier`, un défaut du parseur par défaut. Il est corrigé depuis : un identificateur de trop est maintenant une erreur de syntaxe. La suite amont marquait dix théorèmes faux « bug connu, toujours prouvé » ; aucun ne l'est plus **[mesuré]**. Les 35 marques équivalentes de `test/fast` sont inchangées.
 
 ## 3. Théorie : la sémantique est fixée, les règles ne sont pas dans les textes
 
