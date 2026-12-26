@@ -46,7 +46,9 @@ An auxiliary variable must never forbid a step, but here `h_turn` does. When pro
 process 2 can never give back the lock. Yet:
 
 - all 279 obligations of the published proofs are still proved, `SpecHS => P!Spec` included;
-- TLC finds no error in the published model, and even the number of distinct states is the same, 28.
+- TLC finds no error in the published model when its check of deadlocks is off (`CHECK_DEADLOCK FALSE`), and even the
+  number of distinct states is the same, 28. With this check, which is on by default, TLC reports that process 2 is
+  blocked at `l2`.
 
 `LockHSBad` was made for this directory. The published `LockHS` does not have this defect, as the next theorem shows.
 
