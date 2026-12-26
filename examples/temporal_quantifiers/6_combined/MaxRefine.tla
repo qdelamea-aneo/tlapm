@@ -1,5 +1,5 @@
 ------------------------------- MODULE MaxRefine -------------------------------
-(* EXAMPLE 1.  A history variable and a stuttering variable in one proof.      *)
+(* A history variable and a stuttering variable in one proof.                  *)
 (*                                                                             *)
 (*     (\EE m : Low(m)!Spec)  =>  \EE seen, stored : High(seen, stored)!Spec   *)
 (*                                                                             *)
@@ -18,7 +18,7 @@
 (*     then 0, before x and turn may change again.                             *)
 (*                                                                             *)
 (* Neither is enough alone: h inserts no step, and s remembers nothing.  See   *)
-(* NegMax.tla for the two failed proofs, and nomap_max.py for an exhaustive    *)
+(* NegMax for the two failed proofs, and search/nomap_max.py for an exhaustive *)
 (* search that finds no refinement mapping with only one of the two.           *)
 (*                                                                             *)
 (* h and s are not added to the specification one after the other, as in the   *)
@@ -37,7 +37,7 @@ High(seen, stored) == INSTANCE MaxHigh
 
 vis == <<x, turn>>
 
-(* u and w are the values of <<x, turn>> before and after a step *)
+(* u and w are the values of <<x, turn>> before and after a step               *)
 H == INSTANCE AuxHistory WITH
        Init   <- LAMBDA u : {0},
        Update <- LAMBDA u, w, h : IF u[2] = "server" THEN h \cup {u[1]} ELSE h

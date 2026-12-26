@@ -1,5 +1,5 @@
 ---------------------------- MODULE NegStutterSet ----------------------------
-(* Negative controls for the library module AuxStutterSet: both theorems of  *)
+(* Negative controls for the library module AuxStutterSet: both theorems of   *)
 (* this module are FALSE.                                                     *)
 (*   InfiniteSet   an infinite set cannot be emptied one element at a time.   *)
 (*   NotEmptied    x changes only when q is empty, not at any time.           *)

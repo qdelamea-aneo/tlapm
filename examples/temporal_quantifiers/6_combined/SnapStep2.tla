@@ -1,6 +1,6 @@
 ------------------------------- MODULE SnapStep2 -------------------------------
-(* EXAMPLE 3, second half.  SnapLate implements SnapSpec: PROPHECY ARRAY and   *)
-(* STUTTERING variable.                                                        *)
+(* The snapshot, second half.  SnapLate implements SnapSpec, by a PROPHECY     *)
+(* ARRAY and a STUTTERING variable.                                            *)
 (*                                                                             *)
 (*    (\EE mem, seen, todo : Late(mem, seen, todo)!Spec)                       *)
 (*          =>  \EE mem, out, todo : Lin(mem, out, todo)!Spec                  *)
@@ -43,7 +43,7 @@ P == INSTANCE AuxProphecyArray WITH    \* a, b: values of <<rd, seen>>
        Uses   <- LAMBDA i, a, b : a[2][i] # << >> /\ b[2][i] = << >>,
        Good   <- LAMBDA i, k, a, b : k \in 1..Len(a[2][i]) /\ b[1][i] = a[2][i][k]
 
-(* The value that the read i will return is in seen[i] already *)
+(* The value that the read i will return is in seen[i] already                 *)
 Known(s, p, i) == s[i] # << >> /\ p[i] =< Len(s[i])
 Q == INSTANCE AuxStutterSet WITH       \* a, b: values of <<rd, wr, mem, seen, todo, p>>
        InitTasks <- LAMBDA a : {},
@@ -71,7 +71,7 @@ Inv(mem, seen, todo, p, q) ==
   /\ \A i \in Readers : ReadInv(rd[i], seen[i], p[i], i \in q, mem)
 PStep(seen, p) == P!ProphecyNext(<<rd, seen>>, p)
 QStep(mem, seen, todo, p, q) == Q!StutterSetNext(<<rd, wr, mem, seen, todo, p>>, q)
-(* These steps of SnapLate are the same steps of SnapSpec; used for fairness *)
+(* These steps of SnapLate are the same steps of SnapSpec; used for fairness   *)
 SameStep(mem, seen, todo, out) ==
   /\ \A i \in Readers : Late(mem, seen, todo)!EndRd(i) => Lin(mem, out, todo)!EndRd(i)
   /\ \A j \in Writers : /\ Late(mem, seen, todo)!DoWr(j)  => Lin(mem, out, todo)!DoWr(j)
@@ -280,13 +280,13 @@ LEMMA Refinement ==
 <1>. QED BY <1>1, Step, PTL
          DEF Late!Spec, Lin!Spec, P!Prophecy, Q!StutterSet, PStep, QStep
 --------------------------------------------------------------------------------
-(* An invariant of SnapLate alone, for the two existence lemmas *)
+(* An invariant of SnapLate alone, for the two existence lemmas                *)
 LateInv(mem, seen) ==
   /\ rd \in [Readers -> MemVals \cup {Busy}]
   /\ wr \in [Writers -> RegVals \cup {Idle}]
   /\ mem \in MemVals /\ seen \in [Readers -> Seq(MemVals)]
   /\ \A i \in Readers : (seen[i] = << >>) <=> (rd[i] # Busy)
-(* An action of SnapLate empties seen[i] only when the read of i ends *)
+(* An action of SnapLate empties seen[i] only when the read of i ends          *)
 LateEnd(seen) == \A i \in Readers : seen[i] # << >> /\ seen'[i] = << >>
                     => \E k \in 1..Len(seen[i]) : rd'[i] = seen[i][k]
 FewReads == IsFiniteSet({i \in Readers : rd[i] = Busy})
@@ -362,8 +362,8 @@ LEMMA ProphecyExists ==
 <1>3. P!PossibleInit  BY DEF P!PossibleInit, Pos
 <1>. QED BY <1>1, <1>2, <1>3, LateInvariant, PTL DEF P!Possible
 
-(* The set of readers to linearize is finite, although Readers may be infinite: *)
-(* only finitely many reads are in progress.                                    *)
+(* The set of readers to linearize is finite, although Readers may be infinite:*)
+(* only finitely many reads are in progress.                                   *)
 LEMMA StutterExists ==
   ASSUME NEW VARIABLE mem, NEW VARIABLE seen, NEW VARIABLE todo, NEW VARIABLE p
   PROVE  Late(mem, seen, todo)!Spec => \EE q : Q!StutterSet(<<rd, wr, mem, seen, todo, p>>, q)

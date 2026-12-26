@@ -1,5 +1,5 @@
 ------------------------------ MODULE TicketRefine ------------------------------
-(* EXAMPLE 2a.  A history variable and a prophecy variable in one proof.       *)
+(* A history variable and a prophecy variable in one proof.                    *)
 (*                                                                             *)
 (*     (\EE last : Low(last)!Spec)  =>  \EE used, next : High(used, next)!Spec *)
 (*                                                                             *)
@@ -9,7 +9,7 @@
 (*  2. next depends on the future.  When the display is free TicketLow has not *)
 (*     drawn the next ticket.  A PROPHECY variable p predicts it: whenever a   *)
 (*     ticket is printed, it is the value that p had before.                   *)
-(* nomap_ticket.py finds no refinement mapping with only one of the two.       *)
+(* search/nomap_ticket.py finds no refinement mapping with only one of the two.*)
 (*                                                                             *)
 (* A prediction that is never used can be wrong.  If the dispenser stops for   *)
 (* ever with a free display, nothing prevents p from being a ticket already    *)

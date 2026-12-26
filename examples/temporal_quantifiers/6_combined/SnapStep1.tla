@@ -1,5 +1,5 @@
 ------------------------------- MODULE SnapStep1 -------------------------------
-(* EXAMPLE 3, first half.  SnapAlgo implements SnapLate: HISTORY variable.     *)
+(* The snapshot, first half.  SnapAlgo implements SnapLate: HISTORY variable.  *)
 (*                                                                             *)
 (*    (\EE imem, num, scan1, scan2 : Algo(imem, num, scan1, scan2)!Spec)       *)
 (*          =>  \EE mem, seen, todo : Late(mem, seen, todo)!Spec               *)
@@ -75,7 +75,7 @@ LEMMA MapFacts ==
   <2>. QED BY <2>1, <2>2, <2>3
 <1>. QED BY <1>1, <1>2, <1>3, <1>4 DEF Map
 --------------------------------------------------------------------------------
-(* a is the same write as b, or an earlier one: a partial order on Cells *)
+(* a is the same write as b, or an earlier one: a partial order on Cells       *)
 Old(a, b) == a[2] =< b[2] /\ (a[2] = b[2] => a = b)
 
 LEMMA OldFacts == /\ \A a \in Cells : Old(a, a)

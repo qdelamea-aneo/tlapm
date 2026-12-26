@@ -1,5 +1,5 @@
 -------------------------------- MODULE NegDisk --------------------------------
-(* Negative controls for example 4: every theorem of this module is FALSE.     *)
+(* Negative controls for DiskRefine and DiskProps: every theorem is FALSE.     *)
 (*   TrustDisk1    no prediction: the register is disk 1 while it works.  When *)
 (*                 disk 1 breaks between the copies the register changes back. *)
 (*   TrustDisk2    no prediction: the register is always disk 2.  A write that *)

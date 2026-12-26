@@ -1,5 +1,5 @@
 ------------------------------- MODULE CoinRefine -------------------------------
-(* EXAMPLE 2b.  A prophecy variable and a stuttering variable in one proof.    *)
+(* A prophecy variable and a stuttering variable in one proof.                 *)
 (*                                                                             *)
 (*     Low!Spec  <=>  \EE coin : High(coin)!Spec                               *)
 (*                                                                             *)
@@ -11,7 +11,7 @@
 (*  2. CoinLow has no step that could be Land: a STUTTERING variable s inserts *)
 (*     one step after every Toss.                                              *)
 (* Without s, p is known but Toss would have to be both Toss and Land; without *)
-(* p there is a step for Land, but no value (nomap_coin.py, NegCoin.tla).      *)
+(* p there is a step for Land, but no value (search/nomap_coin.py, NegCoin).   *)
 (*                                                                             *)
 (* A stuttering step that comes BEFORE a step and depends on it is already a   *)
 (* prediction: see Before in module AuxStuttering.                             *)

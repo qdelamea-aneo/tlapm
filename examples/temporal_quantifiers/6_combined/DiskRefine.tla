@@ -1,5 +1,5 @@
 ------------------------------- MODULE DiskRefine -------------------------------
-(* EXAMPLE 4.  A register replicated on two disks, with crashes, implements a  *)
+(* A register replicated on two disks, with crashes, implements a              *)
 (* crash-safe register: prophecy, stuttering, and fairness.                    *)
 (*                                                                             *)
 (*     (\EE d1, d2, ok, pc : Low(d1, d2, ok, pc)!Spec)                         *)
@@ -23,7 +23,7 @@
 (*     in a step of its own.  The STUTTERING variable s inserts one step after *)
 (*     every read request.  A write needs no additional step: Copy1 or Copy2   *)
 (*     is Do, according to the prediction.                                     *)
-(* nomap_disk.py finds no refinement mapping with only one of the two.         *)
+(* search/nomap_disk.py finds no refinement mapping with only one of the two.  *)
 (*                                                                             *)
 (* The two auxiliary variables follow the tuple of all variables of DiskLow.   *)
 (*                                                                             *)
@@ -41,7 +41,7 @@ all(d1, d2, ok, pc) == <<st, arg, ans, d1, d2, ok, pc>>
 LowSpec  == \EE d1, d2, ok, pc : Low(d1, d2, ok, pc)!Spec
 HighSpec == \EE reg, did : High(reg, did)!Spec
 
-(* u, w: values of the tuple all(d1, d2, ok, pc), before and after a step *)
+(* u, w: values of the tuple all(d1, d2, ok, pc), before and after a step      *)
 Split(u) == u[6] = TRUE /\ u[4] # u[5]                 \* disk 1 works, the disks differ
 P == INSTANCE AuxProphecy WITH
        Values <- BOOLEAN,
@@ -77,7 +77,7 @@ HighWork(reg, did)       == High(reg, did)!Work /\ High(reg, did)!vars' # High(r
 LowWork(d1, d2, ok, pc)  == Low(d1, d2, ok, pc)!Work
 
 (* As long as a request or a repair is pending, every Work step of DiskLow is a Work *)
-(* step of DiskHigh or brings the write nearer to its end.                           *)
+(* step of DiskHigh or brings the write nearer to its end.                     *)
 At(pc, c) == st = "write" /\ pc = c
 Progress(d1, d2, ok, pc, HW) ==
   LET LW == LowWork(d1, d2, ok, pc)

@@ -1,5 +1,5 @@
 -------------------------------- MODULE NegSnap --------------------------------
-(* Negative controls for example 3: every theorem of this module is FALSE.     *)
+(* Negative controls for SnapStep2: every theorem of this module is FALSE.     *)
 (*   NoStuttering   the reads are linearized by the write itself, not by steps *)
 (*                  of their own: memory and results change in the same step.  *)
 (*   AllAtOnce      one stuttering step linearizes all the pending reads.      *)

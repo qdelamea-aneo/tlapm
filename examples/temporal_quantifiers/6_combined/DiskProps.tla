@@ -1,5 +1,5 @@
 ------------------------------- MODULE DiskProps -------------------------------
-(* EXAMPLE 4, continued.  A safety and a liveness property of the visible      *)
+(* A safety and a liveness property of the visible                             *)
 (* variables, proved for the simple specification DiskHigh and transferred to  *)
 (* the two disks by the refinement.  Nothing about disks, copies or failures   *)
 (* appears in these proofs.                                                    *)

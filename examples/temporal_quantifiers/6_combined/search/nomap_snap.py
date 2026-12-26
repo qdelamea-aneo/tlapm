@@ -1,4 +1,4 @@
-# Example 3, second half (SnapLate, SnapSpec): one writer, RegVals = {0, 1}, a read sees at most MAXLEN
+# SnapLate, SnapSpec: one writer, RegVals = {0, 1}, a read sees at most MAXLEN
 # values of the memory (longer ones are cut off).  usage: nomap_snap.py [number of readers]
 import sys
 from itertools import product, combinations

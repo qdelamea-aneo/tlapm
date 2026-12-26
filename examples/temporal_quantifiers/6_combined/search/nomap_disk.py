@@ -1,4 +1,4 @@
-# Example 4 (DiskLow, DiskHigh), Val = {0, 1}, Unknown = "?"; steps only, fairness is not considered
+# DiskLow, DiskHigh, Val = {0, 1}, Unknown = "?"; steps only, fairness is not considered
 from refmap import search, table
 VAL = (0, 1)
 HID = [(r, d) for r in VAL for d in (False, True)]

@@ -1,4 +1,4 @@
-# Example 1 (MaxLow, MaxHigh), Num = {1, 2, 3}
+# MaxLow, MaxHigh, Num = {1, 2, 3}
 from itertools import combinations
 from refmap import search, table
 NUM = (1, 2, 3)

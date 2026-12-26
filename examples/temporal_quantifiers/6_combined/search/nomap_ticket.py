@@ -1,4 +1,4 @@
-# Example 2a (TicketLow, TicketHigh), tickets 0..3
+# TicketLow, TicketHigh, tickets 0..3
 from itertools import combinations
 from refmap import search, table
 T = range(4)

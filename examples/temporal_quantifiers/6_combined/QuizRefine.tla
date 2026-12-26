@@ -61,7 +61,7 @@ LEMMA StutterExists == \EE s : S!After(x, s)
   BY DEF S!CountableInit, S!CountableNext
 <1>. QED BY <1>1, <1>2, PTL DEF S!Countable
 
-(* With them, the refinement is an ordinary one: an invariant, and one step *)
+(* With them, the refinement is an ordinary one: an invariant, and one step    *)
 LEMMA Refinement ==
   ASSUME NEW VARIABLE last, NEW VARIABLE h, NEW VARIABLE p, NEW VARIABLE s
   PROVE  /\ Low(last)!Spec /\ H!History(x, h) /\ P!Prophecy(x, p) /\ S!After(x, s)

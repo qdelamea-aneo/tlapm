@@ -6,7 +6,7 @@
 (*                 S = {}, x constant.                                      *)
 (*   TooFewValues  a prediction 0 or 1 of a number that may be 2.           *)
 (*   ForcedChange  a clock whose ticks change x.  Counter-model: x constant.*)
-(*   VisibleHalf   two variables change together in the implementation and   *)
+(*   VisibleHalf   two variables change together in the implementation and  *)
 (*                 one after the other in the specification.  The state in  *)
 (*                 between is visible: no stuttering variable can help.     *)
 EXTENDS Integers, TLAPS

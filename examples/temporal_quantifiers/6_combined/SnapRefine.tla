@@ -1,5 +1,5 @@
 ------------------------------ MODULE SnapRefine ------------------------------
-(* EXAMPLE 3.  The snapshot algorithm of Afek et al. (simplified) is           *)
+(* The snapshot algorithm of Afek et al. (simplified) is                       *)
 (* linearizable: history, then an array of prophecies, then stuttering.        *)
 (*                                                                             *)
 (*   SnapAlgo   the algorithm: a reader reads the registers one by one, twice, *)

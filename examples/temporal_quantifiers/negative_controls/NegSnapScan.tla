@@ -1,5 +1,5 @@
 ------------------------------ MODULE NegSnapScan ------------------------------
-(* Negative controls for the algorithm of example 3 (invariant of SnapStep1):  *)
+(* Negative controls for the snapshot algorithm (invariant of SnapStep1):      *)
 (* every theorem of this module is FALSE.                                      *)
 (*   OneScan    one complete scan is enough: the values may come from          *)
 (*              different moments.                                             *)

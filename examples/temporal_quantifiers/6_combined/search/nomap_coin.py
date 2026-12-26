@@ -1,4 +1,4 @@
-# Example 2b (CoinLow, CoinHigh), Side = {"heads", "tails"}
+# CoinLow, CoinHigh, Side = {"heads", "tails"}
 from refmap import search, table
 SIDE = ("heads", "tails")
 HID = SIDE + ("none",)

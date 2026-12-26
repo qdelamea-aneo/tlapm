@@ -18,7 +18,7 @@ THEOREM M2 == HighSpec => []( x \in {Lo, Hi} => [](x # Both) )
   BY HighSafe, PTL DEF SafeProp                                           (* FAILS *)
 <1>. QED BY <1>1, EEElim DEF HighSpec
 
-(* M3. A property of the hidden variable y, stated about a variable v   *)
+(* M3. A property of the hidden variable y, stated about a variable v       *)
 (* of the context (the hidden y itself cannot be named outside \EE).        *)
 THEOREM M3 == ASSUME NEW VARIABLE v PROVE LowSpec => [](v \subseteq Int)
 <1>1. LowSpec => \EE y : Spec1(y)  BY Refines DEF LowSpec
@@ -35,7 +35,7 @@ THEOREM M4 == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE m1, NEW VARI
   BY PTL                                                                  (* FAILS *)
 <1>. QED BY <1>1, EEElim DEF LowSpec
 
-(* M5. The low-level specification says nothing about a variable h of the  *)
+(* M5. The low-level specification says nothing about a variable h of the   *)
 (* context: only SOME h satisfies SpecH.                                    *)
 THEOREM M5 == ASSUME NEW VARIABLE mi, NEW VARIABLE ma, NEW VARIABLE h
               PROVE  Spec2(mi,ma) => SpecH(mi,ma,h)

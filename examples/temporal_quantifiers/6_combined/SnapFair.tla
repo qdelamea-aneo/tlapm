@@ -1,5 +1,5 @@
 ------------------------------- MODULE SnapFair -------------------------------
-(* EXAMPLE 3, second half, continued: with fairness.                           *)
+(* The second half of the snapshot, with fairness.  Read SnapStep2 first.      *)
 (*                                                                             *)
 (*    (\EE mem, seen, todo : Late(mem, seen, todo)!FairSpec)                   *)
 (*          =>  \EE mem, out, todo : Lin(mem, out, todo)!FairSpec              *)
