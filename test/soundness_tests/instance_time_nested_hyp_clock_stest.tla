@@ -1,7 +1,7 @@
 ---- MODULE instance_time_nested_hyp_clock_stest ----
 (* The theorem is false: the behavior with h = FALSE, TRUE, FALSE, ...
-   satisfies the three conjuncts.  (The rule EEClock proves \EE h of the
-   same formula.)
+   satisfies the three conjuncts.  (The theorem ClockExists of AuxClock is
+   \EE h of the same formula.)
 
    Step <1>1 is false; it was proved from the instance of InstTimeB!L,
    read as ([](h = TRUE) => FALSE) => ~(h = TRUE). *)
