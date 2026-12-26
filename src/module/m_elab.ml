@@ -20,7 +20,38 @@ open M_t
 (******************************************************************************)
 
 
-let localize_axioms body =
+(* The theorem `sq` under the additional assumption `e`: what is known of the
+theorem of an instantiated module with the assumption `e`.  Both are in the
+same context.  With `nparams` > 0 parameters of the instance, the assumption
+is a `LAMBDA`, see `localize`.  The theorem is a `LAMBDA` if this instance or
+one within the instantiated module has parameters; those of this instance come
+first, and the assumption is the one for the same arguments. *)
+let assume ~at nparams e sq =
+  let cons e sq =
+    let sq = app_sequent (shift 1) sq in
+    let h = Fact (e, Visible, Always) @@ at in
+    { sq with context = Deque.cons h sq.context }
+  in
+  match sq.active.core with
+  | Lambda (vs, body) when Deque.null sq.context ->
+      let n = List.length vs in
+      let params = List.init nparams (fun k -> Ix (n - k) @@ at) in
+      let e = normalize (app_expr (shift n) e) params @@ at in
+      let sq' = match body.core with
+        | Sequent sq' -> sq'
+        | _ -> { context = Deque.empty ; active = body }
+      in
+      { sq with active =
+          Lambda (vs, Sequent (cons e sq') @@ body) @@ sq.active }
+  | _ ->
+      assert (nparams = 0) ;
+      cons e sq
+
+
+(* The assumptions of an instantiated module are not assumptions of the
+module that contains the instance: each becomes an assumption of the theorems
+that follow it. *)
+let localize_axioms nparams body =
   let rec spin prefix = function
     | [] -> List.rev prefix
     | mu :: mus ->
@@ -39,17 +70,16 @@ let localize_axioms body =
                    :: prefix,
                    Ix 2 @@ mu)
             in
-            let h = Fact (e, Visible, Always) @@ mu in
             let rec insert_ax rinits n = function
               | [] -> List.rev rinits
               | mu :: mus ->
                   begin match mu.core with
                   | Theorem (nm, sq, naxs, prf,prf_orig, summ) ->
-                      let h = app_hyp (shift n) h in
-                      let sq = app_sequent (shift 1) sq in
-                      let sq = { sq with context = Deque.cons h sq.context } in
+                      let sq = assume ~at:mu nparams (app_expr (shift n) e) sq in
+                      let naxs = if Deque.null sq.context then naxs
+                        else naxs + 1 in
                       let mu =
-                        Theorem (nm, sq, naxs + 1, prf, prf_orig, summ) @@ mu
+                        Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu
                       in
                       insert_ax (mu :: rinits)
                                 (if nm = None then n + 1 else n + 2)
@@ -557,10 +587,12 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
             not_complained := false;
           end;
           let e = lambdify e inst niargs in
-          let sq =
+          let (sq, naxs) =
             match e.core with
-            | Sequent sq -> sq
-            | _ -> {context = Deque.empty ; active = e}
+            | Sequent sq -> (sq, naxs)
+            (* The assumptions that the theorem got in the instantiated
+               module are now in the `LAMBDA`. *)
+            | _ -> ({context = Deque.empty ; active = e}, 0)
           in
           let prf = Omitted (Elsewhere (Util.get_locus mu)) @@ mu in
           let mu = Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu in
@@ -734,7 +766,7 @@ let instantiate
     let not_complained = ref true in
     let body = localize [] 0 iname niargs iargs not_complained inst local body
     in
-    localize_axioms body
+    localize_axioms niargs body
 
 
 (******************************************************************************)
