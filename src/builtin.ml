@@ -105,3 +105,16 @@ let builtin_to_string = function
   | ToString -> "ToString"
   | Unprimable -> "Unprimable"
   | Irregular -> "Irregular"
+
+let is_modal = function
+  | Prime | StrongPrime | Leadsto | ENABLED | UNCHANGED | Cdot | Actplus
+  | Box _ | Diamond | Unprimable -> true
+  | TRUE | FALSE | Implies | Equiv | Conj | Disj | Neg | Eq | Neq
+  | STRING | BOOLEAN | SUBSET | UNION | DOMAIN | Subseteq | Mem | Notmem
+  | Setminus | Cap | Cup
+  | Nat | Int | Real | Plus | Minus | Uminus | Times | Ratio | Quotient
+  | Remainder | Exp | Infinity | Lteq | Lt | Gteq | Gt | Divides | Range
+  | Seq | Len | BSeq | Cat | Append | Head | Tail | SubSeq | SelectSeq
+  | OneArg | Extend | Print | PrintT | Assert | JavaTime | TLCGet | TLCSet
+  | Permutations | SortSeq | RandomElement | Any | ToString
+  | Irregular -> false

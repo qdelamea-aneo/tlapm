@@ -476,7 +476,7 @@ and fp_sequent counthyp countvar stack buf sq =
                        (if stack.ignore_levels then []
                         else Expr.Levels.get_level_weights e)
                        fp_bools
-                       (Array.to_list (Expr.SubstOp.get_substitutive op))
+                       (Array.to_list (Expr.SubstOp.leibniz_args op))
           | Defn ({core = Bpragma (nm, _, _)}, _, Hidden, _) ->
              Stack.push stack (IdentBPragma nm.core, ref false);
              spin stack cx;

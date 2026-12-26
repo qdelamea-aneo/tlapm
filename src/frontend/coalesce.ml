@@ -472,14 +472,6 @@ let coalesce_primed_var cx index =
     Printf.sprintf "%s" (name ^ "#prime")
 
 
-let indexed_args args =
-    (* Combine each item in `args` with an index to form the list
-    `[(n, args[0]); (n - 1, args[1]); ..; (1, args[n - 1])]`
-    *)
-    let n = List.length args in
-    List.mapi (fun i x -> (n - i, x)) args
-
-
 let has_free_parameter cx e =
     (* Whether `e` mentions a parameter of a `LAMBDA` that is outside `e`.
     The level of a parameter is 0, but the operator that the `LAMBDA` is an
@@ -505,18 +497,14 @@ let has_free_parameter cx e =
 
 
 let is_non_leibniz_operator cx arg =
-    (* Whether the argument `arg` is the name of an operator that need not be
-    a function of the value of its argument. The first-order back-ends apply
+    (* Whether the argument `arg` is an operator that need not be a function
+    of the value of its argument. The first-order back-ends apply
     `\A c :  G(c) = H(c)` to conclude that `Op(G) = Op(H)`, but this is known
     for constants `c` only. The parameters of a `LAMBDA` are treated by
     `has_free_parameter`. *)
     match arg.core with
-    | Ix n ->
-        begin match (get_val_from_id cx n).core with
-        | Fresh (_, Shape_op _, kind, _) -> kind <> Constant
-        | _ -> not (Expr.SubstOp.is_leibniz cx arg)
-        end
-    | _ -> false
+    | Lambda _ -> false
+    | _ -> not (Expr.SubstOp.is_leibniz cx arg)
 
 
 let is_rigid cx e =
@@ -562,26 +550,25 @@ class coalesce_modal_visitor = object (self)
         add_expr key cx 0 e;
         self#symbol e key
 
-    method private coalesce_operator ((_, cx) as scx) e op args =
-        (* Coalesce the application `e` of the non-Leibniz operator `op`.
-        An argument that is constant, or at a position where `op` is
-        Leibniz, remains an argument. The other arguments are part of the
-        identity of the symbol. *)
+    (* Whether an argument of the operator `Ix n` can remain an argument: it
+    is constant, or the operator is Leibniz in it. *)
+    method private remains cx n i arg =
+        is_rigid cx (Expr.Levels.compute_level cx arg)
+        || Expr.SubstOp.is_leibniz_arg cx n i
+
+    method private coalesce_operator ((_, cx) as scx) e index n args =
+        (* Coalesce the application `e` of the non-Leibniz operator `Ix n`.
+        The arguments that cannot remain arguments are part of the identity
+        of the symbol. *)
         let key = new_key ~closed:false in
-        let index = match e.core with
-            | Apply (index, _) -> index
-            | _ -> assert false in
         add key "(apply ";
         add_expr key cx 0 index;
-        List.iter (fun (id, arg) ->
+        List.iteri (fun i arg ->
             add key " ";
-            if (
-                    (is_rigid cx arg)
-                    || Expr.SubstOp.get_substitutive_arg op (id - 1)) then
+            if self#remains cx n i arg then
                 add_hole key (self#expr scx arg)
             else
-                add_expr key cx 0 arg)
-            (indexed_args args);
+                add_expr key cx 0 arg) args;
         add key ")";
         self#symbol e key
 
@@ -637,49 +624,21 @@ class coalesce_modal_visitor = object (self)
                     && has_free_parameter cx e ->
             self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
-            let hyp = get_val_from_id cx n in
-            begin match hyp.core with
-            (* user defined operators *)
-            | Defn ({core = Operator _} as op, _, _, _) ->
-                let not_to_coalesce =
-                    let f (id, arg) =
-                        let arg = Expr.Levels.compute_level cx arg in
-                        if (
-                                (is_rigid cx arg)
-                                || Expr.SubstOp.get_substitutive_arg
-                                        op (id - 1)) then
-                            true
-                        else false
-                        in
-                    List.for_all f (indexed_args args) in
-                if not_to_coalesce then
+            begin match (get_val_from_id cx n).core with
+            | Defn ({core = Operator _}, _, _, _)
+            | Fresh (_, _, Constant, _) ->
+                if List.for_all Fun.id
+                        (List.mapi (self#remains cx n) args) then
                     super#expr scx e
                 else
-                    self#coalesce_operator scx e op args
-            | Flex _ -> super#expr scx e
-            | Fresh (op_name, _, kind, _) ->
-                begin
-                let coalesced_op = op_name in
-                match kind with
-                | Constant ->
-                    (* let op = Opaque (coalesced_op.core) @@ index in *)
-                    let op = index in
-                    let args_ = List.map (self#expr scx) args in
-                    Apply (op, args_) @@ e
-                | _ ->
-                    let expr = noprops (Internal TRUE) in
-                    let op_ = (Operator (coalesced_op, expr)) @@ index in
-                    self#coalesce_operator scx e op_ args
-                end
-            | FreshTuply _
-            | Fact _ ->
-                assert false  (* unexpected cases *)
-            | Defn ({core=Recursive _}, _, _, _) ->
-                (* not implemented case *)  assert false
-            | Defn ({core=Instance _}, _, _, _) ->
-                (* `INSTANCE` statements have been expanded *)  assert false
-            | Defn ({core=Bpragma _}, _, _, _) ->
-                (* unexpected back-end proof directive *)  assert false
+                    self#coalesce_operator scx e index n args
+            | Fresh (_, _, (State | Action | Temporal | Unknown), _) ->
+                self#coalesce_operator scx e index n args
+            | Defn ({core = Recursive _ | Instance _ | Bpragma _}, _, _, _)
+            | Flex _ | FreshTuply _ | Fact _ ->
+                Util.eprintf ~at:e "This is not the application of a \
+                    declared or defined operator.";
+                failwith "Coalesce.coalesce_modal: unexpected operator"
             end
         | _ -> super#expr scx e
 

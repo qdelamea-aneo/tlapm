@@ -46,6 +46,6 @@ and mentions no parameter of a `LAMBDA` that is outside the expression. The
 expression has level information. *)
 val is_rigid: ctx -> expr -> bool
 
-(* Whether the argument of an application is the name of an operator that
-is not Leibniz. *)
+(* Whether the argument of an application is an operator, other than a
+`LAMBDA`, that is not known to be Leibniz. *)
 val is_non_leibniz_operator: ctx -> expr -> bool

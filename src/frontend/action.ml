@@ -33,14 +33,7 @@ let expand_prime_defs scx ob =
 be applied to the operator and to the arguments. The conditions are those
 under which `Coalesce` keeps an argument of the application without prime. *)
 let prime_distributes cx n args =
-  let n_args = List.length args in
-  let hyp = get_val_from_id cx n in
-  let leibniz i = match hyp.core with
-    | Defn ({core = Operator _} as op, _, _, _) ->
-        Expr.SubstOp.has_substitutive op
-          && Expr.SubstOp.get_substitutive_arg op (n_args - 1 - i)
-    | Fresh (_, _, Constant, _) -> true
-    | _ -> false in
+  let leibniz i = Expr.SubstOp.is_leibniz_arg cx n i in
   let rigid arg = Coalesce.is_rigid cx (Expr.Levels.compute_level cx arg) in
   List.for_all Fun.id (List.mapi (fun i arg ->
     not (Coalesce.is_non_leibniz_operator cx arg)

@@ -83,3 +83,8 @@ type builtin =
   | Irregular
 
 val builtin_to_string : builtin -> string
+
+(** Whether the value of the operator applied to an expression can depend on
+    more than the value of the expression in the current state. Then the
+    operator is not Leibniz. *)
+val is_modal : builtin -> bool

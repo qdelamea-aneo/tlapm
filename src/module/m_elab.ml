@@ -218,12 +218,19 @@ let is_constant_module cx body =
                     let e = compute cx e in
                     let df = Operator (nm, e) @@ df in
                     (level e = 0, [Defn (df, wd, vis, ex) @@ mu])
-                | Definition ({core = Bpragma (_, e, _)}, _, _, _) ->
+                | Definition ({core = Bpragma (_, e, _)}, _, _, _)
+                | Axiom (_, e) ->
                     (level (compute cx e) = 0, hyps_of_modunit mu)
                 | Theorem (_, sq, _, _, _, _) ->
                     let e = exprify_sequent sq @@ mu in
                     (level (compute cx e) = 0, hyps_of_modunit mu)
-                | _ -> (true, hyps_of_modunit mu) in
+                | Constants _ | Recursives _ -> (true, hyps_of_modunit mu)
+                (* not instantiated, like proofs *)
+                | Submod _ | Mutate _ -> (true, hyps_of_modunit mu)
+                (* do not occur in the body of a module that has been
+                normalized *)
+                | Definition ({core = Recursive _ | Instance _}, _, _, _)
+                | Anoninst _ -> (false, []) in
             constant && spin (Deque.append_list cx hyps) mus
     in
     spin cx body
