@@ -201,7 +201,13 @@ let random_obligation
             | Some id when id.arity = 1 && not id.first_order -> [k + 1]
             | _ -> []) scope) in
         match template with
-        | 0 -> Generate.expr st scope ~level ~depth
+        | 0 when Random.State.bool st ->
+            Generate.expr st scope ~level ~depth
+        | 0 ->
+            (* e' = e, which holds if `e` has the same value in all states *)
+            let e = Generate.expr st scope ~level:1 ~depth:(depth - 1) in
+            if level < 2 then apply B.Eq [e; e]
+            else apply B.Eq [apply B.Prime [e]; e]
         | 1 ->
             (* D(a) = D(b) *)
             let d = noprops (Ix (choose st operators)) in
