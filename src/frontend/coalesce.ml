@@ -675,7 +675,6 @@ let unmark_constants cx e =
 
 
 let coalesce_modal cx e =
-    let e = rename_with_kind cx e in
     let visitor = new coalesce_modal_visitor in
     try visitor#expr (0, cx) e with Cannot_coalesce msg ->
         Errors.warn ~at:e "Obligation not translated: %s." msg;

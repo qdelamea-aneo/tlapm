@@ -1057,7 +1057,10 @@ let run name property ~count ~seed =
             | result -> result
             | exception ((Assert_failure _ | Not_found | Invalid_argument _
                     | Match_failure _ | Util.Bug) as exn) ->
-                Wrong ("exception " ^ Printexc.to_string exn)) with
+                Wrong ("exception " ^ Printexc.to_string exn)
+            (* the arities are correct in all random expressions *)
+            | exception Failure msg when msg = "Expr.Levels: ARITY" ->
+                Wrong msg) with
         | Ok -> incr ok
         | Vacuous -> incr vacuous
         | Wrong after ->
