@@ -60,8 +60,8 @@ BY ENABLEDrewrites
 
 --------------------------------------------------------------------------------
 
-p1 == 1
-p2 == x
+p1 == x = 1
+p2 == x = 2
 a1 == x'
 a2 == y'
 b == x' /\ y'
@@ -69,7 +69,7 @@ b == x' /\ y'
 
 THEOREM (ENABLED CASE p1 -> a1 [] p2 -> a2 [] OTHER -> b) =
     CASE p1 -> ENABLED a1 [] p2 -> ENABLED a2 [] OTHER -> ENABLED b
-BY ENABLEDrewrites
+BY ENABLEDrewrites DEF p1, p2
 
 --------------------------------------------------------------------------------
 
@@ -120,8 +120,24 @@ BY ENABLEDrewrites DEF c9, c10
 
 --------------------------------------------------------------------------------
 
-THEOREM (ENABLED x) = x
+(* The value of `x` need not be Boolean. *)
+THEOREM (ENABLED x) <=> x
 BY ENABLEDrewrites
+
+
+THEOREM (ENABLED (x = 1)) = (x = 1)
+BY ENABLEDrewrites
+
+--------------------------------------------------------------------------------
+
+(* The conjuncts mention the same primed variable: nothing to rewrite. *)
+THEOREM (ENABLED (x' = 0 /\ x' = y)) = ENABLED (x' = 0 /\ x' = y)
+BY ENABLEDrewrites
+
+
+THEOREM (ENABLED (y' = 1 /\ x' = 0 /\ x' = y /\ x' = z)) =>
+    (\E v : v = 0 /\ v = y /\ v = z)
+BY ENABLEDrewrites, ExpandENABLED
 
 --------------------------------------------------------------------------------
 

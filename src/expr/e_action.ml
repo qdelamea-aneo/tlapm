@@ -2123,7 +2123,11 @@ let group_conjuncts cx conjuncts =
         let merged = List.fold_left f (vars, es) intersecting in
         groups := merged :: other in
     List.iter f vars_conjuncts;
-    List.map (fun (vars, es) -> es) !groups
+    match !groups with
+    | [_] -> [conjuncts]
+        (* in the given order: `enabled_rewrites` stops when the expression
+        does not change any more *)
+    | groups -> List.map snd groups
     end
 
 
@@ -2134,11 +2138,37 @@ let is_state_level cx e =
     (E_levels.get_level e) <= 1 && not (has_free_unknown cx e)
 
 
+let rec is_boolean (e: expr): bool =
+    (* Whether the value of `e` is `TRUE` or `FALSE` whatever the values of
+    its identifiers are, by the form of `e`. *)
+    match e.core with
+    | Internal (TRUE | FALSE)
+    | Apply ({core=Internal (
+            Conj | Disj | Implies | Equiv | Neg
+            | Eq | Neq | Mem | Notmem | Subseteq
+            | ENABLED | UNCHANGED)}, _)
+    | List ((And | Or), _ :: _ :: _)
+    | Quant _
+    | Sub _ -> true
+    | Parens (e, _) -> is_boolean e
+    | _ -> false
+
+
+(* The result of the rewriting of `ENABLED CASE` for the case that the
+rewriting does not cover: not to be rewritten again. *)
+let not_rewritten: unit pfuncs =
+    Property.make "Expr.Action.not_rewritten"
+
+
+(* Rewrites `ENABLED A` to an expression with the same VALUE, not only the
+same truth: `ENABLED A` is `TRUE` or `FALSE` also if `A` is not Boolean, for
+example a constant about which nothing is known. *)
 class enabled_rewriter =
   object (self : 'self)
   inherit [unit] E_visit.map_visible_hyp as super
 
   method expr scx oe =
+    if Property.has oe not_rewritten then oe else
     let cx = snd scx in
     begin
     let core = match oe.core with
@@ -2246,48 +2276,58 @@ class enabled_rewriter =
             p1 -> a1
             [] ...
             [] pk -> ak
-            [ [] OTHER -> b ]) -->
+            [ [] OTHER -> b ])
+
+    equals
+
         CASE
             p1 -> ENABLED a1
             [] ...
             [] pk -> ENABLED ak
             [ [] OTHER -> ENABLED b ]
+
+    if the guards are state predicates, at most one of them is true, and one
+    is true if there is no OTHER. If several guards are true, the value of
+    CASE is that of any arm whose guard is true, the same choice for the
+    same set of values. So a next state that makes one arm true need not
+    make the CASE true, and CASE p -> TRUE [] p -> FALSE is not known.
+    If no guard is true, the value of CASE need not be Boolean.
+    The condition is part of the result:
+
+        IF condition THEN CASE ... ELSE ENABLED (CASE ...)
     *)
     | Apply ({core=Internal ENABLED},
-            [{core=Case (arms, other)}]) ->
-        let constants = List.filter
-            (fun (p, _) -> is_state_level cx p) arms in
-        let all_constants = ((List.length constants) = (List.length arms)) in
+            [{core=Case (arms, other)}])
+            when List.for_all (fun (p, _) -> is_state_level cx p) arms ->
         (* recurse *)
-        (* resursion occurs after getting the expression levels,
-        so that we do not have to recompute them here for the
-        newly mapped expressions
-        *)
         let arms = List.map
-            (fun (p, a) ->
-                (self#expr scx p, self#expr scx a))
-            arms in
-        let other = Option.map
-            (fun x -> self#expr scx x) other in
+            (fun (p, a) -> (self#expr scx p, self#expr scx a)) arms in
+        let other = Option.map (self#expr scx) other in
         (* form result *)
-        if all_constants then
-            begin
-            let new_arms = List.map
-                (fun (p, a) ->
-                    let enabled_a_core = Apply (
-                        noprops (Internal ENABLED), [a]) in
-                    let enabled_a = noprops enabled_a_core in
-                    (p, enabled_a)) arms in
-            let new_other = Option.map (fun x ->
-                let enabled_other_core = Apply (
-                    noprops (Internal ENABLED), [x]) in
-                let enabled_other = noprops enabled_other_core in
-                enabled_other) other in
-            let core = Case (new_arms, new_other) in
-            core
-            end
-        else
-            Apply (noprops (Internal ENABLED), [noprops (Case (arms, other))])
+        let enabled a =
+            noprops (Apply (noprops (Internal ENABLED), [a])) in
+        let rewritten = Case (
+            List.map (fun (p, a) -> (p, enabled a)) arms,
+            Option.map enabled other) in
+        let guards = List.map fst arms in
+        let rec exclusive = function
+            | [] -> []
+            | p :: ps ->
+                List.map (fun q ->
+                    noprops (Apply (noprops (Internal Neg),
+                        [noprops (List (And, [p; q]))]))) ps
+                @ exclusive ps in
+        let total = match other with
+            | Some _ -> []
+            | None -> [noprops (List (Or, guards))] in
+        begin match exclusive guards @ total with
+        | [] -> rewritten
+        | conditions ->
+            let rest = enabled (noprops (Case (arms, other))) in
+            If (noprops (List (And, conditions)),
+                noprops rewritten,
+                assign rest not_rewritten ())
+        end
 
     (* ------------------------------------------------
     ENABLED distributes over conjunction of actions
@@ -2327,10 +2367,13 @@ class enabled_rewriter =
     State predicates can be pulled outside ENABLED
 
        ENABLED a --> a
+       ENABLED a --> a /\ TRUE    if `a` may have a value that is not Boolean
     *)
     | Apply ({core=Internal ENABLED}, [a])
             when (is_state_level cx a) ->
-        (self#expr scx a).core
+        let a = self#expr scx a in
+        if is_boolean a then a.core
+        else List (And, [a; noprops (Internal TRUE)])
 
     (* ------------------------------------------------
     Assignments are satisfiable
