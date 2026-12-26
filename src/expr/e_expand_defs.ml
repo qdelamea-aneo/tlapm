@@ -151,7 +151,10 @@ class expansion
       in a bound state, and for an action-level argument.
 
     The same holds if an argument is itself an operator that binds a
-    parameter: nothing is known about what it is applied to. *)
+    parameter: nothing is known about what it is applied to. An operator
+    that primes a parameter has level 2 at least, so its level is more than
+    what is allowed wherever the operator that it is passed to is applied to
+    it within `ENABLED` or `\cdot`. *)
     method private arguments_need_expansion cx n args =
         let positions = E_evaluation.arguments memo cx n (List.length args) in
         List.exists2

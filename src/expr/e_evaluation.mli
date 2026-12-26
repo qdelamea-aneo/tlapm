@@ -51,10 +51,12 @@ end
 
     A parameter of the operator can be an operator `F(_)`. What `F` does with
     its argument is not known where the operator is defined, and is ignored
-    here. So the result is correct only for an application in which no
-    argument is an operator for which {!binds_argument} holds. *)
+    here. So the result is correct only for an application in which every
+    argument that is an operator evaluates its own arguments as [Free]. *)
 val arguments : memo -> ctx -> int -> int -> position list
 
 (** Whether an expression is an operator (a `LAMBDA`, or the name of an
-    operator) that does not evaluate all its arguments as [Free]. *)
+    operator) that evaluates an argument within `ENABLED` or `\cdot`. This
+    does not hold for an operator that only primes an argument ([Next]), whose
+    level is at least 2. *)
 val binds_argument : memo -> ctx -> expr -> bool
