@@ -676,10 +676,7 @@ module where it is written, with its prime (`ENABLED (c' # c)` becomes
 `\E r:  ENABLED (a' # a)`, not `a # a`), and likewise in the second argument
 of `\cdot`, where an unprimed constant is evaluated in the intermediate
 state. So no instance is refused because of the places where a constant
-occurs. (There used to be a syntactic search for primed occurrences of such a
-constant here, with an error if one was found; it missed the primes in the
-bodies of operators applied to the constant, and the second argument of
-`\cdot`.) *)
+occurs. *)
 
 
 let instantiate

@@ -504,8 +504,8 @@ and fp_sequent counthyp countvar stack buf sq =
                   (fp_expr counthyp countvar stack) e
                 else
                   bprintf buf "$Dom(_;%a)" (fp_expr counthyp countvar stack) e
-                    (* bug 13-12-07 : must not suppress assumptions of the
-                       form "x \in S" even if x is not used. *)
+                    (* the assumption "x \in S" matters even if x is not
+                       used *)
           | Defn ({core = Operator (hint, e)}, _, Visible, _) ->
              Stack.push stack (Identhyp ("HYP", hint.core), ref false);
               spin stack cx;

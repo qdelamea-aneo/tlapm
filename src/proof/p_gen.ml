@@ -185,15 +185,9 @@ let prove_assertion ~suffices cx goal asq time_flag =
   (* the time is taken to be the flag because sequents get the time of the flag
    * always *)
   let cx = Deque.append cx hyps in
-  (*
-   * The above is commented out in order to fix the soundness bug with regard
-   * to not being able to approximate boxing correctly when adding the negation
-   * of goals to the hyps
-   *)
-    (*let f = Apply (Internal Builtin.Neg @@ asq, [
-    app_expr (shift (Deque.size hyps)) goal
-  ]) @@ asq in
-  *)
+  (* The negation of the goal would be a sound assumption for the current
+     behavior, but a wrong one where the fact is taken to hold always. This
+     fact only keeps its place. *)
   let f = Internal Builtin.TRUE @@ asq in
   let noldfac = Fact (f, Hidden, time_flag) @@ asq in
   let cx = Deque.snoc cx noldfac in

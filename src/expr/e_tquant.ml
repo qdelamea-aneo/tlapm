@@ -172,15 +172,9 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         | Fresh _ | Flex _ -> e
         | Defn ({core = Operator (nm, _) | Bpragma (nm, _, _)}, _, _, _)
               when E_wrapper.is_reserved nm.core ->
-            (* Defence in depth.  `EnabledWrapper` and `CdotWrapper` were
-               the names of the intermediate form of ENABLED and \cdot of
-               an instantiated module, and the module TLAPS defined them
-               as FALSE.  That form is no longer bound to any definition
-               (`E_wrapper.enabled_name`), but a definition with such a
-               name, under any INSTANCE prefix (`R!EnabledWrapper`,
-               `R!I!CdotWrapper`), is never unfolded here: should the
-               wrapper ever be resolved to a definition again, its body
-               would not be the meaning of the operator. *)
+            (* A precaution, see `E_wrapper.is_reserved`: if the internal
+               form of ENABLED or \cdot were ever resolved to a definition,
+               its body would not be the meaning of the operator. *)
             refuse "the definition of %s cannot be unfolded: this name is \
                     reserved for tlapm's internal form of ENABLED and of \
                     the composition of actions" nm.core
@@ -551,7 +545,7 @@ let tops (env : env) (e : expr) : IntSet.t =
   go 0 e;
   !acc
 
-(* design 1.4: no parameter of level State, Action, Temporal or of unknown
+(* No parameter of level State, Action, Temporal or of unknown
    level occurs in [e] *)
 let param_free (env : env) (e : expr) : unit =
   IntSet.iter begin fun p ->
@@ -565,7 +559,7 @@ let param_free (env : env) (e : expr) : unit =
 
 
 (****************************************************************************)
-(* Strict levels (design 1.1)                                               *)
+(* Strict levels                                                            *)
 (****************************************************************************)
 
 let is_const_builtin (b : B.builtin) : bool =
@@ -801,7 +795,7 @@ let level_at_most (env : env) (what : string) (k : int) (e : expr) : unit =
 
 
 (****************************************************************************)
-(* SI (design 1.2), WF (1.3), SafePos (1.5)                                 *)
+(* Invariance under stuttering (SI), well-formedness (WF), safe positions    *)
 (****************************************************************************)
 
 (* [si env e] returns iff the unfolded formula [e] is recognised as
@@ -1196,7 +1190,7 @@ let close_mp (av : expr list) : expr list =
   in
   loop av (implications av)
 
-(* CleanCtx (design section 2): every assumption of the context is
+(* Every assumption of the context is
    invariant under stuttering and well formed; every domain of a
    declaration is a state-level expression. *)
 let check_assumptions ~(need_si : bool) (v : view) : unit =
@@ -1565,7 +1559,7 @@ let expect_tquant (v : view) (q : quantifier) (g : expr) : Util.hint list * expr
 
 (* R-EEI-var: goal `\EE x : F`; the conjuncts of F[v/x] are available facts
    for declared variables v, pairwise distinct, that do not occur in
-   `\EE x : F`.  Sound in any context (R1, Lemma C).
+   `\EE x : F`.  Sound in any context.
 
    The rule needs F[v/x] to be true of the current behavior sigma (the
    behavior that has the values of v for x then satisfies F, because v
