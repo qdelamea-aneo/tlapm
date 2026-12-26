@@ -873,7 +873,7 @@ let recheck (modname, nmiss, thy) =
     end else begin
       Errors.err "Proof checking done. No errors found.";
     end;
-    let (_, status) = Unix.waitpid [] pid in
+    let status = System.wait pid in
     if status <> Unix.WEXITED 0 then
       Errors.warn "Warning: Isabelle/TLA+ returned non-zero exit code";
     List.iter (fun fn -> fn ()) !teardown;

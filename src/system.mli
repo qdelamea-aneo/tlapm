@@ -4,17 +4,24 @@
 
 val kill_tree: int -> unit
 (** [kill_tree pid]
-    Kill the process tree rooted at [pid] (with signal 1).
+    Stop the process tree rooted at [pid]: ask the processes to stop, and
+    force those that still run after half a second.
 *)
 
 val harvest_zombies: unit -> unit
 (** Use the wait system call to harvest the dead children processes. *)
 
+val wait: int -> Unix.process_status
+(** [wait pid]
+    Wait for the end of a process launched by [launch_process].
+*)
+
 val launch_process: string -> int * Unix.file_descr
 (** [launch_process cmd]
     Launch a new process running shell command [cmd], return its PID
     and a file descriptor to its redirected standard and error outputs.
-    Its standard input is closed.
+    Its standard input is closed. If it still runs when tlapm exits, then it
+    is stopped, as by [kill_tree].
 *)
 
 (*******************************************)

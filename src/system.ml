@@ -5,33 +5,45 @@
 (** A few system-related functions *)
 
 
-(* Kill the process tree rooted at the given PID.  This is done by
-   parsing the output of "ps x" (or "ps -l").  We don't use process
-   groups because they don't seem to be available on Cygwin.
+(* Stop the process tree rooted at the given PID.  This is done by parsing the
+   output of "ps x" (or "ps -l").  We don't use process groups because they
+   don't seem to be available on Cygwin.
 *)
 
 module Intmap = Map.Make (struct type t = int let compare = compare end)
 
-let win_kill pid =
+(* The running processes: the parent of each PID, and the PID to be given to
+   the function that stops it, which differs only on Cygwin.  A process that has
+   ended and still has an entry (a zombie) does not count. *)
+type processes = (int * int) Intmap.t
+
+let win_kill ~force:_ pid =
   ignore (Sys.command (Printf.sprintf "taskkill /PID %d /F" pid))
 
 
-let unix_kill pid =
-  try Unix.kill pid 1 with _ -> ()
+(* Not SIGHUP: a prover that is started by `nohup tlapm` ignores it. *)
+let unix_kill ~force pid =
+  try Unix.kill pid (if force then Sys.sigkill else Sys.sigterm)
+  with Unix.Unix_error _ -> ()
 
 
 let ps_list = [
   "cygwin", "LINES=200 COLUMNS=200 ps -l",
     format_of_string " PID PPID PGID WINPID",
-    format_of_string "%_c %d %d %_d %d", win_kill;
+    (fun line -> Scanf.sscanf line "%_c %d %d %_d %d"
+                   (fun pid ppid winpid -> Some (pid, ppid, winpid))),
+    win_kill;
 
-  "unix", "LINES=200 COLUMNS=200 ps x -o pid,ppid,pid",
-    format_of_string " PID PPID PID",
-    format_of_string" %d %d %d", unix_kill;
+  "unix", "LINES=200 COLUMNS=200 ps x -o pid,ppid,stat",
+    format_of_string " PID PPID STAT",
+    (fun line -> Scanf.sscanf line " %d %d %c"
+                   (fun pid ppid state ->
+                      if state = 'Z' then None else Some (pid, ppid, pid))),
+    unix_kill;
 ]
 
 
-let (_, ps_cmd, _, ps_format, kill_fn) =
+let (_, ps_cmd, _, ps_line, kill_fn) =
   let test (_, cmd, hd, _, _) =
     let psout = Unix.open_process_in cmd in
     let l = input_line psout in
@@ -45,40 +57,92 @@ let (_, ps_cmd, _, ps_format, kill_fn) =
   List.find test ps_list
 
 
+let running_processes () : processes =
+  let psout = Unix.open_process_in ps_cmd in
+  let _ = input_line psout in
+  let rec read ps =
+    match input_line psout with
+    | exception End_of_file -> ps
+    | line ->
+        match ps_line line with
+        | Some (pid, ppid, kpid) -> read (Intmap.add pid (ppid, kpid) ps)
+        | None -> read ps
+  in
+  let ps = read Intmap.empty in
+  ignore (Unix.close_process_in psout);
+  ps
+
+
+(* The processes of `roots` that run, and all their descendants, parents
+   first. *)
+let rec with_descendants (ps : processes) roots =
+  let running = List.filter (fun pid -> Intmap.mem pid ps) roots in
+  if running = [] then [] else
+    let children =
+      Intmap.fold
+        (fun pid (ppid, _) pids ->
+           if List.mem ppid running && not (List.mem pid running)
+           then pid :: pids else pids)
+        ps [] in
+    running @ List.filter (fun pid -> not (List.mem pid running))
+                (with_descendants ps children)
+
+
+(* seconds *)
+let grace_period = 0.5
+
 let kill_tree pid =
-  try
-    let scanline l = Scanf.sscanf l ps_format (fun x y z -> (x, y, z)) in
-    let psout = Unix.open_process_in ps_cmd in
-    let _ = input_line psout in
-    let rec mktree tree map =
-      match (try Some (input_line psout) with End_of_file -> None) with
-      | None -> (tree, map)
-      | Some l ->
-         let (pid, ppid, kpid) = scanline l in
-         let sons = try Intmap.find ppid tree with Not_found -> [] in
-         let newtree = Intmap.add ppid (pid :: sons) tree in
-         let newmap = Intmap.add pid kpid map in
-         mktree newtree newmap
-    in
-    let (t, m) = mktree Intmap.empty Intmap.empty in
-    ignore (Unix.close_process_in psout);
-    let rec kill pid =
-      let kpid = Intmap.find pid m in
-      kill_fn kpid;
-      let sons = try Intmap.find pid t with Not_found -> [] in
-      List.iter kill sons;
-    in
-    kill pid;
-  with _ -> ()
+  (* Ask the processes to stop until the time `until`, then force them.  The
+  processes seen before are searched again, because those whose parent has
+  ended are not descendants of `pid` any more. *)
+  let rec stop ~force ~until asked known =
+    let ps = running_processes () in
+    match with_descendants ps known with
+    | [] -> ()
+    | running ->
+        let ask pid =
+          if force || not (List.mem pid asked) then
+            kill_fn ~force (snd (Intmap.find pid ps)) in
+        List.iter ask running;
+        Unix.sleepf 0.01;
+        let now = Unix.gettimeofday () in
+        if now < until then stop ~force ~until running running
+        else if not force then
+          stop ~force:true ~until:(now +. grace_period) [] running
+  in
+  try stop ~force:false ~until:(Unix.gettimeofday () +. grace_period) [] [pid]
+  with _ -> kill_fn ~force:true pid
+
+
+(* The processes that were launched and not harvested.  Nothing else can have
+   one of these PIDs. *)
+let launched = ref []
+
+let forget pid = launched := List.filter (( <> ) pid) !launched
+
+let () = at_exit (fun () -> List.iter kill_tree !launched)
 
 
 (* Use the wait system call to harvest the dead children processes. *)
 let harvest_zombies () =
   let rec spin () =
     let (pid, _) = Unix.waitpid [Unix.WNOHANG] (-1) in
+    forget pid;
     if pid <> 0 then spin ();
   in
   try spin () with Unix.Unix_error _ -> ()
+
+
+let wait pid =
+  (* A signal can interrupt the wait: on macOS, the SIGCHLD of this very
+     process does if a handler is installed, as Eio's POSIX backend does
+     in the LSP server. *)
+  let rec wait () =
+    try Unix.waitpid [] pid with Unix.Unix_error (EINTR, _, _) -> wait ()
+  in
+  let (_, status) = wait () in
+  forget pid;
+  status
 
 
 let launch_process cmd =
@@ -87,6 +151,7 @@ let launch_process cmd =
   let pid = Unix.create_process "/bin/sh" [| "/bin/sh"; "-c"; cmd |]
                                 in_read out_write out_write
   in
+  launched := pid :: !launched;
   Unix.close out_write;
   Unix.close in_read;
   Unix.close in_write;

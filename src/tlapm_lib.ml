@@ -596,7 +596,11 @@ let main fs =
     List.iter begin
       fun s ->
         ignore (Sys.signal s (Sys.Signal_handle handle_abort))
-    end [Sys.sigint ; Sys.sigabrt ; Sys.sigterm] in
+    end [Sys.sigint ; Sys.sigabrt ; Sys.sigterm] ;
+    (* The provers have to be stopped here too, but `nohup` asks to ignore
+    this signal. *)
+    if Sys.signal Sys.sighup Sys.Signal_ignore <> Sys.Signal_ignore then
+      Sys.set_signal Sys.sighup (Sys.Signal_handle handle_abort) in
   let () = Format.pp_set_max_indent Format.std_formatter 2_000_000 in
   begin match !Params.parser_backend, fs with
   | Sany, [root_module_path] -> (
