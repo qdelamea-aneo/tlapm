@@ -499,11 +499,12 @@ and fp_sequent ?(summary = fun _ -> None) counthyp countvar stack buf sq =
               that is declared or defined before it does not (see
               `Coalesce.may_refer_to`). *)
               fp_decl buf "VAR" (Stack.pop stack)
-          | Defn ({core = Bpragma (nm, e, _)} as op, wd, vis, ex)
+          | Defn ({core = Bpragma (nm, e, _)} as op, wd, _, ex)
             when not (is_pure_pragma e) ->
-             (* It is also an operator that formulas can use. *)
+             (* It is also an operator that formulas can use. It is expanded
+                also if it is hidden (see `Prep.expand_defs`). *)
              bprintf buf "$BPragma(%s)" nm.core;
-             let h = Defn (Operator (nm, e) @@ op, wd, vis, ex) @@ h in
+             let h = Defn (Operator (nm, e) @@ op, wd, Visible, ex) @@ h in
              spin stack (Deque.cons h cx)
           | Defn ({core = Operator (hint, e)}, _, Hidden, _) ->
              let position = size - Deque.size cx - 1 in
