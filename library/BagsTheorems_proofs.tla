@@ -13,6 +13,7 @@ EXTENDS Bags,
         TLAPS
 
 LOCAL INSTANCE Naturals
+LOCAL INSTANCE Sequences
 
 CopiesIn(e, B) ==
   (************************************************************************)

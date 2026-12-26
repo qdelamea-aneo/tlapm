@@ -290,7 +290,7 @@ let resolve_def (node : Xml.node) (ref : int) : use_def wrapped =
        are written: locate them in the BY, USE or HIDE citing them, which is
        given, rather than at the definitions. *)
     match (resolve_ref node ref).kind with
-    | UserDefinedOpKind op -> Dvar op.name |> attach_props node
+    | UserDefinedOpKind op -> Dvar (tlapm_name op.name) |> attach_props node
     | TheoremDefNode thm -> Dvar thm.name |> attach_props node
     | AssumeDefNode assume -> Dvar assume.name |> attach_props node
     | other -> conversion_failure ("Invalid definition reference in BY proof: " ^ (Xml.show_entry_kind other)) node.location
