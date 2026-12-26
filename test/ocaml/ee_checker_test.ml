@@ -148,6 +148,21 @@ let () =
     [assume (box (v 0 === one)); seq 1 [box (v 0 === zero); box (v 0 === one)] ff] (ee ff);
   refuse "eeintro_implication_circular" Ee_search.EEIntro ~certificates:[EEIntro [y]] [fact (hh y y ==> hh y y)] (ee (hh (v 1) (v 0)));
 
+  (* a witness that is a conjunction or a disjunction: `regroup` *)
+  let a = v 0 === zero and b = v 0 === one and c = v 0 === num "2" and d = v 0 === num "3" in
+  let up = function TEq (TVar _, e) -> v 1 === e | _ -> assert false in
+  accept "eeintro_conjunction_in_conjunction" Ee_search.EEIntro
+    [fact (box (a &&& (b &&& (c &&& d))))] (ee (box (up a &&& (v 0 &&& up d))));
+  accept "eeintro_disjunction_in_disjunction" Ee_search.EEIntro
+    [fact (box (a ||| (b ||| (c ||| d))))] (ee (box (up a ||| (v 0 ||| up d))));
+  let some = [EEIntro [a]; EEIntro [b &&& c]; EEIntro [b ||| c]; EEIntro [b]; EEIntro [c]] in
+  refuse "eeintro_disjunction_in_conjunction" Ee_search.EEIntro ~certificates:some
+    [fact (box (a &&& (b ||| (c &&& d))))] (ee (box (up a &&& (v 0 &&& up d))));
+  refuse "eeintro_conjunction_in_disjunction" Ee_search.EEIntro ~certificates:some
+    [fact (box (a ||| (b &&& (c ||| d))))] (ee (box (up a ||| (v 0 ||| up d))));
+  refuse "eeintro_conjuncts_in_another_order" Ee_search.EEIntro ~certificates:[EEIntro [c &&& b]]
+    [fact (box (a &&& (b &&& (c &&& d))))] (ee (box (up d &&& (v 0 &&& up a))));
+
   refuse "aaintro_hyp_mentions_var" Ee_search.AAIntro [seq 1 [box (v 0 === zero)] (box (v 0 === zero))] (aa (box (v 0 === zero)));
   refuse "aaintro_action_assumption" Ee_search.AAIntro
     [assume (p y =/= y); seq 1 [] (not_ (bad (v 0) (v 1)))] (aa (not_ (bad (v 0) (v 1))));
