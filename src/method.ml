@@ -36,6 +36,8 @@ type tquant_rule =
   | EEElim
   | AAIntro
   | AAElim
+  | EETrace
+  | EEInsert
   | EEHistory
   | EEClock
   | EEPace
@@ -46,6 +48,8 @@ let tquant_rule_name = function
   | EEElim -> "EEElim"
   | AAIntro -> "AAIntro"
   | AAElim -> "AAElim"
+  | EETrace -> "EETrace"
+  | EEInsert -> "EEInsert"
   | EEHistory -> "EEHistory"
   | EEClock -> "EEClock"
   | EEPace -> "EEPace"
@@ -57,6 +61,8 @@ let tquant_rule_of_prover = function
   | "eeelim" -> Some EEElim
   | "aaintro" -> Some AAIntro
   | "aaelim" -> Some AAElim
+  | "eetrace" -> Some EETrace
+  | "eeinsert" -> Some EEInsert
   | "eehistory" -> Some EEHistory
   | "eeclock" -> Some EEClock
   | "eepace" -> Some EEPace

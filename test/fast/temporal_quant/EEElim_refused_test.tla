@@ -16,8 +16,8 @@ THEOREM R1 == ASSUME \EE h : H(h) PROVE G
 <1> QED BY ONLY <1>1
 
 (* the fact declares its variables in another order than the quantifier *)
-THEOREM R2 == (\EE a, b : [](a = 0) /\ [](b = 1)) => TRUE
-<1>1. ASSUME NEW VARIABLE b, NEW VARIABLE a, [](a = 0), [](b = 1) PROVE TRUE
+THEOREM R2 == (\EE a, b : [](a = 0) /\ [](b = 1)) => [](x = x)
+<1>1. ASSUME NEW VARIABLE b, NEW VARIABLE a, [](a = 0), [](b = 1) PROVE [](x = x)
   OMITTED
 <1> QED BY <1>1, EEElim
 

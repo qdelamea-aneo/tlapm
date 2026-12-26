@@ -1679,6 +1679,11 @@ let find_meth ob =
            (Expr.Enabled_rules.holds_for_every_next_state ob.obl.core)
        else obl
      in
+     let obl = match meths with
+       | [Method.Tquant rule] when conflict = None ->
+           Expr.Tquant.with_fingerprint rule obl
+       | _ -> obl
+     in
      { ob with obl = obl }
 
 

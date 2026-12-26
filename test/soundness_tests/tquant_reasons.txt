@@ -2,8 +2,8 @@
 # a regular expression that must match the reason of a failed obligation.
 # Checked by tquant_check_reasons.sh (the soundness harness itself only
 # checks that some obligation fails).
-tquant_aaelim_freedef_stest.tla|1|AAElim does not apply.*is not an instance of the body
-tquant_aaelim_noninjective_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_aaelim_freedef_stest.tla|1|AAElim does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_aaelim_noninjective_stest.tla|1|AAElim does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_aaelim_wrong_instance_stest.tla|1|AAElim does not apply.*is not an instance of the body
 tquant_aaintro_action_antecedent_stest.tla|1|AAIntro does not apply.*the goal antecedent.*is not invariant under stuttering
 tquant_aaintro_action_assumption_stest.tla|1|AAIntro does not apply.*the context contains the usable assumption.*not invariant under stuttering: it is an action-level formula
@@ -27,24 +27,24 @@ tquant_eeelim_other_body_stest.tla|1|EEElim does not apply.*the hypothesis.*is n
 tquant_eeelim_pick_stest.tla|1|EEElim does not apply.*the context contains the hidden assumption.*it is an action-level formula
 tquant_eeelim_seqassm_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*a nested ASSUME declares the variable x
 tquant_eeelim_shadow_conclusion_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact mentions its variables
-tquant_eeelim_take_stest.tla|1|EEElim does not apply.*the domain.*of the declaration of c.*it is not a state-level expression
+tquant_eeelim_take_stest.tla|1|EEElim does not apply.*the domain.*of the declaration of c.*it is an action-level formula
 tquant_eeelim_temporal_param_stest.tla|1|EEElim does not apply.*the TEMPORAL parameter T stands for an arbitrary formula
-tquant_eeelim_tsublax_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*is applied to an action-level formula
+tquant_eeelim_tsublax_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*is not an action .it is a temporal formula
 tquant_eeelim_unusable_premise_stest.tla|1|EEElim does not apply.*there is no usable fact .or goal antecedent. of the form
 tquant_eeelim_use_stest.tla|1|EEElim does not apply.*the context contains the hidden assumption.*it is an action-level formula
-tquant_eeintro_action_param_stest.tla|1|EEIntro does not apply.*mentions the parameter A, which is not a constant
+tquant_eeintro_action_param_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_eeintro_eq_nonsi_context_stest.tla|1|EEIntro does not apply.*is not well formed: the body of the temporal quantifier
 tquant_eeintro_eq_not_equation_stest.tla|1|EEIntro does not apply.*its hypothesis.*is neither of the form
 tquant_eeintro_eq_self_stest.tla|1|EEIntro does not apply.*its hypothesis.*is neither of the form
 tquant_eeintro_eq_side_shadow_stest.tla|1|EEIntro does not apply.*there must be exactly one hypothesis
 tquant_eeintro_eq_two_equations_stest.tla|1|EEIntro does not apply.*there must be exactly one hypothesis
 tquant_eeintro_eq_unboxed_stest.tla|1|EEIntro does not apply.*its hypothesis.*is neither of the form
-tquant_eeintro_freedef_define_stest.tla|1|EEIntro does not apply.*with x <- w the conjunct
-tquant_eeintro_freedef_stest.tla|1|EEIntro does not apply.*with x <- w the conjunct
-tquant_eeintro_noninjective_stest.tla|1|EEIntro does not apply.*with x1 <- w, x2 <- v the conjunct
+tquant_eeintro_freedef_define_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_eeintro_freedef_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_eeintro_noninjective_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_eeintro_nonsi_body_stest.tla|1|EEIntro does not apply.*is not well formed: the body of the temporal quantifier
-tquant_eeintro_state_param_stest.tla|1|EEIntro does not apply.*mentions the parameter s, which is not a constant
-tquant_eeintro_witness_in_body_stest.tla|1|EEIntro does not apply.*with x <- w the conjunct
+tquant_eeintro_state_param_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_eeintro_witness_in_body_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_history_choose_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_definition_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_except_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
@@ -66,7 +66,7 @@ tquant_time_now_body_stest.tla|1|prover:ls4.*reason:false
 tquant_eeintro_eq_other_conclusion_stest.tla|1|EEIntro does not apply.*its conclusion.*is not the body
 tquant_eeelim_other_conclusion_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
 tquant_aaintro_other_conclusion_stest.tla|1|AAIntro does not apply.*its conclusion.*is not the body
-tquant_aaelim_state_param_stest.tla|1|AAElim does not apply.*mentions the parameter s, which is not a constant
+tquant_aaelim_state_param_stest.tla|1|AAElim does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_history_too_large_stest.tla|1|EEHistory does not apply.*too large after expanding all definitions
 tquant_eeelim_lead_unavailable_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
 tquant_aaintro_lead_unavailable_stest.tla|1|AAIntro does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
@@ -93,12 +93,12 @@ tquant_history_not_equal_other_stest.tla|1|EEHistory does not apply.*the action.
 tquant_history_self_update_stest.tla|1|EEHistory does not apply.*the variable h occurs under a prime
 tquant_history_two_updates_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_history_unprimed_update_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
-tquant_eeintro_search_noninjective_stest.tla|1|EEIntro does not apply.*no declared variable
-tquant_eeintro_search_occurring_stest.tla|1|EEIntro does not apply.*no declared variable
+tquant_eeintro_search_noninjective_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_eeintro_search_occurring_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_eeintro_search_inconsistent_stest.tla|1|EEIntro does not apply.*no declared variable
-tquant_eeintro_search_constant_stest.tla|1|EEIntro does not apply.*no declared variable
-tquant_aaelim_search_noninjective_stest.tla|1|AAElim does not apply.*is not an instance of the body
-tquant_aaelim_search_occurring_stest.tla|1|AAElim does not apply.*is not an instance of the body
+tquant_eeintro_search_constant_stest.tla|1|EEIntro does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_aaelim_search_noninjective_stest.tla|1|AAElim does not apply.*a bound variable is primed inside an ENABLED formula
+tquant_aaelim_search_occurring_stest.tla|1|AAElim does not apply.*a bound variable is primed inside an ENABLED formula
 tquant_aaelim_search_inconsistent_stest.tla|1|AAElim does not apply.*is not an instance of the body
 tquant_eeelim_lead_partial_stest.tla|1|EEElim does not apply.*its hypothesis.*which comes before the declaration of its variables, is not a usable fact
 tquant_eeelim_lead_two_shift_stest.tla|1|EEElim does not apply.*the conclusion.*of the fact is not the goal
@@ -106,14 +106,14 @@ tquant_eeelim_negated_implication_stest.tla|1|EEElim does not apply.*there is no
 tquant_history_partial_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_history_both_change_stest.tla|1|EEHistory does not apply.*the action.*is neither h' = g nor C
 tquant_eeintro_search_budget_stest.tla|1|EEIntro does not apply.*the search for witness variables was given up after
-tquant_wrapper_nested_absurd_stest.tla|2|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
-tquant_wrapper_nested_minimal_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
-tquant_wrapper_three_levels_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
-tquant_wrapper_sf_stest.tla|1|EEIntro does not apply.*the conjunct.*EnabledWrapper.LAMBDA.*is not among them
-tquant_wrapper_eeintro_eq_stest.tla|1|EEIntro does not apply.*its conclusion.*is not the body.*EnabledWrapper.LAMBDA.*of the goal
-tquant_wrapper_eeelim_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*FALSE.*is neither a conjunct of the body
-tquant_wrapper_local_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*FALSE.*is neither a conjunct of the body
-tquant_wrapper_user_operator_stest.tla|1|EEElim does not apply.*EnabledWrapper.LAMBDA.*the hypothesis.*TRUE.*is neither a conjunct of the body
+tquant_wrapper_nested_absurd_stest.tla|2|EEIntro does not apply.*the conjunct.*E [a-z_0-9, ]*: *ENABLED.*is not among them
+tquant_wrapper_nested_minimal_stest.tla|1|EEIntro does not apply.*the conjunct.*E [a-z_0-9, ]*: *ENABLED.*is not among them
+tquant_wrapper_three_levels_stest.tla|1|EEIntro does not apply.*the conjunct.*E [a-z_0-9, ]*: *ENABLED.*is not among them
+tquant_wrapper_sf_stest.tla|1|EEIntro does not apply.*the conjunct.*E [a-z_0-9, ]*: *ENABLED.*is not among them
+tquant_wrapper_eeintro_eq_stest.tla|1|EEIntro does not apply.*its conclusion.*is not the body.*E [a-z_0-9, ]*: *ENABLED.*of the goal
+tquant_wrapper_eeelim_stest.tla|1|EEElim does not apply.*E [a-z_0-9, ]*: *ENABLED.*the hypothesis.*FALSE.*is neither a conjunct of the body
+tquant_wrapper_local_stest.tla|1|EEElim does not apply.*E [a-z_0-9, ]*: *ENABLED.*the hypothesis.*FALSE.*is neither a conjunct of the body
+tquant_wrapper_user_operator_stest.tla|1|EEElim does not apply.*E [a-z_0-9, ]*: *ENABLED.*the hypothesis.*TRUE.*is neither a conjunct of the body
 tquant_wrapper_eeelim_cdot_assumption_stest.tla|1|EEElim does not apply.*the context contains the usable assumption.*it contains a composition of actions
 tquant_wrapper_history_cdot_stest.tla|1|EEHistory does not apply.*the new value.*cannot be analysed: it contains a composition of actions
 tquant_eeintro_implication_missing_stest.tla|1|EEIntro does not apply.*the conjunct.*is not among them

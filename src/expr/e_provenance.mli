@@ -29,6 +29,14 @@ val mark_derived : hyp -> hyp
 
 val is_derived : hyp -> bool
 
+(** The evidence that a hypothesis has the property {!derived}. Only this
+    module makes values of this type, so a type that contains one can say
+    that something is done with a proved fact, and never with an
+    assumption. *)
+type proved
+
+val proved : hyp -> proved option
+
 
 type assumption = {
   cx : ctx ;  (** the context of [formula]: a prefix of the hypotheses *)

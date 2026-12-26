@@ -615,13 +615,17 @@ let fingerprint ?(ignore_levels=false) ob =
         | Some true -> ";ENABLEDrules allowed"
         | Some false -> ";ENABLEDrules refused"
         | None -> "" in
+    let tquant =
+        match Property.query ob.Proof.T.obl Expr.Tquant.fingerprint with
+        | Some verdict -> ";" ^ verdict
+        | None -> "" in
     let sq =
         let e = noprops (Sequent ob.Proof.T.obl.core) in
         match (Expr.SubstOp.compute_subst Deque.empty e).core with
         | Sequent sq -> sq
         | _ -> assert false in
     let buf = fp_sequent sq ignore_levels in
-    bprintf buf "%s" enabledrules;
+    bprintf buf "%s%s" enabledrules tquant;
     if ignore_levels then bprintf buf ";IgnoreLevels";
     (* Buffer.output_buffer stdout buf; *)
     to_string buf

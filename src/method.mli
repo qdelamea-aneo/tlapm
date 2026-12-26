@@ -9,6 +9,8 @@ type tquant_rule =
   | EEElim
   | AAIntro
   | AAElim
+  | EETrace
+  | EEInsert
   | EEHistory
   | EEClock
   | EEPace

@@ -157,8 +157,8 @@ let fptbl = ref (Hashtbl.create 500 : V13.tbl)
    prover, or of the fingerprint of an obligation can make a stored result
    wrong. The results of a file with an old number are not used: they are
    proved again. *)
-let old_magic_numbers = [20101013; 20210223; 20241112; 20261224; 20261227]
-let magic_number = 20261228
+let old_magic_numbers = [20101013; 20210223; 20241112; 20261224; 20261227; 20261228]
+let magic_number = 20261229
 
 let write_fp_table oc =
   output_value oc magic_number;

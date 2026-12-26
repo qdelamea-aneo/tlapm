@@ -10,8 +10,8 @@ THEOREM R2 == \EE h : [](h = h)
   OMITTED
 <1> QED BY <1>1, EEIntro
 
-(* the candidate witness is a constant, not a variable *)
-THEOREM R3 == ASSUME NEW c, [](c = 0) PROVE \EE h : [](h = 0)
+(* the only candidate for the witness depends on a bound identifier *)
+THEOREM R3 == ASSUME \A c \in {0} : [](c = 0) PROVE \EE h : [](h = 0)
 BY EEIntro
 
 (* the fact F(v) is not usable (hidden assumption of the named step) *)

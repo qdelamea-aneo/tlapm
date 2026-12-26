@@ -16,6 +16,11 @@ let is_derived (h : hyp) : bool =
   | Fact _ -> has h derived
   | Fresh _ | FreshTuply _ | Flex _ | Defn _ -> false
 
+type proved = Proved
+
+let proved (h : hyp) : proved option =
+  if is_derived h then Some Proved else None
+
 
 type assumption = {
   cx : ctx ;
