@@ -369,6 +369,27 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
 
   (* primitive combinators *)
 
+  let save pst =
+    (pst.source, pst.lastpos, pst.ustate)
+
+  let restore (s, l, u) pst =
+    pst.source <- s;
+    pst.lastpos <- l;
+    pst.ustate <- u
+
+  (* The tokens that `ap` read before it failed are given to `bp`. Otherwise
+  they would be missing in the result, without an error. *)
+  let ( <|> ) ap bp = Prs begin
+    fun pst ->
+      let memo = save pst in
+      let arep = exec ap pst in
+      match arep.res with
+        | Failed (_, Backtrack, _) ->
+            restore memo pst ;
+            exec bp pst
+        | _ -> arep
+  end
+
   let ( >>+ ) ap bpf = Prs begin
     fun pst ->
       let arep = exec ap pst in
@@ -381,15 +402,6 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
   end
 
   let ( >>= ) ap bpf = ap >>+ (fun a _ -> bpf a)
-
-  let ( <|> ) ap bp = Prs begin
-    fun pst ->
-      let arep = exec ap pst in
-      match arep.res with
-        | Failed (_, Backtrack, _) ->
-            exec bp pst
-        | _ -> arep
-  end
 
   let ( <*> ) ap bp =
     ap >>+ fun a aloc ->
@@ -450,14 +462,6 @@ module Make (Tok : Intf.Tok) (Prec : Intf.Prec) = struct
               | Failed (fk, sev, msg) ->
                   Failed (fk, sev, msg) }
   end
-
-  let save pst =
-    (pst.source, pst.lastpos, pst.ustate)
-
-  let restore (s, l, u) pst =
-    pst.source <- s;
-    pst.lastpos <- l;
-    pst.ustate <- u
 
   let lookahead ap = Prs begin
     fun pst ->
