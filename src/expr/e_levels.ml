@@ -148,17 +148,6 @@ let set_cached_level e cx l =
   | r -> r := ELCache_full (cx, e.core, l)
   | exception Not_found -> ()
 
-(*
-The level property is stored in the syntax tree nodes.
-Therefore, the level computation is recursive over the syntax tree structure.
-This ensures the presence of level information (as a property that annotates
-each relevant syntax node) so that it can be used later, without further
-calls to invoke level computation.
-(It is also a form of memoization of intermediate results.)
-
-Note: Expanding declarations has linear complexity, but expanding definitions
-could have exponential complexity.
-*)
 (* The TLAPM parser accepts expressions that SANY rejects, such as `F'` for a
 temporal formula `F`. *)
 let check_arg_level op arg level max_level =
@@ -176,11 +165,29 @@ let check_arg_level op arg level max_level =
     end
 
 
+(* Check the levels of `A` and `v`, which have level information, in `[A]_v`,
+`<<A>>_v`, `WF_v(A)` and `SF_v(A)`. *)
+let check_subscript a v =
+    check_arg_level "[_]_v" a (get_level a) 2;
+    check_arg_level "the subscript of an action" v (get_level v) 1
+
+
 let not_supported e what =
     Util.eprintf ~at:e "%s are not supported here." what;
     failwith ("Expr.Levels: " ^ what)
 
 
+(*
+The level property is stored in the syntax tree nodes.
+Therefore, the level computation is recursive over the syntax tree structure.
+This ensures the presence of level information (as a property that annotates
+each relevant syntax node) so that it can be used later, without further
+calls to invoke level computation.
+(It is also a form of memoization of intermediate results.)
+
+Note: Expanding declarations has linear complexity, but expanding definitions
+could have exponential complexity.
+*)
 class virtual ['s] level_computation = object (self : 'self)
     inherit ['s] Visit.map
 
@@ -910,6 +917,7 @@ class virtual ['s] level_computation = object (self : 'self)
             assert ((List.length ef_) == 2);
             let e_ = List.nth ef_ 0 in
             let f_ = List.nth ef_ 1 in
+            check_subscript e_ f_;
             let level_info = LevelInfo (level, [], level_args) in
             let new_sub = Sub (s, e_, f_) in
             let new_e = new_sub @@ e in
@@ -919,6 +927,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_info = make_level_info 3 in
             let e_ = self#expr scx e in
             let f_ = self#expr scx f in
+            check_subscript e_ f_;
             let new_tsub = Tsub (s, e_, f_) in
             let new_e = new_tsub @@ e in
             assign new_e exprlevel level_info
@@ -926,6 +935,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_info = make_level_info 3 in
             let e_ = self#expr scx e in
             let f_ = self#expr scx f in
+            check_subscript f_ e_;
             let new_fair = Fair (fop, e_, f_) in
             let new_e = new_fair @@ e in
             assign new_e exprlevel level_info

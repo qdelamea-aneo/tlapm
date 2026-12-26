@@ -65,11 +65,12 @@ let prime_commuter =
        | Apply ({core=Ix n; _}, args)
               when not (prime_distributes cx n args) ->
           prime e
-       | Apply ({core=Internal
-              (UNCHANGED | Cdot |
-               Leadsto | Actplus | Box _ | Diamond); _}, _)
+       | Apply ({core=Internal (UNCHANGED | Cdot | Leadsto | Actplus | Box _
+              | Diamond | Prime | StrongPrime); _}, _)
        | Tquant _ | Sub _ | Tsub _ | Fair _ ->
-          assert false
+          Util.eprintf ~at:e "%s"
+            "Level error: an action or a temporal formula cannot be primed.";
+          failwith "Action: LEVEL"
        | _ -> super#expr scx e
   end
 

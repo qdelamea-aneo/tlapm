@@ -175,8 +175,10 @@ let rec is_leibniz (cx: ctx) (e: expr): bool =
 
 let is_leibniz_arg (cx: ctx) (n: int) (i: int): bool =
     match (get_val_from_id cx n).core with
-    | Defn ({core=Operator _ | Bpragma _} as df, _, _, _) ->
-        let args = leibniz_args df in
+    | Defn ({core=Operator (_, e) | Bpragma (_, e, _)} as df, _, _, _) ->
+        let args = match Property.query df leibniz_prop with
+            | Some args -> args
+            | None -> lambda_args (cx_front cx n) e in  (* of a `LET` *)
         i < Array.length args && args.(i)
     | Fresh (_, _, Constant, _) -> true
     | Fresh (_, _, (State | Action | Temporal | Unknown), _)
