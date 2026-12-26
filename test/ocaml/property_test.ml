@@ -517,7 +517,115 @@ let lambdify cx e =
         ~lambdify_enabled:true ~lambdify_cdot:true ~autouse:true
         ~used_identifiers:(Expr.Visit.collect_identifiers cx e)
 
+(* What the proof manager computes about an expression, its level for
+example, tells what the value of the expression depends on. The expression is
+the goal of a random obligation; the value is computed at several points of
+random behaviors, with the same values of the constants. *)
+let analysis check st =
+    let case = random_case st
+        ~level:3 ~depth:3 ~definitions:2 ~sequents:false ~visibility:Hidden in
+    (* the declarations and definitions, without the facts *)
+    let e = match case.sq.active.core with
+        | Apply (_, [a; _]) -> a
+        | _ -> case.sq.active in
+    let sq = { case.sq with active = e } in
+    let case = { case with sq } in
+    let points = List.concat (List.init 3 (fun _ ->
+        let (_, point) = random_model ~parameters:false st in
+        suffixes point)) in
+    (case, fun () ->
+        let sq = match (Expr.Levels.compute_level Deque.empty
+            (noprops (Sequent sq))).core with
+            | Sequent sq -> sq
+            | _ -> assert false in
+        let i = intended case in
+        let (env, _) = Deque.fold_left (fun (env, declarations) h ->
+            match h.core, declarations with
+            | Fact _, _ ->
+                (Meaning (fun _ _ -> raise (Unsupported "fact")) :: env,
+                 declarations)
+            | Defn (d, _, _, _), _ ->
+                (Semantics.define i env d :: env, declarations)
+            | _, m :: declarations -> (m :: env, declarations)
+            | _, [] -> assert false) ([], case.declarations) sq.context in
+        check sq.context sq.active env (fun w -> eval i env sq.active w) i points)
+
+let pairs xs = List.concat_map (fun x -> List.map (fun y -> (x, y)) xs) xs
+
+let same_values name related value points =
+    match List.find_opt (fun (w, w') ->
+        related w w' && value w <> value w') (pairs points) with
+    | None -> Ok
+    | Some (w, w') ->
+        let show w = String.concat ", " (List.map show_value (current w)) in
+        Wrong (Printf.sprintf "%s, but %s at <<%s>> and %s at <<%s>>" name
+            (show_value (value w)) (show w) (show_value (value w')) (show w'))
+
+let levels = analysis (fun cx e _ value _ points ->
+    let level = Expr.Levels.level_of cx e in
+    same_values (Printf.sprintf "level %d" level) (fun w w' ->
+        match level with
+        | 0 -> true
+        | 1 -> current w = current w'
+        | 2 -> current w = current w' && current (next w) = current (next w')
+        | _ -> false) value points)
+
+let rigid = analysis (fun cx e _ value _ points ->
+    if Expr.Rigid.is_rigid Obligation cx e then
+        same_values "rigid" (fun _ _ -> true) value points
+    else Vacuous)
+
+let state_level = analysis (fun cx e _ value _ points ->
+    if Expr.Rigid.is_state_level cx e then
+        same_values "state-level" (fun w w' -> current w = current w')
+            value points
+    else Vacuous)
+
+let next_state = analysis (fun cx e _ value _ points ->
+    if Expr.Rigid.is_next_state cx e then
+        same_values "next state" (fun w w' ->
+            current (next w) = current (next w')) value points
+    else Vacuous)
+
+(* A formula of the time `Always` holds always if it holds. *)
+let time = analysis (fun cx e _ value _ points ->
+    if Expr.Temporal_props.compute_time cx e <> Always then Vacuous
+    else match List.find_opt (fun w -> value w = Bool true
+        && List.exists (fun w -> value w <> Bool true) (suffixes w)) points with
+        | None -> Ok
+        | Some _ -> Wrong "it holds at a point and not at a later one")
+
+(* A definition that is Leibniz in an argument has the same value for two
+arguments that have the same value in the current state. *)
+let leibniz st =
+    let seed = Random.State.bits st in
+    analysis (fun cx _ env _ _ points ->
+        let any k w = List.nth universe
+            (Hashtbl.hash (seed, k, current w, index w) mod List.length universe) in
+        let argument k = Meaning (fun _ w -> any k w) in
+        let agrees_at w k k' = Meaning (fun _ w' ->
+            if current w' = current w then any k w' else any k' w') in
+        let results = List.mapi (fun j (Meaning d) ->
+            match (get_val_from_id cx (j + 1)).core with
+            | Defn ({core = Operator (_, {core = Lambda ([_, Shape_expr], _)})},
+                    _, _, _) when Expr.SubstOp.is_leibniz_arg cx (j + 1) 0 ->
+                if List.for_all (fun w ->
+                    d [argument 0] w = d [agrees_at w 0 1] w) points
+                then Ok
+                else Wrong (hyp_name (get_val_from_id cx (j + 1))
+                    ^ " is not Leibniz")
+            | _ -> Vacuous) env in
+        match List.find_opt (function Wrong _ -> true | _ -> false) results with
+        | Some wrong -> wrong
+        | None -> if List.mem Ok results then Ok else Vacuous) st
+
 let properties = [
+    ("levels", levels);
+    ("rigid expressions", rigid);
+    ("state-level expressions", state_level);
+    ("next-state expressions", next_state);
+    ("times", time);
+    ("Leibniz operators", leibniz);
     ("first-order translation", first_order);
     ("temporal translation", temporal);
     ("normalization", same_value Expr.Elab.normalize);

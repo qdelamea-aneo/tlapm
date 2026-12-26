@@ -53,6 +53,7 @@ val is_rigid : ?symbols:bool -> use -> ctx -> expr -> bool
     state. *)
 val is_state_level : ctx -> expr -> bool
 
-(** Whether every part of an expression of an obligation that is not constant
-    is under a prime. *)
+(** Whether an expression of an obligation depends on nothing but the next
+    state: it is rigid, or it is not a temporal formula and every part of it
+    that is not constant is under a prime. *)
 val is_next_state : ctx -> expr -> bool

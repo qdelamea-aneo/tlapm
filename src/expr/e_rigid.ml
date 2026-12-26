@@ -85,7 +85,9 @@ let is_state_level cx e =
 
 
 let is_next_state cx e =
-    not (exists_free cx e
+    is_rigid Obligation cx e
+    || E_levels.level_of cx e <= 2
+    && not (exists_free cx e
         ~primed:false
         ~identifier:(fun cx n _ -> not (is_rigid_identifier Obligation cx n))
         ~symbol:(fun _ -> true))
