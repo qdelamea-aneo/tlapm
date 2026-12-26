@@ -1,7 +1,7 @@
 ---- MODULE TooLarge_refused_test ----
 (* The rules expand all definitions.  A formula whose expansion is very
    large (here about 2^41 nodes) is refused with a message that says so,
-   quickly and on every run alike.  The theorem is true, and EEHistory
+   quickly and on every run alike.  The theorem is true, and EEIntro
    would accept it if it could look at the formula.  One obligation, which
    must fail. *)
 EXTENDS TLAPS
@@ -48,9 +48,10 @@ D38 == <<D37, D37>>
 D39 == <<D38, D38>>
 D40 == <<D39, D39>>
 
-THEOREM T == \EE h : (h = D40) /\ [][x' # x /\ h' = h]_<<h, x>>
-BY EEHistory
+THEOREM T == ASSUME NEW VARIABLE z, z = D40
+             PROVE  \EE h : h = D40
+BY EEIntro
 ====
-stderr: The rule EEHistory does not apply
+stderr: The rule EEIntro does not apply
 stderr: too large after expanding all definitions
 stderr: 1/[0-9]+ obligations failed

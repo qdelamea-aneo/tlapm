@@ -18,9 +18,14 @@ open Expr.T
     constants that occur in them. The names of the declarations are made
     different (see {!unique_hyp_name}). An assumption that cannot be
     translated is dropped, with a warning. If the goal cannot be translated,
-    the result is a sequent that is not provable. [e] has level information
-    and the information of `Expr.SubstOp.compute_subst`. *)
+    the result is a sequent that is not provable. [e] has the information of
+    `Expr.SubstOp.compute_subst`. *)
 val coalesce_modal : ctx -> expr -> expr
+
+(** Remove `Unprimable` from the constant expressions. It marks the value of
+    an expression in the current state, which is the value of the expression
+    if it is constant. *)
+val unmark_constants : ctx -> expr -> expr
 
 (** Replace an expression by a propositional variable whose name identifies
     the expression up to renaming of its bound variables. The declarations of

@@ -1,6 +1,12 @@
 (** Random expressions. *)
 open Tlapm_lib
 
+(** Whether {!expr} also generates the constructs that only the rules for `\EE`
+    and `\AA` read: these quantifiers, functions, tuples, records, sets,
+    strings, lists of bounds, ASSUME/PROVE, `ENABLED` of an instantiated
+    module, ... *)
+val rich : bool ref
+
 (** What is known about an identifier of the context. *)
 type identifier = {
     level : int ;  (** of its application to constants *)
@@ -30,7 +36,9 @@ val operator : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
 val body : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
 
 (** The expression in the syntax of TLA+, for the names of the identifiers in
-    scope, innermost first. *)
+    scope, innermost first. A name `I()!D` is that of a definition of an
+    instance `I(a) == INSTANCE ...`: `D` applied to `e1, e2` is written
+    `I(e1)!D(e2)`. *)
 val text : string list -> Expr.T.expr -> string
 
 (** The parameters, in parentheses, and the body of a definition. *)

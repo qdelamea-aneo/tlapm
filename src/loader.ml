@@ -69,7 +69,7 @@ let with_module t mod_name content =
   let mods = StrMap.add mod_name content t.mods in
   { t with mods }
 
-let load_from_zips t mod_name =
+let rec load_from_zips t mod_name =
   let check zip =
     let zip_file = Lazy.force zip.zip_file in
     match Zip.find_entry zip_file (zip.entry_path mod_name) with

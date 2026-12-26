@@ -1,8 +1,7 @@
 ---- MODULE Witness_message_test ----
 (* After a WITNESS step with a term that is not a constant, tlapm marks
-   the witness in the goal.  The mark is not printed, so that the message
-   of a rule that compares the goal with a fact shows two formulas that
-   look alike; the message says why they differ.  (The theorem is false,
+   the witness in the goal: a marked term keeps its value in the current
+   state, also under a prime.  The rules refuse it.  (The theorem is false,
    and the rule step must fail: y is not a constant.) *)
 EXTENDS TLAPS
 VARIABLES y, z
@@ -15,5 +14,4 @@ THEOREM \E k : \EE x : [](x = k) /\ [](x = y)
 ====
 parser: tlapm
 stderr: The rule EEIntro does not apply
-stderr: introduced by a WITNESS step
-stderr: the mark is not printed
+stderr: introduced by a WITNESS step that is not a constant

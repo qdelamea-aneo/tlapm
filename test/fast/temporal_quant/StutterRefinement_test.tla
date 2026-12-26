@@ -7,7 +7,7 @@
    (m goes from 0 to 1) leaves x unchanged.  Spec implements
    \EE m : Fine(m), but no value can be given to m on the behaviors of
    Spec as they are: when x is incremented at every step, there is no step
-   for the first phase.  The rule EEPace provides it: a variable t that
+   for the first phase.  The library module AuxClock provides it: a variable t that
    changes at every step, x changing only in the steps from t = TRUE.
    The phase is then a history variable: 1 after a step that leaves x
    unchanged, 0 after an increment. *)
@@ -20,32 +20,32 @@ Half(m) == m = 0 /\ m' = 1 /\ x' = x
 Full(m) == m = 1 /\ m' = 0 /\ x' = x + 1
 Fine(m) == m = 0 /\ x = 0 /\ [][Half(m) \/ Full(m)]_<<x, m>>
 
-Pace(t) == /\ t = FALSE
-           /\ [][t' = ~t /\ (t \/ x' = x)]_<<t, x>>
-           /\ []<><<t' = ~t>>_t
-Phase(t, m) == /\ m = 0
-               /\ [][m' = IF x' # x THEN 0 ELSE 1]_<<m, x, t>>
+C == INSTANCE AuxClock
+H == INSTANCE AuxHistory WITH Init   <- LAMBDA u : 0,
+                              Update <- LAMBDA u, w, m : IF w[1] # u[1] THEN 0 ELSE 1
+Phase(t, m) == H!History(<<x, t>>, m)
 
 LEMMA Simulation ==
   ASSUME NEW VARIABLE t, NEW VARIABLE h
-  PROVE  Spec /\ Pace(t) /\ Phase(t, h) => Fine(h)
+  PROVE  Spec /\ C!Pace(x, t) /\ Phase(t, h) => Fine(h)
 <1> DEFINE I == t \in BOOLEAN /\ h \in {0, 1} /\ (t => h = 1)
            Nxt == /\ [x' = x + 1]_x
-                  /\ [t' = ~t /\ (t \/ x' = x)]_<<t, x>>
-                  /\ [h' = IF x' # x THEN 0 ELSE 1]_<<h, x, t>>
-<1>1. t = FALSE /\ h = 0 => I  OBVIOUS
-<1>2. I /\ Nxt => I'  OBVIOUS
-<1>3. I /\ Nxt => [Half(h) \/ Full(h)]_<<x, h>>  BY DEF Half, Full
+                  /\ [C!PaceNext(x, t)]_<<t, x>>
+                  /\ [H!HistoryNext(<<x, t>>, h)]_<<h, <<x, t>>>>
+<1>1. C!ClockInit(t) /\ H!HistoryInit(<<x, t>>, h) => I /\ h = 0
+  BY DEF C!ClockInit, H!HistoryInit
+<1>2. I /\ Nxt => I'  BY DEF C!PaceNext, H!HistoryNext
+<1>3. I /\ Nxt => [Half(h) \/ Full(h)]_<<x, h>>  BY DEF Half, Full, C!PaceNext, H!HistoryNext
 <1> HIDE DEF I
-<1> QED BY <1>1, <1>2, <1>3, PTL DEF Spec, Pace, Phase, Fine
+<1> QED BY <1>1, <1>2, <1>3, PTL DEF Spec, C!Pace, Phase, H!History, Fine
 
 THEOREM Refines == Spec => \EE m : Fine(m)
-<1>1. \EE t : Pace(t)  BY EEPace
-<1>2. ASSUME NEW VARIABLE t PROVE Spec /\ Pace(t) => \EE m : Fine(m)
-  <2>1. \EE h : Phase(t, h)  BY EEHistory
+<1>1. \EE t : C!Pace(x, t)  BY C!PaceExists, AAElim
+<1>2. ASSUME NEW VARIABLE t PROVE Spec /\ C!Pace(x, t) => \EE m : Fine(m)
+  <2>1. \EE h : Phase(t, h)  BY H!HistoryExists, AAElim DEF Phase
   <2>2. ASSUME NEW VARIABLE h
-        PROVE  Spec /\ Pace(t) /\ Phase(t, h) => \EE m : Fine(m)
-    <3>1. Spec /\ Pace(t) /\ Phase(t, h) => Fine(h)  BY Simulation, PTL
+        PROVE  Spec /\ C!Pace(x, t) /\ Phase(t, h) => \EE m : Fine(m)
+    <3>1. Spec /\ C!Pace(x, t) /\ Phase(t, h) => Fine(h)  BY Simulation, PTL
     <3> QED BY <3>1, EEIntro
   <2> QED BY <2>1, <2>2, EEElim
 <1> QED BY <1>1, <1>2, EEElim

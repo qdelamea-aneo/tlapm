@@ -34,6 +34,12 @@ let identifiers scope p =
         | _ -> []) scope)
 
 
+(* Whether the constructs that only the rules for `\EE` and `\AA` read are
+generated. *)
+let rich = ref false
+
+let strings = ["0"; "a"; "b"]
+
 let rec expr st scope ~level ~depth =
     let sub ?(scope=scope) level = expr st scope ~level ~depth:(depth - 1) in
     let atom () =
@@ -73,7 +79,7 @@ let rec expr st scope ~level ~depth =
         match identifiers scope (fun id -> id.arity > 0 && id.level <= level) with
         | [] -> []
         | ids ->
-            [(5, fun () ->
+            [((if !rich then 12 else 5), fun () ->
                 let (n, id) = choose st ids in
                 let arg () = sub (min level id.max_argument) in
                 let args =
@@ -119,16 +125,132 @@ let rec expr st scope ~level ~depth =
                 (if bool st then Weak else Strong), sub 1, sub 2)));
             ];
         ] in
+    let more = if not !rich then [] else
+        more st scope ~level ~value ~sub ~domain in
     if depth = 0 || Random.State.int st 8 = 0 then
         atom ()
     else begin
-        let all = List.concat [boolean; values; applications; lets; modal] in
+        let all =
+            List.concat [boolean; values; applications; lets; modal; more] in
         let total = List.fold_left (fun n (k, _) -> n + k) 0 all in
         let rec pick n = function
             | (k, f) :: rest -> if n < k then f () else pick (n - k) rest
             | [] -> assert false in
         pick (Random.State.int st total) all
     end
+
+and more st scope ~level ~value ~sub ~domain =
+    let bound = Some constant :: scope in
+    let e e = noprops e in
+    let string () = e (String (choose st strings)) in
+    let label () = choose st strings in
+    let some n f = List.init (Random.State.int st n) (fun _ -> f ()) in
+    let two f = let x = f () in let y = f () in (x, y) in
+    let value () = sub value in
+    let number () =
+        choose st [e (Num ("0", "")); e (Num ("1", "")); e (Num ("0", "1"))] in
+    (* a list of bounds, and the scope of its body *)
+    let bounds ~all =
+        let n = 1 + Random.State.int st 2 in
+        let dom () = if all then Domain (value ()) else domain level in
+        let first = dom () in
+        let bs = List.init n (fun k ->
+            (hint (Printf.sprintf "b%d" k), Constant,
+             if k = 0 then first
+             else if first <> No_domain && Random.State.int st 3 = 0 then Ditto
+             else dom ())) in
+        (bs, List.init n (fun _ -> Some constant) @ scope) in
+    let quantified q =
+        let n = 1 + Random.State.int st 2 in
+        let scope = List.init n (fun _ -> Some variable) @ scope in
+        e (Tquant (q, List.init n (fun k -> hint (Printf.sprintf "v%d" k)),
+            sub ~scope (choose st [1; 3; 3]))) in
+    let quantifier () = if bool st then Forall else Exists in
+    let uninterpreted = [
+        B.STRING; B.BOOLEAN; B.Nat; B.Int; B.SUBSET; B.UNION; B.DOMAIN;
+        B.Uminus; B.Len; B.Head; B.Subseteq; B.Notmem; B.Mem; B.Setminus;
+        B.Cap; B.Cup; B.Plus; B.Minus; B.Times; B.Lteq; B.Lt; B.Gteq; B.Gt;
+        B.Range; B.Append; B.SubSeq ] in
+    List.concat [
+        [
+        (1, string);
+        (1, number);
+        (1, fun () -> e (Tuple (some 3 value)));
+        (1, fun () -> e (Record [(label (), value ()); (label (), value ())]));
+        (1, fun () -> e (Dot (value (), label ())));
+        (1, fun () ->
+            let (a, b) = two value in e (FcnApp (a, b :: some 2 value)));
+        (1, fun () ->
+            let path () = if bool st then Except_dot (label ())
+                else Except_apply (value ()) in
+            let point () = (path () :: some 2 path, value ()) in
+            e (Except (value (), point () :: some 2 point)));
+        (1, fun () -> let (a, b) = two value in e (Arrow (a, b)));
+        (1, fun () -> let (a, b) = two value in e (Product [a; b]));
+        (1, fun () -> e (Rect [(label (), value ()); (label (), value ())]));
+        (1, fun () ->
+            let (bs, scope) = bounds ~all:true in
+            e (Fcn (bs, sub ~scope (min level 2))));
+        (1, fun () ->
+            let (bs, scope) = bounds ~all:true in
+            e (SetOf (sub ~scope (min level 2), bs)));
+        (1, fun () ->
+            e (SetSt (hint "b", value (), sub ~scope:bound (min level 2))));
+        (1, fun () ->
+            e (Choose (hint "b", Some (value ()),
+                sub ~scope:bound (min level 2))));
+        (2, fun () ->
+            let (bs, scope) = bounds ~all:false in
+            e (Quant (quantifier (), bs, sub ~scope level)));
+        (3, fun () ->
+            let b = choose st uninterpreted in
+            let n = match b with
+                | B.STRING | B.BOOLEAN | B.Nat | B.Int -> 0
+                | B.SUBSET | B.UNION | B.DOMAIN | B.Uminus | B.Len | B.Head -> 1
+                | B.SubSeq -> 3
+                | _ -> 2 in
+            if n = 0 then e (Internal b)
+            else apply b (List.init n (fun _ -> value ())));
+        (1, fun () -> apply B.Unprimable [sub 0]);
+        (1, fun () -> e (List (Refs, some 3 (fun () -> sub level))));
+        (1, fun () -> sequent st scope ~level ~sub);
+        ];
+        if level < 1 then [] else [
+            (* ENABLED of an instantiated module *)
+            (1, fun () ->
+                let n = 1 + Random.State.int st 2 in
+                let scope = List.init n (fun _ -> Some constant) @ scope in
+                Expr.Wrapper.make ~enabled:true
+                    (List.init n (fun k ->
+                        (hint (Printf.sprintf "e%d" k), Shape_expr)))
+                    (sub ~scope 1));
+            ];
+        if level < 3 then [] else [
+            (4, fun () -> quantified Exists);
+            (4, fun () -> quantified Forall);
+            ];
+        ]
+
+(* ASSUME ... PROVE as a formula, with constants *)
+and sequent st scope ~level ~sub =
+    let rec go scope hs = function
+        | 0 ->
+            noprops (Sequent {
+                context = Deque.of_list (List.rev hs) ;
+                active = sub ~scope level })
+        | n ->
+            let (h, id) = match Random.State.int st 3 with
+                | 0 ->
+                    (Fact (sub ~scope level,
+                        (if bool st then Visible else Hidden), NotSet), None)
+                | 1 ->
+                    (Fresh (hint "k", Shape_expr, Constant, Unbounded),
+                     Some constant)
+                | _ ->
+                    (Fresh (hint "k", Shape_expr, Constant,
+                        Bounded (sub ~scope 0, Visible)), Some constant) in
+            go (id :: scope) (noprops h :: hs) (n - 1) in
+    go scope [] (1 + Random.State.int st 2)
 
 (* An expression in which the innermost identifier occurs in the scope of a
 modal operator, if the level allows it *)
@@ -228,13 +350,26 @@ let infix = function
     | B.Leadsto -> "~>" | B.Mem -> "\\in"
     | b -> failwith (B.builtin_to_string b)
 
-(* `n` makes the names of the bound identifiers different. *)
+(* A name `I()!D`: the parts around the parentheses. *)
+let instance_name name =
+    match String.index_opt name '(' with
+    | None -> None
+    | Some n -> Some (String.sub name 0 n,
+        String.sub name (n + 2) (String.length name - n - 2))
+
 let rec text names e =
     let sub = text names in
     let fresh () = Printf.sprintf "b%d" (List.length names) in
     let juxtapose sep es = "(" ^ String.concat sep (List.map sub es) ^ ")" in
     match e.core with
-    | Ix n -> List.nth names (n - 1)
+    | Ix n ->
+        (* the definition of an instance with a parameter, as an operator *)
+        begin match instance_name (List.nth names (n - 1)) with
+        | Some (before, after) ->
+            let b = fresh () in
+            Printf.sprintf "LAMBDA %s : %s(%s)%s" b before b after
+        | None -> List.nth names (n - 1)
+        end
     | Num (n, _) -> n
     | Internal B.TRUE -> "TRUE"
     | Internal B.FALSE -> "FALSE"
@@ -250,7 +385,16 @@ let rec text names e =
         end
     | Apply ({core = Internal b}, es) -> juxtapose (" " ^ infix b ^ " ") es
     | Apply (op, args) ->
-        sub op ^ "(" ^ String.concat ", " (List.map sub args) ^ ")"
+        let applied name args = if args = [] then name else
+            name ^ "(" ^ String.concat ", " (List.map sub args) ^ ")" in
+        let name = match op.core with
+            | Ix n -> instance_name (List.nth names (n - 1))
+            | _ -> None in
+        begin match name, args with
+        | Some (before, after), a :: args ->
+            applied (applied before [a] ^ after) args
+        | _ -> applied (sub op) args
+        end
     | List (And, es) -> juxtapose " /\\ " es
     | List (Or, es) -> juxtapose " \\/ " es
     | If (p, a, b) ->

@@ -131,6 +131,8 @@ module V13 = struct
      - any number of (Digest.t, sti list) pairs
   *)
 
+  let version = 14
+
 end
 
 type fp =
@@ -157,8 +159,8 @@ let fptbl = ref (Hashtbl.create 500 : V13.tbl)
    prover, or of the fingerprint of an obligation can make a stored result
    wrong. The results of a file with an old number are not used: they are
    proved again. *)
-let old_magic_numbers = [20101013; 20210223; 20241112; 20261224; 20261227]
-let magic_number = 20261228
+let old_magic_numbers = [20101013; 20210223; 20241112; 20261224; 20261227; 20261228]
+let magic_number = 20261229
 
 let write_fp_table oc =
   output_value oc magic_number;
@@ -561,6 +563,12 @@ let fp_close_and_consolidate file oc =
   end
 
 let add_v13l fp stl = add_to_table fp stl
+
+let iter_tbl vnum f fps =
+  Errors.err "Translating fingerprints from version %d to version %d"
+             vnum version;
+  Hashtbl.iter f fps
+
 
 let iter_file f ic =
   try while true do

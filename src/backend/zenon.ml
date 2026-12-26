@@ -23,6 +23,7 @@ include (Isabelle : sig
            val bump : ctx -> ctx
            val length : ctx -> int
            val adj : ctx -> Util.hint -> ctx * string
+           val cook : string -> string
            val lookup_id : ctx -> int -> string
            val crypthash : ctx -> expr -> string
            val extend_bound:

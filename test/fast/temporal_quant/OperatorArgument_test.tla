@@ -28,8 +28,9 @@ THEOREM T2 == (\EE h : Twice(Both, [](h = 0), [](x = h))) => [](x = 0)
 BY L, EEElim
 
 (* [] applied to an argument <<A>>_v *)
+C == INSTANCE AuxClock
 THEOREM T3 == \EE t : (t = FALSE) /\ [][t' = ~t]_t /\ Always(<><<t' = ~t>>_t)
-BY EEClock
+BY C!ClockExists DEF C!Clock, C!ClockInit, C!ClockNext, Always
 
 (* a conjunction of the hypotheses of the fact as argument *)
 LEMMA L2 == ASSUME NEW VARIABLE h PROVE Both([](h = 0), [](x = h)) => [](x = 0)

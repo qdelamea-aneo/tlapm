@@ -186,8 +186,25 @@ let is_leibniz_arg (cx: ctx) (n: int) (i: int): bool =
     | FreshTuply _ | Flex _ | Fact _ -> false
 
 
+let contains_sequent cx e =
+    let visitor = object
+        inherit [unit] E_visit.iter as super
+        method expr scx e =
+            match e.core with
+            | Sequent _ -> raise Exit
+            | _ -> super#expr scx e
+    end in
+    try visitor#expr ((), cx) e; false with Exit -> true
+
+
 class set_leibniz_args = object (self: 'self)
     inherit [unit] E_visit.map_visible_hyp as super
+
+    (* An expression without a sequent has no context to annotate. It is
+    returned as it is, not copied: what is recorded about its nodes (see
+    `E_levels`) stays valid. *)
+    method expr scx e =
+        if contains_sequent (snd scx) e then super#expr scx e else e
 
     method hyp ((_, cx) as scx) h =
         (* A property that is already there is not used: the body can have

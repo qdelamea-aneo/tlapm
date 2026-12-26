@@ -395,6 +395,30 @@ let flatten ob =
 
 (*****************************************************************************)
 
+let rec rebalance_sequent sq = match sq.active.core with
+  | Sequent asq ->
+      let sq = { context = Deque.append sq.context asq.context ;
+                 active = asq.active }
+      in
+      rebalance_sequent sq
+  | _ ->
+      sq
+
+let cleanup =
+  let visitor = object (self : 'self)
+    inherit [unit] Expr.Visit.map as super
+
+    method expr scx oe = match oe.core with
+      | Apply ({core = Internal Builtin.Unprimable}, [e]) ->
+          self#expr scx e
+      | _ -> super#expr scx oe
+  end in
+  fun ob ->
+    let (_, obl) = visitor#sequent ((), Deque.empty) ob.obl.core in
+    let obl = rebalance_sequent obl in
+    { ob with obl = obl @@ ob.obl }
+
+
 (*****************************************************************************)
 
 let mk_timec ob org_ob warnings timeout (prover, tac) =
@@ -1678,6 +1702,11 @@ let find_meth ob =
          assign obl Expr.Enabled_rules.allowed
            (Expr.Enabled_rules.holds_for_every_next_state ob.obl.core)
        else obl
+     in
+     let obl = match meths with
+       | [Method.Tquant rule] when conflict = None ->
+           Expr.Tquant.with_fingerprint rule obl
+       | _ -> obl
      in
      { ob with obl = obl }
 

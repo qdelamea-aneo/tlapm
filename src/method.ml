@@ -36,20 +36,16 @@ type tquant_rule =
   | EEElim
   | AAIntro
   | AAElim
-  | EEHistory
-  | EEClock
-  | EEPace
-  | EEProphecy
+  | EETrace
+  | EEInsert
 
 let tquant_rule_name = function
   | EEIntro -> "EEIntro"
   | EEElim -> "EEElim"
   | AAIntro -> "AAIntro"
   | AAElim -> "AAElim"
-  | EEHistory -> "EEHistory"
-  | EEClock -> "EEClock"
-  | EEPace -> "EEPace"
-  | EEProphecy -> "EEProphecy"
+  | EETrace -> "EETrace"
+  | EEInsert -> "EEInsert"
 
 (* The names used in the pragma definitions `(*{ by (prover:"...") }*)`. *)
 let tquant_rule_of_prover = function
@@ -57,10 +53,8 @@ let tquant_rule_of_prover = function
   | "eeelim" -> Some EEElim
   | "aaintro" -> Some AAIntro
   | "aaelim" -> Some AAElim
-  | "eehistory" -> Some EEHistory
-  | "eeclock" -> Some EEClock
-  | "eepace" -> Some EEPace
-  | "eeprophecy" -> Some EEProphecy
+  | "eetrace" -> Some EETrace
+  | "eeinsert" -> Some EEInsert
   | _ -> None
 
 type t =

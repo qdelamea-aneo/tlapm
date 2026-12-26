@@ -4,8 +4,9 @@
 EXTENDS TLAPS
 VARIABLES x, y
 
-(* AAElim with a state function instead of a variable *)
-THEOREM R1 == ASSUME \AA a : [](a = a) PROVE [](<<x, y>> = <<x, y>>)
+(* AAElim with an action instead of a state function (SANY accepts x' in
+   the goal, which is an action; the instance would be one too) *)
+THEOREM R1 == ASSUME \AA a : a = a PROVE x' = x'
 BY AAElim
 
 (* AAElim: the \AA formula is hidden *)

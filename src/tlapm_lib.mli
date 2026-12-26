@@ -12,6 +12,7 @@ module Loc = Loc
 module Ctx = Ctx
 module Backend = Backend
 module Builtin = Builtin
+module Method = Method
 
 val main : string list -> unit
 val init : unit -> unit

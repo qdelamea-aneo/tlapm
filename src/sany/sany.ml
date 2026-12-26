@@ -292,6 +292,7 @@ let resolve_def (node : Xml.node) (ref : int) : use_def wrapped =
     match (resolve_ref node ref).kind with
     | UserDefinedOpKind op -> Dvar op.name |> attach_props node
     | TheoremDefNode thm -> Dvar thm.name |> attach_props node
+    | AssumeDefNode assume -> Dvar assume.name |> attach_props node
     | other -> conversion_failure ("Invalid definition reference in BY proof: " ^ (Xml.show_entry_kind other)) node.location
 
 (** Predicate for quickly checking whether a given UID corresponds to the
@@ -1171,10 +1172,13 @@ and convert_op_appl_node (apply : Xml.op_appl_node) : Expr.T.expr =
   | FormalParamNode param -> convert_formal_param_node_op_appl apply param
   (* A reference to a CONSTANT or VARIABLE identifier *)
   | OpDeclNode decl -> convert_op_decl_node_op_appl apply decl
-  (* A reference to a named THEOREM or a proof step *)
-  | TheoremDefNode thm -> convert_definition_reference apply.node thm.name `Op
+  (* A reference to a named THEOREM or a proof step. It has operands if the
+     theorem is that of an instance with parameters, like I(e)!T. *)
+  | TheoremDefNode thm ->
+    convert_definition_reference apply.node thm.name (`Apply apply.operands)
   (* A reference to a named ASSUME node *)
-  | AssumeDefNode assume -> convert_definition_reference apply.node assume.name `Op
+  | AssumeDefNode assume ->
+    convert_definition_reference apply.node assume.name (`Apply apply.operands)
   | _ -> conversion_failure ("Invalid operator reference in OpApplNode : " ^ (Xml.show_entry_kind op_kind)) apply.node.location
 
 (** Some places in TLA⁺ syntax allow both normal expressions and also
@@ -1528,6 +1532,15 @@ and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing
      Normally grouped by recursive_section instead; see convert_module_node. *)
   then [Recursives [convert_recursive_decl xml] |> attach_props xml.node; definition]
   else [definition]
+
+(** This type is redundant with the below TheoremNode type and its conversion
+    does not need to be handled. Probably the SANY XML exporter should be
+    refactored to combine these two types. The only difference is that this
+    type contains the name of the theorem, like in THEOREM thm == expr, while
+    the other does not.
+*)
+and convert_theorem_def_node (theorem_def_node : Xml.theorem_def_node) : Module.T.modunit =
+  todo "TheoremDefNode" "" theorem_def_node.node.location
 
 (** Converts theorem nodes. Oddly, SANY has two different theorem node types
     containing identical information except TheoremDefNode contains the name

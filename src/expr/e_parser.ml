@@ -1007,6 +1007,21 @@ and bounds b = lazy begin
 end
 
 
+and boundeds b = lazy begin
+  (* The function `boundeds` parses a list of only bounded declarations. *)
+  comma1 (names <*> (in_expr b))
+  <$> begin
+    fun bss ->
+      let vss = List.map begin
+        fun (vs, dom) ->
+          (List.hd vs, Constant, Domain dom)
+          :: List.map (fun v -> (v, Constant, Ditto)) (List.tl vs)
+      end bss in
+      List.concat vss
+  end
+end
+
+
 and quantifier_boundeds b =
     let wrap_names names =
         [(Flat names, None)] in

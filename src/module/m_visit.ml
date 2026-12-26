@@ -186,9 +186,9 @@ class deep_map =
     traverse expressions.
     *)
     object (self: 'self)
-    inherit map
+    inherit map as m_super
     inherit [unit]
-        Proof.Visit.map
+        Proof.Visit.map as p_super
 
     method definition
             cx df wd vsbl local =

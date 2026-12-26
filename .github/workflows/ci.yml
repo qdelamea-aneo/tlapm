@@ -140,6 +140,9 @@ jobs:
                 find ./library -type f -iname "*_proofs.tla"  \
                 -print0 | xargs --null --max-args=1           \
                 ./_build/tlapm/bin/tlapm --cleanfp --stretch 5
+            - name: Compare the statements of the library with their proofs
+              if: ${{ !cancelled() }}
+              run: ./test/TOOLS/check_library_statements.py
             - name: Check local example proofs
               if: ${{ !cancelled() }}
               run: |
@@ -147,6 +150,9 @@ jobs:
                 find ./examples -type f -name "*.tla"          \
                 ! -path "./examples/ByzPaxos/BPConProof.tla"   \
                 ! -path "./examples/ByzPaxos/VoteProof.tla"    \
+                ! -name "SnapStep[12].tla"                     \
+                ! -path "./examples/temporal_quantifiers/6_combined/tlc/*"      \
+                ! -path "./examples/temporal_quantifiers/negative_controls/*"   \
                 -print0 | xargs --verbose --null --max-args=1  \
                 /usr/bin/time ./_build/tlapm/bin/tlapm --cleanfp --stretch 5
             - name: Clone tlaplus/examples

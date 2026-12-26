@@ -6,7 +6,7 @@
    arguments (SANY rejects the module).  The rules must refuse a formula
    that has no meaning.  Each theorem below has exactly one obligation,
    which must fail. *)
-EXTENDS TLAPS
+EXTENDS Integers, TLAPS
 VARIABLES x, y
 CONSTANT Op(_)
 Ap1(F(_), a) == F(a)
@@ -30,9 +30,10 @@ BY EEIntro
 THEOREM T4 == ASSUME NEW VARIABLE v, [](Ap1(y, v) = 0) PROVE \EE h : [](Ap1(y, h) = 0)
 BY EEIntro
 
-(* the same in a history variable *)
-THEOREM T5 == \EE h : (h = 0) /\ [][x' # x /\ h' = Ap1(D0, h)]_<<h, x>>
-BY EEHistory
+(* the same in an axiom of the library *)
+THEOREM T5 == \AA v : \EE h, t :
+   h = Ap1(D0, 0) /\ [][v' # v /\ h' = h + 1 /\ t' = t]_<<h, t, v>> /\ [](v = t[h])
+BY EETrace
 ====
 parser: tlapm
 stderr: 5/[0-9]+ obligations failed

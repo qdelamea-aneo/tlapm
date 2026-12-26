@@ -29,3 +29,6 @@ module SubstOp = E_substitutive
 module LevelComparison = E_level_comparison
 module Provenance = E_provenance
 module Tquant = E_tquant
+module Ee_checker = Ee_checker
+module Ee_translate = Ee_translate
+module Ee_search = Ee_search

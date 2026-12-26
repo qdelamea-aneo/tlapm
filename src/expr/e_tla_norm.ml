@@ -3,6 +3,8 @@
 Copyright (C) 2013  INRIA and Microsoft Corporation
 *)
 open Ext
+open Format
+open Tla_parser
 open Property
 
 open E_t
@@ -25,6 +27,11 @@ let rewrite_unch e =
     | [] -> Internal B.TRUE @@ dest
     | [e] -> unchanged e
     | es -> List (And, List.map unchanged es) @@ dest
+
+include (E_visit : sig
+           type 's scx = 's * hyp Deque.dq
+           val adj  : 's scx -> hyp -> 's scx
+         end)
 
 let expand_leadsto =
   let visitor = object (self : 'self)
@@ -142,6 +149,8 @@ let%test_module _ = (module struct
         Tla_parser.Fu.pp_print_minimal
         Format.str_formatter (E_fmt.fmt_expr nullctx exp);
         Format.flush_str_formatter ()
+
+  let prn_str str = str
 
   let%test_unit "t1" =
     let test_string = "WF_f(A)" in

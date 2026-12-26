@@ -15,8 +15,8 @@
    steps only, and u can be chosen to change exactly at its steps that
    leave y unchanged (u = 0, 1, 1, 0, 0, 1, 1, ...).
 
-   The refusal by EEElim of such an ENABLED formula is tested by a unit
-   test in src/expr/e_tquant.ml. *)
+   The refusal by EEElim of such an ENABLED formula is tested in
+   test/ocaml/tquant_test.ml. *)
 EXTENDS TLAPS
 
 ---- MODULE M ----

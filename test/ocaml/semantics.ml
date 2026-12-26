@@ -7,17 +7,31 @@ open Expr.T
 module B = Builtin
 
 
-type value = Bool of bool | Num of int | Set of value list
+type value =
+    | Bool of bool | Num of int | Str of string | Set of value list
+    | Function of (value * value) list
 
 let rec show_value = function
     | Bool true -> "TRUE"
     | Bool false -> "FALSE"
     | Num n -> string_of_int n
+    | Str s -> Printf.sprintf "%S" s
     | Set vs -> "{" ^ String.concat ", " (List.map show_value vs) ^ "}"
+    | Function f ->
+        "(" ^ String.concat " @@ " (List.map (fun (x, y) ->
+            show_value x ^ " :> " ^ show_value y) f) ^ ")"
 
 let universe = [Bool false; Bool true; Num 0]
 
 let set vs = Set (List.sort_uniq compare vs)
+
+(* The first value for an argument counts. *)
+let func f =
+    let add g (x, y) = if List.mem_assoc x g then g else (x, y) :: g in
+    Function (List.sort compare (List.fold_left add [] f))
+
+let tuple vs = func (List.mapi (fun k v -> (Num (k + 1), v)) vs)
+let record fs = func (List.map (fun (l, v) -> (Str l, v)) fs)
 
 
 type state = value list
@@ -26,6 +40,7 @@ type world = { states : state array ; loop : int ; i : int }
 let world states loop i = { states ; loop ; i }
 
 let current w = w.states.(w.i)
+let states w = w.states
 let index w = w.i
 
 let next w =
@@ -59,20 +74,95 @@ exception Unsupported of string
 let unsupported s = raise (Unsupported s)
 
 type interpretation = {
+    unspecified : (string -> value list -> value) option ;
+    variants : world -> world list ;
+    hidden : bool ;
     choose : value list -> value ;
     symbol : string -> meaning ;
     propositional : bool ;
     rigid_variables : bool ;
 }
 
+let interpretation = {
+    unspecified = None ;
+    variants = (fun _ -> unsupported "temporal quantifier") ;
+    hidden = false ;
+    choose = (fun _ -> unsupported "CHOOSE") ;
+    symbol = (fun _ -> unsupported "unknown identifier") ;
+    propositional = false ;
+    rigid_variables = false ;
+}
+
 type environment = meaning list
 
+let unspecified i name args = match i.unspecified with
+    | Some f -> f name args
+    | None -> unsupported ("value of " ^ name)
+
+(* The elements of a value that is not a set are not specified. *)
+let elements i = function
+    | Set vs -> vs
+    | v when i.unspecified = None ->
+        ignore v; unsupported "an element of something not a set"
+    | v -> List.filter (fun x ->
+        unspecified i "is an element of" [x; v] = Bool true) universe
+
+let member i x s = match s with
+    | Set vs -> List.mem x vs
+    | _ -> List.mem x (elements i s)
+
+let apply i f x = match f with
+    | Function g when List.mem_assoc x g -> List.assoc x g
+    | _ -> unspecified i "application" [f; x]
+
+let rec update i f path v = match path, f with
+    | [], _ -> v
+    | x :: path, Function g when List.mem_assoc x g ->
+        Function (List.map (fun (y, z) ->
+            (y, if y = x then update i z path v else z)) g)
+    | _, _ -> unspecified i "EXCEPT" (f :: v :: path)
+
+let operator i b args = match b, args with
+    | B.TRUE, [] -> Bool true
+    | B.FALSE, [] -> Bool false
+    | B.BOOLEAN, [] -> set [Bool false; Bool true]
+    | B.Equiv, [a; b] -> Bool ((a = Bool true) = (b = Bool true))
+    | B.Mem, [a; s] -> Bool (member i a s)
+    | B.Notmem, [a; s] -> Bool (not (member i a s))
+    | B.Plus, [Num a; Num b] -> Num (a + b)
+    | B.Minus, [Num a; Num b] -> Num (a - b)
+    | B.Setminus, [Set a; Set b] ->
+        Set (List.filter (fun x -> not (List.mem x b)) a)
+    | b, args -> unspecified i (B.builtin_to_string b) args
 
 (* All lists of `n` elements of `xs`. *)
 let rec tuples n xs =
     if n = 0 then [[]]
     else List.concat_map (fun t -> List.map (fun x -> x :: t) xs)
         (tuples (n - 1) xs)
+
+(* The behaviors that differ from this one by a new variable *)
+let extensions ?(values=universe) w =
+    let w = unroll w in
+    List.map (fun column ->
+        { w with states = Array.mapi (fun j s ->
+            s @ [List.nth column j]) w.states })
+        (tuples (Array.length w.states) values)
+
+(* The behaviors with the same steps, except that each state is repeated or
+not, from this point on *)
+let stuttering w =
+    let n = Array.length w.states in
+    let rec go k = if k = n then [[]] else
+        List.concat_map (fun rest -> [(k, 1) :: rest; (k, 2) :: rest])
+            (go (k + 1)) in
+    List.map (fun repeated ->
+        let position j = List.fold_left (fun p (k, r) ->
+            if k < j then p + r else p) 0 repeated in
+        { states = Array.of_list (List.concat_map (fun (k, r) ->
+            List.init r (fun _ -> w.states.(k))) repeated) ;
+          loop = position w.loop ; i = position w.i }) (go 0)
+
 
 let states_like w = tuples (List.length (current w)) universe
 
@@ -85,6 +175,39 @@ let rec eval i env e w : value =
     | None ->
     match e.core with
     | Num (n, "") -> Num (int_of_string n)
+    | Num (n, m) -> unspecified i (n ^ "." ^ m) []
+    | String s -> Str s
+    | Tuple es -> tuple (List.map value es)
+    | Record fs -> record (List.map (fun (l, e) -> (l, value e)) fs)
+    | Dot (f, l) -> apply i (value f) (Str l)
+    | FcnApp (f, [e]) -> apply i (value f) (value e)
+    | FcnApp (f, es) -> apply i (value f) (tuple (List.map value es))
+    | Except (f, us) ->
+        List.fold_left (fun f (path, e) ->
+            let path = List.map (function
+                | Except_dot l -> Str l
+                | Except_apply e -> value e) path in
+            update i f path (value e)) (value f) us
+    | SetSt (_, dom, e) ->
+        set (List.filter (fun v -> holds i (constant v :: env) e w)
+            (elements i (value dom)))
+    | SetOf (e, bs) ->
+        set (List.map (fun env -> eval i env e w) (bounds i env bs w))
+    | Fcn (bs, e) ->
+        func (List.map (fun env' ->
+            let argument k =
+                let Meaning f = List.nth env' k in f [] w in
+            let n = List.length bs in
+            let arguments = List.init n (fun k -> argument (n - 1 - k)) in
+            ((match arguments with [x] -> x | xs -> tuple xs),
+             eval i env' e w)) (bounds i env bs w))
+    | Product es -> unspecified i "\\X" (List.map value es)
+    | Arrow (a, b) -> unspecified i "->" [value a; value b]
+    | Rect fs ->
+        (* the order of the fields does not matter *)
+        let fs = List.sort compare (List.map (fun (l, e) -> (l, value e)) fs) in
+        unspecified i ("[:] " ^ String.concat " " (List.map fst fs))
+            (List.map snd fs)
     | Ix _ | Opaque _ | Internal _ | Lambda _ ->
         let Meaning f = meaning i env e in f [] w
     | Apply ({core=Internal b}, args) -> builtin i env b args w
@@ -109,7 +232,7 @@ let rec eval i env e w : value =
     | Choose (_, dom, e) ->
         let values = match dom with
             | None -> universe
-            | Some dom -> elements (value dom) in
+            | Some dom -> elements i (value dom) in
         i.choose (List.filter
             (fun v -> holds i (constant v :: env) e w) values)
     | Case (arms, other) ->
@@ -120,7 +243,16 @@ let rec eval i env e w : value =
         | _ -> i.choose (List.sort_uniq compare values)
         end
     | SetEnum es -> set (List.map value es)
-    | Tquant _ -> unsupported "temporal quantifier"
+    | Tquant (q, vs, e) ->
+        let rec go env w = function
+            | [] -> holds i env e w
+            | _ :: vs ->
+                let k = List.length (current w) in
+                let body w = go (variable k :: env) w vs in
+                match q with
+                | Forall -> List.for_all body (i.variants w)
+                | Exists -> List.exists body (i.variants w) in
+        Bool (go env w vs)
     | Sub (Box, a, v) -> Bool (truth a || unchanged i env v w)
     | Sub (Dia, a, v) -> Bool (truth a && not (unchanged i env v w))
     | Tsub (Box, a, v) ->
@@ -143,18 +275,12 @@ let rec eval i env e w : value =
             | Strong -> List.exists enabled recurrent in
         Bool (not often || List.exists step recurrent)
     | Sequent sq -> Bool (sequent i env sq w)
-    | Bang _ | QuantTuply _ | ChooseTuply _ | SetSt _ | SetStTuply _ | SetOf _
-    | SetOfTuply _ | Product _ | Tuple _ | Fcn _ | FcnTuply _ | FcnApp _
-    | Arrow _ | Rect _ | Record _ | Except _ | Dot _ | String _ | Num _
-    | At _ -> unsupported "expression"
+    | Bang _ | QuantTuply _ | ChooseTuply _ | SetStTuply _
+    | SetOfTuply _ | FcnTuply _ | At _ -> unsupported "expression"
 
 and holds i env e w = eval i env e w = Bool true
 
 and step_to w t = step (current w) t
-
-and elements = function
-    | Set vs -> vs
-    | Bool _ | Num _ -> unsupported "an element of something not a set"
 
 (* `UNCHANGED e`, also for a tuple *)
 and unchanged i env e w =
@@ -178,9 +304,9 @@ and builtin i env b args w : value =
     | B.Eq, [a; b] -> Bool (eval i env a w = eval i env b w)
     | B.Neq, [a; b] -> Bool (eval i env a w <> eval i env b w)
     | B.Mem, [a; s] ->
-        Bool (List.mem (eval i env a w) (elements (eval i env s w)))
+        Bool (member i (eval i env a w) (eval i env s w))
     | B.Notmem, [a; s] ->
-        Bool (not (List.mem (eval i env a w) (elements (eval i env s w))))
+        Bool (not (member i (eval i env a w) (eval i env s w)))
     | (B.Prime | B.StrongPrime), [a] -> eval i env a (next w)
     | B.UNCHANGED, [a] -> Bool (unchanged i env a w)
     | B.ENABLED, [a] ->
@@ -197,7 +323,9 @@ and builtin i env b args w : value =
         Bool (always (fun w -> not (holds i env a w)
             || List.exists (holds i env b) (suffixes w)))
     | B.Unprimable, [a] -> eval i env a w
-    | _ -> unsupported ("builtin " ^ B.builtin_to_string b)
+    | (B.Cdot | B.Actplus | B.Irregular), _ ->
+        unsupported ("builtin " ^ B.builtin_to_string b)
+    | _ -> operator i b (List.map (fun e -> eval i env e w) args)
 
 and meaning i env e : meaning =
     match e.core with
@@ -244,16 +372,16 @@ and define i env d : meaning =
 
 (* The environments for the values of bound constants. *)
 and bounds i env bs w : environment list =
-    let rec go envs = function
+    let rec go previous envs = function
         | [] -> envs
         | (_, _, dom) :: bs ->
             let values = match dom with
                 | No_domain -> universe
-                | Domain d -> elements (eval i env d w)
-                | Ditto -> unsupported "Ditto" in
-            go (List.concat_map (fun env ->
+                | Domain d -> elements i (eval i env d w)
+                | Ditto -> previous in
+            go values (List.concat_map (fun env ->
                 List.map (fun v -> constant v :: env) values) envs) bs in
-    go [env] bs
+    go [] [env] bs
 
 (* A sequent within a formula. *)
 and sequent i env sq w =
@@ -261,14 +389,14 @@ and sequent i env sq w =
         | None -> holds i env sq.active w
         | Some (h, hs) ->
             match h.core with
-            | Fact (e, Visible, time) ->
+            | Fact (_, Hidden, _) when not i.hidden ->
+                (* the assumption cannot be used, but it is one *)
+                unsupported "hidden assumption"
+            | Fact (e, _, time) ->
                 let fact = match time with
                     | Always -> List.for_all (holds i env e) (suffixes w)
                     | Now | NotSet -> holds i env e w in
                 not fact || go i (unused :: env) w hs
-            | Fact (_, Hidden, _) ->
-                (* the assumption cannot be used, but it is one *)
-                unsupported "hidden assumption"
             | Defn (d, _, _, _) -> go i (define i env d :: env) w hs
             | Fresh (nm, _, _, _) | Flex nm when i.propositional ->
                 (* the PTL back-end uses the name of the declaration only *)
@@ -276,7 +404,7 @@ and sequent i env sq w =
             | Fresh (_, Shape_expr, Constant, dom) ->
                 let values = match dom with
                     | Unbounded -> universe
-                    | Bounded (d, _) -> elements (eval i env d w) in
+                    | Bounded (d, _) -> elements i (eval i env d w) in
                 List.for_all (fun v -> go i (constant v :: env) w hs) values
             | Fresh (nm, Shape_expr, (State | Action), Unbounded)
                     when i.rigid_variables ->
@@ -292,12 +420,8 @@ and sequent i env sq w =
             | Flex _ ->
                 (* the values of the variable along the behavior *)
                 let k = List.length (current w) in
-                let w = unroll w in
-                List.for_all (fun values ->
-                    let states = Array.mapi (fun j s ->
-                        s @ [List.nth values j]) w.states in
-                    go i (variable k :: env) {w with states} hs)
-                    (tuples (Array.length w.states) universe)
+                List.for_all (fun w -> go i (variable k :: env) w hs)
+                    (extensions w)
             | Fresh _ | FreshTuply _ -> unsupported "declaration" in
     go i env w sq.context
 
@@ -323,7 +447,7 @@ let obligation_value i declarations sq w =
             | Defn (d, _, _, _), _ ->
                 go (define i env d :: env) declarations hs
             | Fresh (_, _, _, Bounded (d, _)), (Meaning f as m) :: declarations ->
-                assuming (List.mem (f [] w) (elements (eval i env d w)))
+                assuming (member i (f [] w) (eval i env d w))
                     (fun () -> go (m :: env) declarations hs)
             | (Fresh (_, _, _, Unbounded) | Flex _), m :: declarations ->
                 go (m :: env) declarations hs

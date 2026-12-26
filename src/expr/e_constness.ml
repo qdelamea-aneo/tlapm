@@ -13,8 +13,6 @@ module Visit = E_visit
 let isconst : bool pfuncs =
   Property.make ~uuid:"595aaaad-07ca-498b-8ebc-a473db6b0b27" "Expr.Constness.isconst"
 
-let has_const x = Property.has x isconst
-(*let is_const x = Property.get x isconst*)
 let is_const x = try Property.get x isconst with
 | Not_found -> false
 
@@ -25,8 +23,7 @@ class virtual const_visitor = object (self : 'self)
   method expr scx e = match e.core with
     | Lambda (vss, le) ->
         let hs = List.map begin
-          fun (v, shp) ->
-            assign (Fresh (v, shp, Constant, Unbounded) @@ v) isconst true
+          fun (v, shp) -> Fresh (v, shp, Constant, Unbounded) @@ v
         end vss in
         let scx = Visit.adjs scx hs in
         let le = self#expr scx le in
@@ -106,20 +103,11 @@ class virtual const_visitor = object (self : 'self)
           | Apply (op, args) ->
               is_const op && List.for_all is_const args
           | Let (ds, e) -> begin
-              let rec c_defns cx = function
-                | [] -> is_const e
-                | d :: ds -> begin
-                    let dgood = match d.core with
-                      | Operator (_, e) -> is_const e
-                      | _ -> false
-                    in
-                    dgood &&
-                      let h = Defn (d, User, Visible, Local) @@ d in
-                      let h = assign h isconst true in
-                      c_defns (Deque.snoc cx h) ds
-                  end
+              let c_defn d = match d.core with
+                | Operator (_, e) -> is_const e
+                | _ -> false
               in
-              c_defns cx ds
+              List.for_all c_defn ds && is_const e
             end
           | ( String _
             | Num _
@@ -134,20 +122,11 @@ class virtual const_visitor = object (self : 'self)
             | Fcn (bs, qe)
             | SetOf (qe, bs)
             ) -> begin
-              let rec c_bounds cx = function
-                | [] -> is_const qe
-                | (v, k, bd) :: bs -> begin
-                    let bdgood = match bd with
-                      | Domain d -> is_const d
-                      | _ -> true
-                    in
-                    bdgood &&
-                      let h = Fresh (v, Shape_expr, Constant, Unbounded) @@ v in
-                      let h = assign h isconst true in
-                      c_bounds (Deque.snoc cx h) bs
-                  end
+              let c_bound (_, _, bd) = match bd with
+                | Domain d -> is_const d
+                | No_domain | Ditto -> true
               in
-              c_bounds cx bs
+              List.for_all c_bound bs && is_const qe
             end
           | Choose (v, None, e) ->
               is_const e
@@ -194,8 +173,4 @@ class virtual const_visitor = object (self : 'self)
               assert false  (* not implemented *)
         in
         assign e isconst const
-
-  method hyp scx h = if (has_const h) then (scx,h) else super#hyp scx h
-  method pform scx p = if (has_const p) then p else super#pform scx p
-  method defn scx p = if (has_const p) then p else super#defn scx p
 end

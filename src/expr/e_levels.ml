@@ -55,8 +55,13 @@ type level_info =  (* Stores information for computing the
             (* `LevelConstraintFields.levelParams` *)
 
 
-let exprlevel : level_info pfuncs =
+(* An annotation contains the `core` that it is about. A function that
+replaces the `core` often copies all properties to the result (`@@`), and the
+annotation is then not one of the result. *)
+let exprlevel : (Obj.t * level_info) pfuncs =
     Property.make "Expr.Levels.exprlevel"
+let assign x tag level_info =
+    Property.assign x tag (Obj.repr x.core, level_info)
 type elcache =
   | ELCache_full of hyp Deque.dq * expr_ * level_info
   | ELCache_empty
@@ -70,8 +75,15 @@ let assert_is_level (level: int) =
 let assert_is_arity (arity: int) =
     assert (arity >= 0)
 
-let has_level x = Property.has x exprlevel
-let get_level_info x = Property.get x exprlevel
+let query_level_info x =
+    match Property.query x exprlevel with
+    | Some (core, level_info) when core == Obj.repr x.core -> Some level_info
+    | _ -> None
+let has_level x = query_level_info x <> None
+let get_level_info x =
+    match query_level_info x with
+    | Some level_info -> level_info
+    | None -> raise Not_found
 let get_level x =
     let level_info = get_level_info x in
     let level = match level_info with
@@ -168,6 +180,48 @@ let check_subscript v =
 let not_supported e what =
     Util.eprintf ~at:e "%s are not supported here." what;
     failwith ("Expr.Levels: " ^ what)
+
+
+(* The level of a declared variable, constant or operator. *)
+let declaration_level_info (h: hyp): level_info =
+    match h.core with
+    (* declared variable *)
+    | Flex _ -> make_level_info 1
+    (* declared operator of any arity *)
+    | Fresh (name, op_shape, kind, _) -> begin
+        let level = match kind with
+            | Constant -> 0
+                (* Using the following levels for identifiers
+                declared as `STATE`, `ACTION`, `TEMPORAL`
+                ensures soundness when using the computed level. *)
+            | State -> 1
+            | Action -> 2
+            | Temporal -> 3
+            | Unknown -> 0
+                (* Describes the kind of arguments of
+                `LAMBDA` (see case for `Lambda` below),
+                and of parameters of instantiation
+                (see `super#instance`).
+                Has level 0 by comment in `BoundSymbolNode` and
+                comment about what the level of a syntax tree node
+                means. See also comment of
+                `OpDefOrDeclNodeFields.level`. *)
+            in
+        let weights = match op_shape with
+            | Shape_expr -> []  (* declared operator of arity 0 *)
+            | Shape_op arity ->  (* declared operator of positive arity
+                This case of arity of declared operators includes
+                parameters of a second-order operator that have
+                positive arity. Thus, second-order operators are
+                handled here.
+                *)
+                assert (arity >= 1);
+                make_weights arity
+            in
+        let level_args = StringSet.singleton name.core in
+        LevelInfo (level, weights, level_args)
+        end
+    | FreshTuply _ | Defn _ | Fact _ -> assert false
 
 
 (*
@@ -306,25 +360,18 @@ class virtual ['s] level_computation = object (self : 'self)
             assert (n >= 1);
             let hyp = E_t.get_val_from_id cx n in
             let e_level_info = match hyp.core with
-                | Fresh _
-                | Flex _
-                | Defn _ ->
-                    (* For definitions, this call can recurse in the body
-                    of the definition. If the level computation has been
-                    called on a sequent, then level information for all
-                    definitions in the context `cx` has been computed,
-                    so this call will return after finding the level
-                    information in the property that annotates the
-                    definition. *)
+                | Fresh _ | Flex _ ->
+                    declaration_level_info hyp
+                | Defn (df, _, _, _) when has_level df ->
+                    (* This is the case of all definitions of the context
+                    when the levels of a sequent are computed. *)
+                    get_level_info df
+                | Defn _ | Fact _ ->
                     let hyp_scx = E_t.scx_front scx n in
                     let (_, e_) = self#hyp hyp_scx hyp in
                     get_level_info e_
                 | FreshTuply _ ->
                     not_supported hyp "Declarations of tuples"
-                | Fact _ ->
-                    let hyp_scx = E_t.scx_front scx n in
-                    let (_, e_) = self#hyp hyp_scx hyp in
-                    get_level_info e_
                 in
             assign e exprlevel e_level_info
             end
@@ -530,9 +577,11 @@ class virtual ['s] level_computation = object (self : 'self)
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
             check_arg_level "'" arg arg_level 1;
-            let level_info = make_level_info_arity 2 1 in
-                (* the level of a primed expression is 2
-                (so independent of level parameters of `arg`) *)
+            (* The level of a primed expression is 2 (so independent of level
+            parameters of `arg`). `arg` can be the name of an operator, after
+            the prime of an application has been distributed. *)
+            let arity = List.length (get_level_weights arg_) in
+            let level_info = make_level_info_arity 2 arity in
             let new_apply = Apply (op_, [arg_]) in
             let new_e = new_apply @@ e in
             assign new_e exprlevel level_info
@@ -544,8 +593,9 @@ class virtual ['s] level_computation = object (self : 'self)
             let arg_ = self#expr scx arg in
             let arg_level = get_level arg_ in
             check_arg_level "'" arg arg_level 1;
-            let level_info = make_level_info_arity 2 1 in
-                (* level is independent of level parameters of `arg` *)
+            (* level is independent of level parameters of `arg` *)
+            let arity = List.length (get_level_weights arg_) in
+            let level_info = make_level_info_arity 2 arity in
             let new_apply = Apply (op_, [arg_]) in
             let new_e = new_apply @@ e in
             assign new_e exprlevel level_info
@@ -621,28 +671,24 @@ class virtual ['s] level_computation = object (self : 'self)
             assert ((List.length es) >= 1);
             apply_operator op_ es
         | Sequent sq ->
-            begin
+            (* The level of a sequent is the maximum of the levels of its
+            declarations, of their domains, of its assumptions, and of its
+            goal: `ASSUME NEW c \in S PROVE P` means `\A c \in S:  P`. *)
             let (_, sq_) = self#sequent scx sq in
-            (* A sequent has expression level equal to the maximum
-            expression level over antecedents and consequent.
-            *)
-            let rec hyps_level hs =
-                match Dq.front hs with
-                | None -> 0
-                | Some (h, hs) ->
-                    let h_level = get_level h in
-                    let hs_level = hyps_level hs in
-                    max h_level hs_level
-                in
-            let level_hyps = hyps_level sq_.context in
-            let level_active = get_level sq_.active in
-            let level = max level_hyps level_active in
-            (* store the level info *)
-            let new_sq = Sequent sq_ in
-            let new_e = new_sq @@ e in
-            let level_info = make_level_info level in
-            assign new_e exprlevel level_info
-            end
+            let nodes h =
+                let declaration = (get_level h, get_level_args h) in
+                match h.core with
+                | Fresh (_, _, _, Bounded (dom, _)) ->
+                    [declaration; (get_level dom, get_level_args dom)]
+                | Fresh (_, _, _, Unbounded) | FreshTuply _ | Flex _
+                | Defn _ | Fact _ -> [declaration] in
+            let nodes = (get_level sq_.active, get_level_args sq_.active)
+                :: List.concat (List.map nodes (Dq.to_list sq_.context)) in
+            let level = List.fold_left max 0 (List.map fst nodes) in
+            let level_args = List.fold_left StringSet.union StringSet.empty
+                (List.map snd nodes) in
+            let level_info = LevelInfo (level, [], level_args) in
+            assign (Sequent sq_ @@ e) exprlevel level_info
         | With (expr, m) ->
             let expr_ = self#expr scx expr in
             let level_info = get_level_info expr_ in
@@ -1017,42 +1063,7 @@ class virtual ['s] level_computation = object (self : 'self)
 
     method hyp scx h =
         let level_info h = begin match h.core with
-            (* declared variable *)
-            | Flex _ -> make_level_info 1
-            (* declared operator of any arity *)
-            | Fresh (name, op_shape, kind, _) -> begin
-                let level = match kind with
-                    | Constant -> 0
-                        (* Using the following levels for identifiers
-                        declared as `STATE`, `ACTION`, `TEMPORAL`
-                        ensures soundness when using the computed level. *)
-                    | State -> 1
-                    | Action -> 2
-                    | Temporal -> 3
-                    | Unknown -> 0
-                        (* Describes the kind of arguments of
-                        `LAMBDA` (see case for `Lambda` below),
-                        and of parameters of instantiation
-                        (see `super#instance`).
-                        Has level 0 by comment in `BoundSymbolNode` and
-                        comment about what the level of a syntax tree node
-                        means. See also comment of
-                        `OpDefOrDeclNodeFields.level`. *)
-                    in
-                let weights = match op_shape with
-                    | Shape_expr -> []  (* declared operator of arity 0 *)
-                    | Shape_op arity ->  (* declared operator of positive arity
-                        This case of arity of declared operators includes
-                        parameters of a second-order operator that have
-                        positive arity. Thus, second-order operators are
-                        handled here.
-                        *)
-                        assert (arity >= 1);
-                        make_weights arity
-                    in
-                let level_args = StringSet.singleton name.core in
-                LevelInfo (level, weights, level_args)
-                end
+            | Flex _ | Fresh _ -> declaration_level_info h
             | FreshTuply _ ->
                 not_supported h "Declarations of tuples"
             (* defined operator of any arity *)

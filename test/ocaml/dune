@@ -1,8 +1,10 @@
 ; Tests of the functions of tlapm on expressions, without back-ends.
 
 (tests
- (names expr_test property_test)
- (modules expr_test property_test generate semantics)
+ (names expr_test proof_test property_test ee_checker_test tquant_test
+  translation_test)
+ (modules expr_test proof_test property_test ee_checker_test tquant_test
+  translation_test generate semantics terms)
  (flags
   (:standard -w -7-9))
  (deps

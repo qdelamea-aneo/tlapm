@@ -13,19 +13,21 @@ InitH(h) == Init /\ h = x
 NextH(h) == Next /\ h' = x
 SpecH(h) == InitH(h) /\ [][NextH(h)]_<<x, h>>
 
-(* the formula that the rule EEHistory provides *)
-Hist(h) == (h = x) /\ [][x' # x /\ h' = x]_<<h, x>>
+H == INSTANCE AuxHistory WITH Init   <- LAMBDA u : u,
+                              Update <- LAMBDA u, w, h : u
+(* (h = x) /\ [][x' # x /\ h' = x]_<<h, x>> *)
+Hist(h) == H!History(x, h)
 
 (* The lemma is about a variable named g, as in step <1>2 below: PTL uses
    a cited ASSUME ... PROVE fact for the variable of the same name. *)
 LEMMA Add == ASSUME NEW VARIABLE g PROVE Spec /\ Hist(g) => SpecH(g)
-<1>1. Init /\ g = x => InitH(g)  BY DEF InitH
-<1>2. [Next]_x /\ [x' # x /\ g' = x]_<<g, x>> => [NextH(g)]_<<x, g>>
-  BY DEF NextH
-<1> QED BY <1>1, <1>2, PTL DEF Spec, Hist, SpecH
+<1>1. Init /\ H!HistoryInit(x, g) => InitH(g)  BY DEF InitH, H!HistoryInit
+<1>2. [Next]_x /\ [H!HistoryNext(x, g)]_<<g, x>> => [NextH(g)]_<<x, g>>
+  BY DEF NextH, H!HistoryNext
+<1> QED BY <1>1, <1>2, PTL DEF Spec, Hist, H!History, SpecH
 
 THEOREM AddHistory == Spec => \EE h : SpecH(h)
-<1>1. \EE h : Hist(h)  BY EEHistory
+<1>1. \EE h : Hist(h)  BY H!HistoryExists, AAElim DEF Hist
 <1>2. ASSUME NEW VARIABLE g, Spec, Hist(g) PROVE \EE h : SpecH(h)
   <2>1. SpecH(g)  BY <1>2, Add, PTL
   <2> QED BY <2>1, EEIntro
