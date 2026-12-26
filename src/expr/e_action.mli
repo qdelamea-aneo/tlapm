@@ -25,6 +25,20 @@ val expand_propositional_action_operators: expr -> expr
 val implication_to_enabled: ctx -> expr -> expr
 val enabled_axioms: ctx -> expr -> expr
 val enabled_rewrites: ctx -> expr -> expr
+
+(** Whether the goal of the sequent holds of the current state and every next
+    state, if the obligations of the proof are valid: no assumption of the
+    context, usable or hidden, is about more than the current state. This is
+    the condition for applying {!enabled_rules} to the obligation. *)
+val holds_for_every_next_state: sequent -> bool
+
+(** Property of an obligation: the value of {!holds_for_every_next_state}
+    for the obligation as generated. Its absence means refusal. *)
+val enabledrules_allowed: bool Property.pfuncs
+
+(** Replaces the goal `ENABLED A => ENABLED B` of a sequent by `A => B`, and
+    `ENABLED A <=> ENABLED B` by `A <=> B`. The caller must have checked
+    {!enabledrules_allowed}. *)
 val enabled_rules: ctx -> expr -> expr
 val normalize_wrappers: ctx -> expr -> expr
 val lambdify:

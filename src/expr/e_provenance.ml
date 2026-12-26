@@ -29,15 +29,16 @@ let assumption (cx : ctx) (h : hyp) : assumption option =
       if is_derived h then None
       else Some { cx = cx ; formula = e ; origin = h }
   | Fresh (_, _, _, Bounded (dom, _)) ->
-      (* `c \in S` in the context that includes the declaration of `c` *)
+      (* `c \in S` in the context that includes the declaration of `c`. The
+         formula does not get the properties of `h`: the level of the
+         declaration, for example, is not the level of the formula. *)
       let dom = E_subst.app_expr (E_subst.shift 1) dom in
-      let formula = Apply (Internal Builtin.Mem @@ h, [Ix 1 @@ h ; dom]) @@ h in
+      let formula = noprops (Apply (
+          noprops (Internal Builtin.Mem), [noprops (Ix 1) ; dom])) in
       Some { cx = Deque.snoc cx h ; formula = formula ; origin = h }
   | Fresh (_, _, _, Unbounded) | Flex _ | Defn _ -> None
   | FreshTuply _ ->
-      let msg = "The declaration of a tuple is not supported here" in
-      Util.eprintf ~at:h "%s" msg;
-      failwith msg
+      failwith "Expr.Provenance.assumptions: declaration of a tuple"
 
 let assumptions (hyps : hyp Deque.dq) : assumption list =
   let add (cx, found) h =
@@ -77,6 +78,13 @@ let%test_module "provenance" = (module struct
           { core = Apply ({ core = Internal Builtin.Mem },
                           [ { core = Ix 1 } ; { core = Ix 2 } ]) } } ] ->
         Deque.size cx = 2
+    | _ -> false
+
+  let%test "the assumption of a declaration has no property of it" =
+    let p : unit pfuncs = Property.make "Expr.Provenance.test" in
+    let h = assign (declare Constant (Bounded (ix 1, Visible))) p () in
+    match assumptions (Deque.of_list [ noprops (Flex x) ; h ]) with
+    | [a] -> not (has a.formula p) && has a.origin p
     | _ -> false
 
   let%test "the declaration of a tuple is refused" =

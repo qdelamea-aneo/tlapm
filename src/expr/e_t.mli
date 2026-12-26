@@ -470,9 +470,3 @@ val shape_to_arity: shape -> int
 val exprify_sequent: sequent -> expr_
 
 val sequent_stats: sequent -> int
-
-val enabledaxioms: bool pfuncs
-val has_enabledaxioms:
-    'a Property.wrapped -> bool
-val get_enabledaxioms:
-    'a Property.wrapped -> bool

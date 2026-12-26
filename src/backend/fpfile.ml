@@ -153,17 +153,14 @@ open V13
 
 let fptbl = ref (Hashtbl.create 500 : V13.tbl)
 
-let old_magic_numbers = [20101013; 20210223; 20241112; 20261224]
-(* 20261224: the names of coalesced expressions, the treatment of nested
-   sequents and the fingerprints of declarations changed; results stored
-   by an earlier version must be proved again.
-   20261227: PTL computes the time of the hypothesis `c \in S` of a
-   declaration `NEW c \in S` differently, and this time is not part of the
-   fingerprint of the obligation; the fingerprint is taken before ENABLED
-   and \cdot are expanded, and the expansion of the instantiated forms of
-   these operators changed (`Expr.Action`), and so did the first-order
-   form of primed applications and of parameters of `LAMBDA`. *)
-let magic_number = 20261227
+(* The magic number identifies the version of the results in a fingerprint
+   file. It is a counter that happens to look like a date: increase it
+   whenever the change of a check, of the translation of an obligation for a
+   prover, or of the fingerprint of an obligation can make a stored result
+   wrong. The results of a file with an old number are not used: they are
+   proved again. *)
+let old_magic_numbers = [20101013; 20210223; 20241112; 20261224; 20261227]
+let magic_number = 20261228
 
 let write_fp_table oc =
   output_value oc magic_number;

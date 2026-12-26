@@ -1330,12 +1330,11 @@ let expand_enabled_cdot ob
             Expr.Action.enabled_rewrites cx expr
         end
         else if enabled_rules then begin
-            (* TODO: rename property to enabledrules *)
-            if Expr.T.has_enabledaxioms expr then begin
-                (* print_string "expr has ENABLEDrules property ===\n"; *)
-                if not (Expr.T.get_enabledaxioms ob.obl) then
-                    failwith "ENABLEDrules depends on assumptions of level > 1 \n\n"
-                end;
+            if query ob.obl Expr.Action.enabledrules_allowed <> Some true then
+                failwith (
+                    "ENABLEDrules cannot be used in this step: an " ^
+                    "assumption of the context (usable or hidden) is about " ^
+                    "the next state, that is, has a level above 1");
             let cx = Deque.empty in
             Expr.Action.enabled_rules cx expr
         end
@@ -1804,6 +1803,13 @@ let find_meth ob =
      let obl = match conflict with
        | Some msg -> assign obl tquant_conflict msg
        | None -> obl
+     in
+     (* Before the fingerprint is computed, which depends on it. *)
+     let obl =
+       if List.mem Method.ENABLEDrules meths then
+         assign obl Expr.Action.enabledrules_allowed
+           (Expr.Action.holds_for_every_next_state ob.obl.core)
+       else obl
      in
      { ob with obl = obl }
 

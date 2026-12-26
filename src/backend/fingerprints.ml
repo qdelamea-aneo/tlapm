@@ -645,13 +645,11 @@ let fp_sequent sq ignore_levels =
 
 
 let fingerprint ?(ignore_levels=false) ob =
-    let enabledrules = if Expr.T.has_enabledaxioms ob.obl then
-        begin if Expr.T.get_enabledaxioms ob.obl then
-            ";Level<=1"
-        else
-            ";Level>1"
-        end
-    else "" in
+    let enabledrules =
+        match Property.query ob.Proof.T.obl Expr.Action.enabledrules_allowed with
+        | Some true -> ";ENABLEDrules allowed"
+        | Some false -> ";ENABLEDrules refused"
+        | None -> "" in
     let sq =
         let e = noprops (Sequent ob.Proof.T.obl.core) in
         match (Expr.SubstOp.compute_subst Deque.empty e).core with

@@ -2817,6 +2817,61 @@ let enabled_rewrites cx expr =
     !new_expr
 
 
+(* The condition for `ENABLEDrules`
+==========================================================================
+
+The rules
+
+    A => B  |-  ENABLED A => ENABLED B
+    A <=> B  |-  ENABLED A <=> ENABLED B
+
+are correct only if the premise holds of the current state and EVERY next
+state: `ENABLED` quantifies over the next state. The premise is what the
+rest of the proof shows from the context of the obligation, for the current
+behavior. So the context must not say anything about the next state, which
+is the case if every assumption of the context has at most level 1:
+
+  Let the assumptions hold of a behavior `s`, let `t` be a state, and let
+  `s'` be a behavior that starts with the first state of `s`, followed by
+  `t`. An assumption of level at most 1 depends only on the first state of
+  the behavior, so all assumptions hold of `s'`. By the invariant of
+  `Expr.Provenance.derived`, all proved facts of the context hold of `s'`
+  too. The context implies the premise, hence the premise holds of `s'`,
+  that is of the first state of `s` and the next state `t`.
+
+The argument is about all assumptions, whether the step uses them or not:
+the proof of a usable fact can depend on a hidden assumption. It does not
+depend on the structure of the proof or on the name of the pragma.
+
+The declared operators have the same value in `s` and in `s'`. This is
+no restriction: the obligation is valid if it holds for all their values,
+and an assumption about the current value of a `NEW ACTION a` has level 2.
+*)
+let holds_for_every_next_state (sq: sequent): bool =
+    match
+        let e = noprops (Sequent sq) in
+        let e = recompute_level Deque.empty e in
+        begin match e.core with
+        | Sequent sq ->
+            List.for_all
+                (fun (a: E_provenance.assumption) ->
+                    level_of a.cx a.formula <= 1)
+                (E_provenance.assumptions sq.context)
+        | _ -> false
+        end
+    with
+    | verdict -> verdict
+    | exception Failure _ -> false
+
+
+(* The verdict of `holds_for_every_next_state` for the obligation that
+carries this property. It is computed for the obligation as it has been
+generated, before the preparation for the provers, which does not maintain
+the provenance of the facts. The absence of the property means refusal. *)
+let enabledrules_allowed: bool pfuncs =
+    Property.make "Expr.Action.enabledrules_allowed"
+
+
 let enabled_rules cx expr =
     let expr = E_levels.compute_level cx expr in
     (* TODO: consider including equality (constructor `Eq`)
@@ -2833,7 +2888,6 @@ let enabled_rules cx expr =
             {core=Apply ({core=Internal ENABLED}, [b])}
             ])
             ->
-                (* TODO: check ENABLEDaxioms property *)
                 Apply (noprops (Internal Equiv), [a; b])
 
         (* Proof rule
@@ -2844,7 +2898,6 @@ let enabled_rules cx expr =
             {core=Apply ({core=Internal ENABLED}, [b])}
             ])
             ->
-                (* TODO: check ENABLEDaxioms property *)
                 Apply (noprops (Internal Implies), [a; b])
 
         | _ -> expr.core
