@@ -6,7 +6,9 @@ checker accepts it. The checker is written in Isabelle/HOL, proved sound there, 
 
 ## What is proved
 
-No theory contains `sorry` or an axiom of its own, and the build fails if a main theorem depends on an oracle.
+No theory contains `sorry` or an axiom of its own: `check.sh` searches the theories for them
+(`tools/trusted_statements.py --check`; Isabelle itself accepts axioms), and the build fails if a main theorem depends on
+an oracle.
 
 | Session | Content | Main theorem |
 |---|---|---|
@@ -47,6 +49,7 @@ Isabelle2025 is searched in `$ISABELLE_HOME/bin` and in the `PATH`.
     ./check.sh                    the first three sessions (a few minutes)
     AFP=DIR ./check_zfc.sh        the last one; DIR contains the entry ZFC_in_HOL of the Archive of Formal Proofs
     ./export.sh --check           ee_checker.ml is what Isabelle generates (also: dune build @verified)
+                                  without Isabelle, `dune test test/ocaml` compares digests of the theories and of the code
     ./export.sh                   write ee_checker.ml again, after a change of the checker
 
 `tools/trace.py checker/Checker [SECONDS]` checks one theory step by step. When a build says only "Timeout", it shows the last

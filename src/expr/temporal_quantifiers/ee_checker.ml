@@ -4,7 +4,9 @@
    proved (theorem `checker_sound`).
    To write this file again:   verified/temporal_quantifiers/export.sh
    To compare it with what Isabelle generates:   export.sh --check
-     (or: dune build @verified) *)
+     (or: dune build @verified)
+   Digest of checker/Syntax.thy, Checker.thy, Checker_Export.thy: d826835d18cfb88e3a88aa19666999fe
+   Digest of the code after the attribute below: 48d3b5b38376494f1e179ec34858dd66 *)
 [@@@ocaml.warning "-a"]
 
 module Ee_checker : sig

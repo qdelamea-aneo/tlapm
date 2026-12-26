@@ -1,6 +1,7 @@
 ; `dune build @verified` compares the committed code of the checker of the
-; rules for \EE and \AA with what Isabelle generates (about one minute; it
-; does nothing if `isabelle` is not installed).
+; rules for \EE and \AA with what Isabelle generates (about one minute).
+; It fails if `isabelle` is not installed.  test/ocaml/export_test.ml, a test that
+; needs no Isabelle, sees a change of the checker without a new export.
 
 (rule
  (alias verified)

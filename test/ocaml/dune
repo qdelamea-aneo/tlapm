@@ -10,3 +10,19 @@
  (deps
   (glob_files_rec ../../library/*.tla))
  (libraries unix tlapm_lib))
+
+; ee_checker.ml is what was generated from the theories
+
+(executable
+ (name export_test)
+ (modules export_test))
+
+(rule
+ (alias runtest)
+ (action
+  (run
+   ./export_test.exe
+   %{dep:../../src/expr/temporal_quantifiers/ee_checker.ml}
+   %{dep:../../verified/temporal_quantifiers/checker/Syntax.thy}
+   %{dep:../../verified/temporal_quantifiers/checker/Checker.thy}
+   %{dep:../../verified/temporal_quantifiers/checker/Checker_Export.thy})))

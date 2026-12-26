@@ -2,6 +2,7 @@
 """Print the statements that a reviewer must read, without their proofs.
 
 usage: trusted_statements.py [--short] [OUTPUT.md]
+       trusted_statements.py --check     print nothing
 
 --short prints the first three parts only: what the rule checker guarantees for one obligation.
 
@@ -29,26 +30,26 @@ PARTS = [
   "The definition of `check` need not be read: the theorem is about it. The hypothesis on the facts "
   "called derived is the subject of the next part.",
   [("Kernel_Axioms", "tla_numbers tla_values"),
-   ("checker/Checker", "hyp obligation rule"),
+   ("checker/Checker", "hyp obligation rule assumption assumptions"),
    ("checker/Checker_Soundness", "Inss satisfies_assumptions fact_holds derived_facts_ok valid_obligation"),
    ("checker/Closed_Formulas", "standard_interpretation checker_sound")]),
  ("Proofs, obligations and marks",
   "A model of the proofs of TLA+ and of the obligations that tlapm generates for them. The model must "
   "agree with the code: see the table in proofs/README.md.",
-  [("proofs/Contexts", "denotations Rigid_eq closed rigid time origin derived purpose hyp sat domain assumed"
+  [("proofs/Contexts", "denotations Rigid_eq closed rigid time origin derived purpose hyp Later sat domain assumed"
                        " axiom given marked right accepted"),
    ("proofs/Proof_Trees", "entry assertion citation proof_tree Sequent Exist formula assumptions hyps_of"
                           " keeps_always check_time_change prove_assertion use_assertion named defined_time"
                           " time_of_name name_time cited cited_time is_alias names_last use_fact set_usable is_usable"
                           " change_usable pick_entries obligations timed entry_timed assertion_timed well_timed"
-                          " proof_sound"),
-   ("proofs/Modules", "module_unit theorem_scope after module_obligations theorems well_formed module_sound"),
+                          " scope proof_sound"),
+   ("proofs/Modules", "module_unit name_if theorem_scope after module_obligations theorems well_formed module_sound"),
    ("proofs/Proof_Steps", "By By_Only Case Have Take Witness"),
    ("proofs/Instance", "denotation kind allowed shifted same_rigid same_now variables behavior_of"
                        " agree only_variables checker_obligation_accepted")]),
  ("The time of a formula, and ENABLED", "",
   [("proofs/Times", "always always_sound"),
-   ("proofs/Enabled_Rules", "Now_eq state_level Enabled assumption_state_level holds_for_every_next_state"
+   ("proofs/Enabled_Rules", "denotations_now Now_eq state_level Enabled assumption_state_level holds_for_every_next_state"
                             " ENABLEDrules"),
    ("proofs/Composition", "Cdot assumption_constant cdot_rule")]),
  ("Two theorems of the library for auxiliary variables", "Proved here from the semantics, independently of the TLA+ proofs.",
@@ -99,19 +100,35 @@ def statement(theory, name):
         lines.append(line); quotes += line.count('"')
     return unicode("\n".join(lines).rstrip())
 
+def without_text(source):
+    """SOURCE without comments, strings, and the contents of cartouches; line breaks are kept."""
+    out, depth, closing = [], 0, None
+    for token in re.findall(r'\\<open>|\\<close>|\(\*|\*\)|\\.|"|\n|.', source, re.S):
+        if token == "\n": out.append(token)
+        elif depth == 0 and token in OPENING: closing, depth = OPENING[token], 1
+        elif depth == 0: out.append(token)
+        elif token == closing: depth -= 1
+        elif OPENING.get(token) == closing: depth += 1
+    return "".join(out)
+
+OPENING = {"\\<open>": "\\<close>", "(*": "*)", '"': '"'}
+UNPROVED = re.compile(r"\b(axiomatization|sorry|oops|oracle|quick_and_dirty)\b")
+UNPROVED_ML = re.compile(r"\b(add_axiom\w*|add_oracle|axiomatize\w*|cheat_tac|cheat_proof|make_thm)\b")
+
 def check_sources():
     """No axiom and no unfinished proof in the theories of this directory."""
     for directory, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d != "tools"]
+        dirs[:] = [d for d in dirs if d not in ("tools", "output")]
         for f in files:
-            if f.endswith(".thy"):
-                for n, line in enumerate(open(os.path.join(directory, f)), 1):
-                    if re.match(r"\s*(axiomatization|sorry|oops|oracle)\b", line) or re.search(r"\bby sorry\b", line):
-                        sys.exit(f"{f}:{n}: {line.strip()}")
+            if f.endswith(".thy") or f == "ROOT":
+                source = open(os.path.join(directory, f)).read()
+                for text, words in (without_text(source), UNPROVED), (source, UNPROVED_ML):
+                    for n, line in enumerate(text.split("\n"), 1):
+                        if words.search(line): sys.exit(f"{f}:{n}: {line.strip()}")
 
 def main():
     check_sources()
-    args = [a for a in sys.argv[1:] if a != "--short"]
+    args = [a for a in sys.argv[1:] if a not in ("--short", "--check")]
     parts = PARTS[:3] if "--short" in sys.argv else PARTS
     out = ["# The statements to read", "",
            "Written by `tools/trusted_statements.py` from the theories. Proofs and auxiliary notions are left out; "
@@ -125,6 +142,7 @@ def main():
             count += len(texts)
             out += ["\n\n".join(texts), "```", ""]
     text = "\n".join(out)
+    if "--check" in sys.argv: return
     if args:
         open(args[0], "w").write(text)
         print(f"{count} statements, {len(text.splitlines())} lines")
