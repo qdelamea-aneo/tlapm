@@ -99,9 +99,7 @@ class leibniz_visitor (lets: lets) (target: int) = object (self: 'self)
             self#occurrence scx n
         | Apply ({core=Internal b}, args) when Builtin.is_modal b ->
             List.iter (self#expr elsewhere) args
-        | Apply ({core=Opaque name}, args) when is_action_wrapper_name name ->
-            (* `ENABLED` or `\cdot` of an instantiated module, see
-            `Expr.Action` *)
+        | Apply (_, args) when E_wrapper.is_wrapper e ->
             List.iter (self#expr elsewhere) args
         | Sub (_, e1, e2)
         | Tsub (_, e1, e2)

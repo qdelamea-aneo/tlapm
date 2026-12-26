@@ -460,45 +460,15 @@ let rename_with_kind cx e =
     visitor#expr ((), cx) e
 
 
-let has_free_parameter cx e =
-    (* Whether `e` mentions a parameter of a `LAMBDA` that is outside `e`.
-    The level of a parameter is 0, but the operator that the `LAMBDA` is an
-    argument of can apply it to any expression, also to an action: with
-    `Op(F(_)) == F(x')`, the value of `a` in `Op(LAMBDA a:  G(a))` is that of
-    `x'`, and `G(a)` is `G(x')`. *)
-    let root = Deque.size cx in
-    let found = ref false in
-    let visitor = object
-        inherit [unit] Expr.Visit.iter as super
-        method expr (((), cx) as scx) e =
-            match e.core with
-            | Ix n ->
-                if Deque.size cx - n < root then
-                    begin match (get_val_from_id cx n).core with
-                    | Fresh (_, _, Unknown, _) -> found := true
-                    | _ -> ()
-                    end
-            | _ -> if not !found then super#expr scx e
-    end in
-    visitor#expr ((), cx) e;
-    !found
-
-
 let is_non_leibniz_operator cx arg =
     (* Whether the argument `arg` is an operator that need not be a function
     of the value of its argument. The first-order back-ends apply
     `\A c :  G(c) = H(c)` to conclude that `Op(G) = Op(H)`, but this is known
     for constants `c` only. The parameters of a `LAMBDA` are treated by
-    `has_free_parameter`. *)
+    `Expr.Rigid.has_free_parameter`. *)
     match arg.core with
     | Lambda _ -> false
     | _ -> not (Expr.SubstOp.is_leibniz cx arg)
-
-
-let is_rigid cx e =
-    (* Whether `e` has the same value in all states. `e` has level
-    information. *)
-    (Expr.Levels.get_level e) = 0 && not (has_free_parameter cx e)
 
 
 (* An operator (a `LAMBDA`) cannot be replaced by a symbol. *)
@@ -541,7 +511,7 @@ class coalesce_modal_visitor = object (self)
     (* Whether an argument of the operator `Ix n` can remain an argument: it
     is constant, or the operator is Leibniz in it. *)
     method private remains cx n i arg =
-        is_rigid cx (Expr.Levels.compute_level cx arg)
+        Expr.Rigid.is_rigid Obligation cx arg
         || Expr.SubstOp.is_leibniz_arg cx n i
 
     method private coalesce_operator ((_, cx) as scx) e index n args =
@@ -606,11 +576,10 @@ class coalesce_modal_visitor = object (self)
                 | Builtin.UNCHANGED)}, _) ->
             self#coalesce cx e
         (* `ENABLED` or `\cdot` of an instantiated module (see
-        `Expr.Action`) is a function of the values of the identifiers in it
+        `Expr.Wrapper`) is a function of the values of the identifiers in it
         only if these are constants or variables. *)
-        | Apply ({core = Opaque name}, _)
-                when Expr.T.is_action_wrapper_name name
-                    && has_free_parameter cx e ->
+        | Apply _ when Expr.Wrapper.is_wrapper e
+                && Expr.Rigid.has_free_parameter cx e ->
             self#coalesce cx e
         | Apply ({core = Ix n} as index, args) ->
             begin match (get_val_from_id cx n).core with

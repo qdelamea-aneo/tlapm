@@ -432,22 +432,15 @@ class virtual ['s] level_computation = object (self : 'self)
         | Apply ({core=Opaque name} as op, args) ->
             (* case of opaque operator with arity <_, ... > . *)
             let arity = List.length args in
-            (* `ENABLED` and `\cdot` of an instantiated module (see
-            `E_action.enabled_op_name` and `E_action.cdot_op_name`) keep
-            their level. *)
-            let level =
-                if name = E_t.enabled_wrapper_name then 1
-                else if name = E_t.cdot_wrapper_name then 2
-                else 0 in
+            let wrapper = E_wrapper.level_of_name name in
+            let level = Option.default 0 wrapper in
             let level_info = make_level_info_arity level arity in
             let op = assign op exprlevel level_info in
             let e_ = apply_operator op args in
             (* The instantiated `ENABLED` is `\E v:  ENABLED B` for its
-            argument `LAMBDA v:  B` (see `E_action`): a state-level
-            expression also when a prime is left in `B`, which is the case
-            after a definition of an instantiated module has been applied
-            to an argument that is not constant. *)
-            if name = E_t.enabled_wrapper_name then begin
+            argument `LAMBDA v:  B` (see `E_wrapper`): a state-level
+            expression also when a prime is left in `B`. *)
+            if wrapper = Some 1 then begin
                 let level_args = get_level_args e_ in
                 let level_info = LevelInfo (1, [], level_args) in
                 assign e_ exprlevel level_info
@@ -1142,3 +1135,11 @@ let rm_expr_level cx expr =
     end in
     let scx = ((), cx) in
     visitor#expr scx expr
+
+
+let recompute_level cx e =
+    compute_level cx (rm_expr_level cx e)
+
+
+let level_of cx e =
+    get_level (if has_level e then e else compute_level cx e)

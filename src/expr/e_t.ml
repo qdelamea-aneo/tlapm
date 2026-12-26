@@ -1670,47 +1670,6 @@ let hyp_hint h = match h.core with
 let hyp_name h = (hyp_hint h).core
 
 
-(* `ENABLED A` and `A \cdot B` of an instantiated module are represented by
-an operator applied to a `LAMBDA` whose parameters stand for the primed
-variables (see `Expr.Action`, "lambdification"):
-
-    Apply (Opaque enabled_wrapper_name, [Lambda (params, body)])
-
-These two operators are NOT defined anywhere: their meaning is known only to
-the functions that rewrite them (`ExpandENABLED`, `ExpandCdot`, ...), and for
-everything else they are uninterpreted.  Their names contain a character that
-no identifier of a TLA+ module can contain, so that no declaration or
-definition of a module (of the user or of the standard library, under any
-`INSTANCE` prefix) can ever be taken for them, and `Expr.Anon` never binds
-them to a declaration.
-
-The names used to be `EnabledWrapper` and `CdotWrapper`, and the module
-`TLAPS` defined both operators as `FALSE` only to make the names known:
-`Expr.Anon` bound the operator to that definition, or to any other
-declaration with that name.  Expanding the "definition" (`BY DEF
-R!EnabledWrapper` after two levels of `INSTANCE`; the checker of the rules
-for temporal quantifiers did it by itself) replaced `ENABLED A` by `FALSE`. *)
-let enabled_wrapper_name = "$EnabledWrapper"
-let cdot_wrapper_name = "$CdotWrapper"
-
-let is_action_wrapper_name (s: string): bool =
-    s = enabled_wrapper_name || s = cdot_wrapper_name
-
-(* Whether `name` is the name of one of the definitions that the module
-`TLAPS` used to give, possibly prefixed by `INSTANCE` names (`R!I!...`), or
-one of the internal names above.  No part of tlapm gives a meaning to a
-definition with such a name any more, but the checker of the rules for
-temporal quantifiers refuses to expand one and `DEF` refuses to cite one
-(defence in depth). *)
-let is_reserved_wrapper_name (name: string): bool =
-    let last = match String.rindex_opt name '!' with
-        | None -> name
-        | Some i -> String.sub name (i + 1) (String.length name - i - 1) in
-    List.mem last
-        ["EnabledWrapper"; "CdotWrapper";
-         enabled_wrapper_name; cdot_wrapper_name]
-
-
 let visibility_to_string = function
     | Visible -> "visible"
     | Hidden -> "hidden"

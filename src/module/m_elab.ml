@@ -355,7 +355,7 @@ let lambdify_enabled_cdot cx mus =
         lambdified forms: a definition that a later unit has to expand
         within `ENABLED` or `\cdot` (or because it is applied to an
         argument that mentions variables, see
-        `Expr.Action.auto_expansion_of_defs`) must be expanded to its
+        `Expr.Expand_defs`) must be expanded to its
         original body. In the lambdified body the primed variables of
         the module are constants already, and nothing relates them to
         the variables of the unit that is being rewritten. *)
@@ -671,7 +671,7 @@ variable `x`, and it means the formula obtained by substitution.
 
 `ENABLED A` and `A \cdot B` are rewritten before the substitution
 (`lambdify_enabled_cdot`), and this rewriting gives `I(x)!D` the same
-meaning: `Expr.Action.lambdify_action_operators` keeps a constant of the
+meaning: `Expr.Action.lambdify` keeps a constant of the
 module where it is written, with its prime (`ENABLED (c' # c)` becomes
 `\E r:  ENABLED (a' # a)`, not `a # a`), and likewise in the second argument
 of `\cdot`, where an unprimed constant is evaluated in the intermediate

@@ -1232,7 +1232,7 @@ let normalize_expr ob =
 
 let normalize_wrappers ob =
     (* `ENABLED` and `\cdot` of an instantiated module (see
-    `Expr.Action.normalize_wrappers`): after the definitions have been
+    `Expr.Wrapper_normal`): after the definitions have been
     expanded, an argument that is not constant can stand where such an
     operator binds it. Such an occurrence is written with the operator
     itself, so that the back-ends do not read it as an expression that
@@ -1240,7 +1240,7 @@ let normalize_wrappers ob =
     let expr = expr_from_obl ob in
     let expr =
         let cx = Deque.empty in
-        Expr.Action.normalize_wrappers cx expr in
+        Expr.Wrapper_normal.normalize cx expr in
     obl_from_expr expr ob
 
 
@@ -1287,20 +1287,20 @@ let expand_enabled_cdot ob
         end
         else if enabled_axioms then begin
             let cx = Deque.empty in
-            Expr.Action.enabled_axioms cx expr
+            Expr.Enabled_rules.axioms cx expr
         end
         else if enabled_rewrites then begin
             let cx = Deque.empty in
-            Expr.Action.enabled_rewrites cx expr
+            Expr.Enabled_rules.rewrites cx expr
         end
         else if enabled_rules then begin
-            if query ob.obl Expr.Action.enabledrules_allowed <> Some true then
+            if query ob.obl Expr.Enabled_rules.allowed <> Some true then
                 failwith (
                     "ENABLEDrules cannot be used in this step: an " ^
                     "assumption of the context (usable or hidden) is about " ^
                     "the next state, that is, has a level above 1");
             let cx = Deque.empty in
-            Expr.Action.enabled_rules cx expr
+            Expr.Enabled_rules.rules cx expr
         end
         else
             expr
@@ -1771,8 +1771,8 @@ let find_meth ob =
      (* Before the fingerprint is computed, which depends on it. *)
      let obl =
        if List.mem Method.ENABLEDrules meths then
-         assign obl Expr.Action.enabledrules_allowed
-           (Expr.Action.holds_for_every_next_state ob.obl.core)
+         assign obl Expr.Enabled_rules.allowed
+           (Expr.Enabled_rules.holds_for_every_next_state ob.obl.core)
        else obl
      in
      { ob with obl = obl }

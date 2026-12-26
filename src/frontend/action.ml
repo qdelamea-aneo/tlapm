@@ -34,7 +34,7 @@ be applied to the operator and to the arguments. The conditions are those
 under which `Coalesce` keeps an argument of the application without prime. *)
 let prime_distributes cx n args =
   let leibniz i = Expr.SubstOp.is_leibniz_arg cx n i in
-  let rigid arg = Coalesce.is_rigid cx (Expr.Levels.compute_level cx arg) in
+  let rigid arg = Expr.Rigid.is_rigid Obligation cx arg in
   List.for_all Fun.id (List.mapi (fun i arg ->
     not (Coalesce.is_non_leibniz_operator cx arg)
     && (leibniz i || rigid arg)) args)
@@ -53,10 +53,8 @@ let prime_commuter =
        | Ix n -> begin
            let bound_here = n <= Deque.size cx - base_depth in
            match (get_val_from_id cx n).core with
-           | Fresh (_, _, Constant, _) -> e
            | Fresh (_, _, Unknown, _) when bound_here -> e
-           | Defn ({core = Operator (_,op)}, _, _, _) when
-           ((Expr.Levels.get_level op) = 0) -> e
+           | _ when Expr.Rigid.is_rigid_identifier Obligation cx n -> e
            | _ -> prime e
          end
        | Apply ({core=Internal ENABLED; _}, _)
@@ -85,7 +83,7 @@ let box_commuter =
     inherit [int] Expr.Visit.map_visible_hyp as super
     method expr ((_, cx) as scx) e =
       (* all constant expression cancel the modality *)
-      if Coalesce.is_rigid cx e then e
+      if Expr.Rigid.is_rigid Obligation cx e then e
       else match e.core with
       (* Conjunctions *)
       | Apply ({core = Internal Builtin.Conj}, _)
@@ -94,7 +92,7 @@ let box_commuter =
       (* The generic visitor also visits domains. Keep the whole quantifier
          boxed if a domain is not constant-level, rather than applying [] to it. *)
       | Quant (Forall, bounds, _) when List.for_all (function
-          | _, _, Domain dom -> Coalesce.is_rigid cx dom
+          | _, _, Domain dom -> Expr.Rigid.is_rigid Obligation cx dom
           | _, _, (No_domain | Ditto) -> true) bounds ->
           super#expr scx e
       | _ -> box e
@@ -110,7 +108,7 @@ let dia_commuter =
     inherit [int] Expr.Visit.map_visible_hyp as super
     method expr ((_, cx) as scx) e =
       (* all constant expression cancel the modality *)
-      if Coalesce.is_rigid cx e then e
+      if Expr.Rigid.is_rigid Obligation cx e then e
       else match e.core with
       (* Disjunctions *)
       | Apply ({core = Internal Builtin.Disj}, _)
@@ -118,7 +116,7 @@ let dia_commuter =
           super#expr scx e
       (* As with [], only descend when all domains are constant-level. *)
       | Quant (Exists, bounds, _) when List.for_all (function
-          | _, _, Domain dom -> Coalesce.is_rigid cx dom
+          | _, _, Domain dom -> Expr.Rigid.is_rigid Obligation cx dom
           | _, _, (No_domain | Ditto) -> true) bounds ->
           super#expr scx e
       | _ -> dia e

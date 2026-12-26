@@ -216,13 +216,13 @@ class anon = object (self : 'self)
 
     method usable scx usables =
         let usdef dw = match dw.core with
-            | Dvar v when Expr.T.is_reserved_wrapper_name v ->
+            | Dvar v when Expr.Wrapper.is_reserved v ->
                 (* `EnabledWrapper` and `CdotWrapper` were the names of
                  * tlapm's internal form of ENABLED and \cdot in an
                  * instantiated module, with dummy definitions (FALSE) in the
                  * module TLAPS; expanding one, under an INSTANCE prefix,
                  * replaced ENABLED by FALSE.  The internal form is no longer
-                 * a definition (`Expr.T.enabled_wrapper_name`).  A name of
+                 * a definition (`Expr.Wrapper`).  A name of
                  * this form is still never expanded: the citation is
                  * reported and ignored, like a name that is not a
                  * definition. *)

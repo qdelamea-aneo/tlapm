@@ -27,3 +27,10 @@ val compute_level: ctx -> expr -> expr
 val rm_expr_level: ctx -> expr -> expr
 
 val newcache: expr -> expr
+
+(** [compute_level] without using the levels that are in the expression, which
+    are stale if a subexpression has been replaced. *)
+val recompute_level: ctx -> expr -> expr
+
+(** The level of an expression, computed if the expression has none. *)
+val level_of: ctx -> expr -> int

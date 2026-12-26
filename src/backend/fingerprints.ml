@@ -611,7 +611,7 @@ let fp_sequent sq ignore_levels =
 
 let fingerprint ?(ignore_levels=false) ob =
     let enabledrules =
-        match Property.query ob.Proof.T.obl Expr.Action.enabledrules_allowed with
+        match Property.query ob.Proof.T.obl Expr.Enabled_rules.allowed with
         | Some true -> ";ENABLEDrules allowed"
         | Some false -> ";ENABLEDrules refused"
         | None -> "" in

@@ -54,17 +54,11 @@ let has_negix =
     try vtor#expr ((), Deque.empty) e ; false
     with Negix -> true
 
-(* `ENABLED A` and `A \cdot B` of an instantiated module are represented by
-an operator applied to `LAMBDA v : A1`, where the parameters stand for
-occurrences of the variables that the operator binds (see `Expr.Action`).
-`A1` is not a subexpression of the instantiated formula: it does not denote
-`A` with the substitution applied, and its parameters are not identifiers
-bound around a label of the module.  So no subexpression name can lead
-into it. *)
-let is_instantiated_action_operator e = match e.core with
-  | Apply ({core = Opaque name}, _) -> is_action_wrapper_name name
-  | _ -> false
-
+(* The body of a wrapper of `ENABLED` or `\cdot` (`E_wrapper`) is not a
+subexpression of the instantiated formula: it does not denote the argument of
+the operator with the substitution applied, and its parameters are not
+identifiers bound around a label of the module.  So no subexpression name can
+lead into it. *)
 let instantiated_action_operator_error e what =
   let msg = Printf.sprintf
       "%s names a part of the argument of ENABLED or \\cdot in a \
@@ -86,7 +80,7 @@ let find_label =
           if l = ll then
             raise (Label_found (cx, e, llargs))
           else ()
-      | _ when is_instantiated_action_operator e ->
+      | _ when E_wrapper.is_wrapper e ->
           begin try super#expr scx e with Label_found _ ->
             instantiated_action_operator_error e ("The label " ^ l)
           end
@@ -237,7 +231,7 @@ and deref_letop cx (dslen, e) l args = match e.core with
 
 and deref_num cx (ds, e) n =
   assert (n > 0) ;
-  if is_instantiated_action_operator e then
+  if E_wrapper.is_wrapper e then
     instantiated_action_operator_error e
       (Printf.sprintf "The subexpression selector !%d" n) ;
   let check_lteq k = if n > k then raise Bad_index in

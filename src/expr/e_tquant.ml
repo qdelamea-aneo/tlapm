@@ -79,8 +79,8 @@ let spend (top : top) (k : int) : unit =
   if top.fuel < 0 then raise Too_large
 
 (* The operator that represents ENABLED of an instantiated module; it is
-   never the name of a definition (see `E_t.enabled_wrapper_name`). *)
-let enabled_wrapper = E_t.enabled_wrapper_name
+   never the name of a definition (see `E_wrapper.enabled_name`). *)
+let enabled_wrapper = E_wrapper.enabled_name
 
 let unditto (bs : bounds) : bounds =
   let rec spin prev = function
@@ -171,12 +171,12 @@ let rec unfold (top : top) (n : int) (d : int) (e : expr) : expr =
         match top.hyps.(p).core with
         | Fresh _ | Flex _ -> e
         | Defn ({core = Operator (nm, _) | Bpragma (nm, _, _)}, _, _, _)
-              when E_t.is_reserved_wrapper_name nm.core ->
+              when E_wrapper.is_reserved nm.core ->
             (* Defence in depth.  `EnabledWrapper` and `CdotWrapper` were
                the names of the intermediate form of ENABLED and \cdot of
                an instantiated module, and the module TLAPS defined them
                as FALSE.  That form is no longer bound to any definition
-               (`E_t.enabled_wrapper_name`), but a definition with such a
+               (`E_wrapper.enabled_name`), but a definition with such a
                name, under any INSTANCE prefix (`R!EnabledWrapper`,
                `R!I!CdotWrapper`), is never unfolded here: should the
                wrapper ever be resolved to a definition again, its body
@@ -663,7 +663,7 @@ let rec slevel (env : env) (e : expr) : int =
             refuse "application of %s, which is not a declared CONSTANT operator"
               (hyp_name (fst (lookup env m)))
       end
-  | Apply ({core = Opaque s}, _) when s = E_t.cdot_wrapper_name ->
+  | Apply ({core = Opaque s}, _) when s = E_wrapper.cdot_name ->
       (* the intermediate form of \cdot: an action whose LAMBDA binds the
          intermediate state; the rules do not analyse it *)
       refuse "it contains a composition of actions (the operator cdot) of \
@@ -2626,11 +2626,11 @@ let%test_module "Expr.Tquant" = (module struct
          (noprops (Apply (ix 2, [prime (ix 1)]))) = Some 2
 
   (* The only `Opaque` operator with a level is the intermediate form of
-     ENABLED, the operator `E_t.enabled_wrapper_name` applied to
+     ENABLED, the operator `E_wrapper.enabled_name` applied to
      `LAMBDA v : A`.  The names that this form had before (and that a
      module may use for operators of its own) mean nothing. *)
   let%test "the ENABLED wrapper is a state-level expression" =
-    let cdot = E_t.cdot_wrapper_name in
+    let cdot = E_wrapper.cdot_name in
     level xy (opaque enabled_wrapper [lambda ["x1"] (equal (ix 1) (ix 2))]) = Some 1
     && level xy (opaque cdot [lambda ["x1"] (equal (ix 1) (ix 2))]) = None
     && level xy (opaque enabled_wrapper
@@ -2698,20 +2698,9 @@ let%test_module "Expr.Tquant" = (module struct
     List.for_all refused
       [ "EnabledWrapper" ; "CdotWrapper" ; "R!EnabledWrapper" ;
         "R!I!EnabledWrapper" ; "T!M!CdotWrapper" ;
-        E_t.enabled_wrapper_name ; "R!" ^ E_t.cdot_wrapper_name ]
+        E_wrapper.enabled_name ; "R!" ^ E_wrapper.cdot_name ]
     && not (refused "Wrapper") && not (refused "R!MyEnabledWrapper")
     && not (refused "EnabledWrapper!Op")
-
-  let%test "reserved names of the ENABLED and \\cdot wrappers" =
-    E_t.is_reserved_wrapper_name "EnabledWrapper"
-    && E_t.is_reserved_wrapper_name "A!B!CdotWrapper"
-    && E_t.is_reserved_wrapper_name E_t.enabled_wrapper_name
-    && not (E_t.is_reserved_wrapper_name "EnabledWrapper2")
-    && not (E_t.is_reserved_wrapper_name "EnabledWrapper!x")
-    && not (E_t.is_reserved_wrapper_name "")
-    && E_t.is_action_wrapper_name E_t.cdot_wrapper_name
-    && not (E_t.is_action_wrapper_name "EnabledWrapper")
-    && not (E_t.is_action_wrapper_name ("R!" ^ E_t.enabled_wrapper_name))
 
   let%test "conjunctions have one form; = is symmetric; names are ignored" =
     let a = box (equal x (num 0)) and b = box (equal (num 1) y) in
