@@ -783,6 +783,10 @@ let anon = object (self : 'self)
     __mcx <- mcx ;
     self#expr scx e
 
+  method mdefn mcx scx df =
+    __mcx <- mcx ;
+    self#defn scx df
+
   method mproof mcx scx prf =
     __mcx <- mcx ;
     self#proof scx prf
@@ -968,7 +972,8 @@ let rec normalize mcx cx m =
             (* treat pragma definitions as usual operator definitions *)
         | Definition ({core = Bpragma (nm, _, _)} as df, wd, vis, ex) ->
           begin
-            let df = if is_anon then df else anon#defn ([], cx) df in
+            let df =
+                if is_anon then df else anon#mdefn mcx ([], cx) df in
             let df = const_visitor#defn ((), cx) df in
             let mu = Definition (df, wd, vis, ex) @@ mu in
             (* merge identical operator definitions *)
