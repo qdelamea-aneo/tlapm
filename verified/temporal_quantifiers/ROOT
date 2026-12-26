@@ -20,3 +20,9 @@ session TLA_EE_Checker in "checker" = TLA_EE +
     Checker_Soundness
     Closed_Formulas
     Checker_Export
+
+session TLA_EE_Proofs in "proofs" = TLA_EE_Checker +
+  theories
+    Contexts
+    Proof_Trees
+    Modules
