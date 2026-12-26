@@ -44,7 +44,6 @@ Trace(v, c, t) == /\ c = 0
                   /\ [](v = t[c])
 
 THEOREM TraceExists == \AA v : \EE c, t : Trace(v, c, t)
-BY EETrace
 
 (***************************************************************************)
 (* INSERT.  k steps that leave v unchanged are inserted before each step   *)
@@ -56,5 +55,4 @@ Insert(v, k, s) == /\ s = k
                    /\ []<><<s = 0>>_s
 
 THEOREM InsertExists == \AA v, k : [](k \in Nat \ {0}) => \EE s : Insert(v, k, s)
-BY EEInsert
 =============================================================================
