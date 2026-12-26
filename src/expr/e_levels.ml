@@ -1016,8 +1016,12 @@ class virtual ['s] level_computation = object (self : 'self)
             let new_e = new_case @@ e in
             assign new_e exprlevel level_info
         | At _ ->
-            (* removed by `Expr.Elab.desugar` *)
-            not_supported e "Occurrences of `@`"
+            (* removed by `Expr.Elab.desugar` and by the simplification of
+            proofs *)
+            Errors.err ~at:e "%s" (
+                "The symbol @ can not be used here. In a proof, it is the " ^
+                "right-hand side of the formula of the previous step.");
+            failwith "Expr.Levels: Occurrences of `@`"
         | Parens (e, pf) ->
             let e_ = self#expr scx e in
             let e_level_info = get_level_info e_ in

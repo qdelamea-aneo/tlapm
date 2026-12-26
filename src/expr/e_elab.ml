@@ -231,22 +231,16 @@ in
   | _ -> error ()
 
 
-let will_replace : expr_ option ref = ref None
-
-let replace_at_aux =
-   let visitor = object (self : 'self)
+(* `r` is in the context of `e`. *)
+let replace_at e r =
+  let visitor = object (self : 'self)
     inherit [unit] Visit.map as super
     method expr scx e =
       match e.core with
-        | At false -> (match !will_replace with Some c -> c | _ -> assert false) @@ e
+        | At false -> (app_expr (shift (Deque.size (snd scx))) r).core @@ e
         | _ -> super#expr scx e
   end in
-  fun scx e -> visitor#expr scx e
-
-let replace_at scx e r =
-  will_replace := Some r.core;
-  let res = replace_at_aux scx e in
-  will_replace := None; res
+  visitor#expr ((), Deque.empty) e
 
 
 let%test_module _ = (module struct

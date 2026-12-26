@@ -22,29 +22,33 @@ let hyps_of bs =
 (* the following at_expand function is not efficient because it reparses the proof tree *)
 exception Gac
 
-let get_assert_active step =
+(* The right-hand side of the formula that a step asserts, in the context of the
+step. *)
+let right_hand_side step =
   match step.core with
-    | Assert (s,_) -> s.active
+    | Assert (s,_) ->
+        let e = Expr.Elab.get_at s.active in
+        let k = Deque.size s.context in
+        if Expr.Deref.mentions_last k e then raise Gac
+        else app_expr (shift (- k)) e
     | _ -> raise Gac
-
-let replace_in_core step f =
-  match step.core with
-    | Assert (s,p) ->
-        let newcore = (f s.active).core in
-        let s = {s with active = (newcore @@ s.active)} in
-              Assert(s,p) @@ step
-    | _ -> raise Gac
-
-let empty = ((),Deque.empty)
 
 let rec replace_at l prev prf =
   match l with
     | [] -> List.rev prev
     | st::ll ->
-        let replaced = begin
-          try (replace_in_core st (fun e -> Expr.Elab.replace_at empty e (Expr.Subst.app_expr (shift 2) (Expr.Elab.get_at (get_assert_active (List.hd prev))))))
-                   (* shift 2 comes from the fact that both the previous proof-step and the negation of the current proof-step have been added to the context *)
-          with _ -> st end
+        let replaced = match st.core, prev with
+          | Assert (s, p), previous :: _ -> begin
+              match right_hand_side previous with
+              | e ->
+                  (* the previous step and the negation of this one have been
+                  added to the context, and then the assumptions of this one *)
+                  let e = app_expr (shift (2 + Deque.size s.context)) e in
+                  let active = Expr.Elab.replace_at s.active e in
+                  Assert ({s with active}, p) @@ st
+              | exception (Gac | Failure _) -> st
+            end
+          | _ -> st
         in replace_at ll (replaced::prev) prf
 
 

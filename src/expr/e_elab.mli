@@ -17,5 +17,5 @@ val normalize : hyp Deque.dq -> expr -> expr
     `[f EXCEPT p1 = e1, ..., pn = en]`. *)
 val next_update : unit Property.pfuncs
 
-val replace_at : unit E_visit.scx -> expr -> expr -> expr
+val replace_at : expr -> expr -> expr
 val get_at : expr -> expr
