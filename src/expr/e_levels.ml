@@ -493,6 +493,13 @@ class virtual ['s] level_computation = object (self : 'self)
                 assign e_ exprlevel level_info
             end else
                 e_
+        | Apply ({core=Apply ({core=Internal (Builtin.Prime
+                                              | Builtin.StrongPrime)},
+                              [{core=Opaque _}])} as op, args) ->
+            (* The prime of an opaque operator: its arity, which the name
+            does not tell, is the number of arguments. *)
+            let level_info = make_level_info_arity 2 (List.length args) in
+            apply_operator (assign op exprlevel level_info) args
         | Opaque name ->
             (* Opaque operator with arity `_` *)
             let level_info = make_level_info 0 in
