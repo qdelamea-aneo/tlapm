@@ -7,4 +7,4 @@
   (:standard -w -7-9))
  (deps
   (glob_files_rec ../../library/*.tla))
- (libraries tlapm_lib))
+ (libraries unix tlapm_lib))

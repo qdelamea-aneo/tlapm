@@ -28,3 +28,10 @@ val operator : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
 (** A definition with zero, one or two parameters (an operator and an
     expression). *)
 val body : Random.State.t -> scope -> level:int -> depth:int -> Expr.T.expr
+
+(** The expression in the syntax of TLA+, for the names of the identifiers in
+    scope, innermost first. *)
+val text : string list -> Expr.T.expr -> string
+
+(** The parameters, in parentheses, and the body of a definition. *)
+val definition_text : string list -> Expr.T.expr -> string * string

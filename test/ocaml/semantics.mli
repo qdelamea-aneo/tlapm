@@ -29,6 +29,9 @@ val world : state array -> int -> int -> world
 val suffixes : world -> world list
 val current : world -> state
 val next : world -> world
+
+(** The behavior with other states, computed from its points. *)
+val map_states : (world -> state) -> world -> world
 val index : world -> int
 
 (** The meaning of an identifier: a function of the meanings of its arguments
@@ -58,6 +61,9 @@ type interpretation = {
 
 (** The values of the identifiers of a context, innermost first. *)
 type environment = meaning list
+
+(** The meaning of an expression that can be an operator. *)
+val meaning : interpretation -> environment -> Expr.T.expr -> meaning
 
 (** [define i env df]: the meaning of the operator that is defined. *)
 val define : interpretation -> environment -> Expr.T.defn -> meaning

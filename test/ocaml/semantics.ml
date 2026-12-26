@@ -38,6 +38,9 @@ let unroll w =
     if w.loop < n - 1 then w
     else { w with states = Array.append w.states [| w.states.(n - 1) |] }
 
+let map_states f w =
+    { w with states = Array.mapi (fun i _ -> f { w with i }) w.states }
+
 let suffixes w =
     let rec go seen w =
         if List.mem w.i seen then [] else w :: go (w.i :: seen) (next w) in

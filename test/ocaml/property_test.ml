@@ -5,7 +5,9 @@ proof manager makes of it. The properties say that a translation does not
 make an obligation valid that is not: if the obligation is false in the
 model, then some interpretation of the symbols makes the translated one false.
 
-usage: property_test.exe [number of cases] [seed] [name of a property] *)
+usage: property_test.exe [number of cases] [seed] [names of properties]
+The names are separated by `;`. With VERBOSE set, the reasons why cases are
+skipped are printed. *)
 open Tlapm_lib
 module Deque = Util.Deque
 open Property
@@ -153,6 +155,7 @@ let random_obligation
                 Bounded (dom, Visible)))])
         end in
     let apply b args = noprops (Apply (noprops (Internal b), args)) in
+    let value = min level 2 in
     let identifiers = List.concat (List.mapi (fun k id -> match id with
         | Some id when id.arity = 0 && id.level <= 1 -> [k + 1]
         | _ -> []) scope) in
@@ -170,21 +173,34 @@ let random_obligation
             | _ -> apply B.Eq [a; b] in
         if level >= 2 && Random.State.int st 6 = 0 then apply B.Prime [e]
         else e in
+    (* two operators that are equal for all constants, perhaps *)
+    let operator () = Generate.operator st scope ~level:value ~depth:1 in
+    let (f, g) = (operator (), operator ()) in
+    let equal_for_constants () =
+        let shift = Expr.Subst.app_expr (Expr.Subst.shift 1) in
+        let instance f = match (shift f).core with
+            | Lambda (_, body) ->
+                Expr.Subst.app_expr (Expr.Subst.scons (noprops (Ix 1))
+                    (Expr.Subst.shift 0)) body
+            | _ -> assert false in
+        noprops (Quant (Forall, [(hint "b", Constant, No_domain)],
+            apply B.Eq [instance f; instance g])) in
+    let template = Random.State.int st 6 in
     let facts = List.init (Random.State.int st 3) (fun k ->
         let e = match Random.State.int st 4 with
             | 0 when sequents -> random_sequent st scope ~level ~depth:(depth - 1)
             | 1 -> Generate.expr st scope ~level ~depth:(depth - 1)
+            | _ when template = 2 -> equal_for_constants ()
             | _ -> equation () in
         let time = if Random.State.int st 3 = 0 then Always else Now in
         noprops (Fact (Expr.Subst.app_expr (Expr.Subst.shift k) e,
             Visible, time))) in
-    let value = min level 2 in
     let goal =
         if axiom then random_axiom st scope ~depth:(depth - 1) else
         let operators = List.concat (List.mapi (fun k id -> match id with
             | Some id when id.arity = 1 && not id.first_order -> [k + 1]
             | _ -> []) scope) in
-        match Random.State.int st 6 with
+        match template with
         | 0 -> Generate.expr st scope ~level ~depth
         | 1 ->
             (* D(a) = D(b) *)
@@ -192,13 +208,20 @@ let random_obligation
             let instance a = noprops (Apply (d, [a])) in
             apply B.Eq [instance a; instance b]
         | 2 ->
-            (* Op(F) = Op(H) for two operators *)
-            let operator () = Generate.operator st scope ~level:value ~depth:1 in
+            (* Op(f) = Op(g) *)
+            let seconds = List.concat (List.mapi (fun k id -> match id with
+                | Some id when id.first_order -> [k + 1]
+                | _ -> []) scope) in
             let id = { constant with arity = 1 ; max_argument = 1 } in
             let p = Generate.expr st (Some id :: scope) ~level:value ~depth in
-            let instance f = Expr.Subst.app_expr
-                (Expr.Subst.scons f (Expr.Subst.shift 0)) p in
-            apply B.Eq [instance (operator ()); instance (operator ())]
+            let t = small () in
+            let instance f =
+                if seconds <> [] then
+                    noprops (Apply (noprops (Ix (List.hd seconds)), [f; t]))
+                else
+                    Expr.Subst.app_expr
+                        (Expr.Subst.scons f (Expr.Subst.shift 0)) p in
+            apply B.Eq [instance f; instance g]
         | _ ->
             (* P(a) = P(b), or P(a) <=> P(b) *)
             let p = Generate.expr st (Some constant :: scope)
@@ -336,9 +359,9 @@ let temporal st =
         end)
 
 (* The value of the goal does not change. *)
-let same_value ?axiom rewrite st =
+let same_value ?axiom ?(depth=3) rewrite st =
     let case = random_case ?axiom st
-        ~level:2 ~depth:3 ~definitions:2 ~sequents:false ~visibility:Hidden in
+        ~level:2 ~depth ~definitions:2 ~sequents:false ~visibility:Hidden in
     (case, fun () ->
         let cx = Deque.empty in
         let e = Expr.Levels.compute_level cx (noprops (Sequent case.sq)) in
@@ -352,6 +375,137 @@ let same_value ?axiom rewrite st =
         if before = after then Ok
         else Wrong (Printf.sprintf "%s\nvalue before: %s, after: %s"
             (show_sequent sq) (show_value before) (show_value after)))
+
+(* The definitions of an instantiated module.
+
+A random module `Inner` is instantiated in a random module, by the parser and
+the elaborator of tlapm. The definition `I!D` is applied to random arguments.
+Its meaning is that of `D` in states that have the values of the substituted
+expressions for the variables of `Inner`. The operators `ENABLED` and `\cdot`
+of `D` bind the values of the variables of `Inner` in the other states, and
+those of the outer variables in the arguments, independently (see
+`Expr.Wrapper`). *)
+let instance after st =
+    (* An operator that is not Leibniz is applied to the substituted
+    expressions, not to the variables of `Inner`: this is not what is
+    computed here. *)
+    let rec leibniz_operator st scope =
+        let e = Generate.operator st scope ~level:1 ~depth:2 in
+        if (Generate.definition scope e).max_argument = 2 then e
+        else leibniz_operator st scope in
+    let name = Printf.sprintf in
+    let outer_scope = List.rev_map (fun (_, id) -> Some id)
+        (declared ~parameters:false) in
+    let outer_cx = Deque.of_list (List.map (fun (h, _) -> noprops h)
+        (declared ~parameters:false)) in
+    let inner_declared = [
+        (Flex (hint "u"), variable);
+        (Flex (hint "v"), variable);
+        (Fresh (hint "k", Shape_expr, Constant, Unbounded), constant);
+        (Fresh (hint "H", Shape_op 1, Constant, Unbounded),
+            { constant with arity = 1 ; max_argument = 2 });
+        ] in
+    let inner_scope = List.rev_map (fun (_, id) -> Some id) inner_declared in
+    let outer_names = ["G"; "d"; "c"; "y"; "x"] in
+    (* the definitions of the inner module, and its text *)
+    let rec define k scope names definitions text =
+        if k > 2 then (scope, List.rev definitions, text)
+        else begin
+            let nm = name "D%d" k in
+            let e = Generate.body st scope ~level:2 ~depth:3 in
+            let (parameters, body) = Generate.definition_text names e in
+            define (k + 1)
+                (Some (Generate.definition scope e) :: scope)
+                (nm :: names)
+                (noprops (Operator (hint nm, e)) :: definitions)
+                (text ^ name "%s%s == %s\n" nm parameters body)
+        end in
+    let (scope, definitions, text) =
+        define 1 inner_scope ["H"; "k"; "v"; "u"] [] "" in
+    let u = Generate.expr st outer_scope ~level:1 ~depth:2 in
+    let v = Generate.expr st outer_scope ~level:1 ~depth:2 in
+    let k = Generate.expr st outer_scope ~level:0 ~depth:2 in
+    let h = noprops (Ix 1) in  (* G *)
+    let content = name
+        "---- MODULE Outer ----\nVARIABLES x, y\nCONSTANTS c, d, G(_)\n\
+         ---- MODULE Inner ----\nVARIABLES u, v\nCONSTANTS k, H(_)\n%s====\n\
+         I == INSTANCE Inner WITH u <- (%s), v <- (%s), k <- (%s), H <- G\n\
+         ====\n" text
+        (Generate.text outer_names u) (Generate.text outer_names v)
+        (Generate.text outer_names k) in
+    (* the application of the last definition *)
+    let id = match scope with Some id :: _ -> id | _ -> assert false in
+    let argument () = Generate.expr st outer_scope ~level:1 ~depth:2 in
+    let arguments =
+        if id.first_order then
+            leibniz_operator st outer_scope :: [argument ()]
+        else List.init id.arity (fun _ -> argument ()) in
+    let (declarations, point) = random_model ~parameters:false st in
+    let case = {
+        sq = { context = outer_cx ; active = noprops (String content) } ;
+        declarations ; point ; choice = random_choice st } in
+    (case, fun () ->
+        let i = intended case in
+        (* the meanings of the outer declarations; `e` is not one here *)
+        let outer = match List.rev case.declarations with
+            | _ :: env -> env
+            | [] -> assert false in
+        let value e w = eval i outer e w in
+        let combined = map_states (fun w ->
+            current w @ [value u w; value v w]) point in
+        let inner = [
+            meaning i outer h;
+            meaning i outer k;
+            Semantics.variable 3;
+            Semantics.variable 2 ] in
+        let env = List.fold_left (fun env d -> Semantics.define i env d :: env)
+            inner definitions in
+        let Meaning d = List.hd env in
+        let arguments_meaning = List.map (meaning i outer) arguments in
+        let expected = d arguments_meaning combined in
+        let m = match modctx_of_string ~content ~filename:"Outer.tla"
+            ~loader_paths:[] ~prefer_stdlib:false with
+            | Result.Ok (_, m) -> m
+            | Error (_, msg) -> failwith ("parser: " ^ msg) in
+        let cx = List.fold_left (fun cx mu ->
+            Deque.append_list cx (Module.T.hyps_of_modunit mu))
+            Deque.empty m.core.body in
+        let find nm = match Deque.find ~backwards:true cx
+            (fun h -> hyp_name h = nm) with
+            | Some (n, _) -> n + 1
+            | None -> failwith ("no definition " ^ nm) in
+        (* everything is defined after the declarations of the outer module *)
+        let shift = Expr.Subst.shift (Deque.size cx - 5) in
+        let op = noprops (Ix (find "I!D2")) in
+        let e = match arguments with
+            | [] -> op
+            | _ -> noprops (Apply (op,
+                List.map (Expr.Subst.app_expr shift) arguments)) in
+        let e = after cx e in
+        let env = Deque.fold_left (fun env h -> match h.core with
+            | Defn (d, _, _, _) -> Semantics.define i env d :: env
+            | _ -> env) outer cx in
+        let actual = eval i env e point in
+        if actual = expected then Ok
+        else Wrong (Printf.sprintf "%s\nvalue: %s, expected: %s"
+            (Expr.Fmt.string_of_expr cx e)
+            (show_value actual) (show_value expected)))
+
+let unchanged _ e = e
+
+(* Expand the definition, and normalize the wrappers in it. *)
+let normalized cx e =
+    let (n, args) = match e.core with
+        | Ix n -> (n, [])
+        | Apply ({core = Ix n}, args) -> (n, args)
+        | _ -> assert false in
+    let e = match (get_val_from_id cx n).core with
+        | Defn ({core = Operator (_, body)}, _, _, _) ->
+            let body = Expr.Subst.app_expr (Expr.Subst.shift n) body in
+            if args = [] then body
+            else noprops (Expr.Subst.normalize body args)
+        | _ -> assert false in
+    Expr.Wrapper_normal.normalize cx e
 
 let expand cx e =
     Expr.Action.expand_action_operators cx e
@@ -367,7 +521,11 @@ let properties = [
     ("first-order translation", first_order);
     ("temporal translation", temporal);
     ("normalization", same_value Expr.Elab.normalize);
-    ("expansion of ENABLED and \\cdot", same_value expand);
+    ("INSTANCE", instance unchanged);
+    ("INSTANCE, normal form", instance normalized);
+    ("INSTANCE, expansion", instance (fun cx e ->
+        expand cx (normalized cx e)));
+    ("expansion of ENABLED and \\cdot", same_value ~depth:4 expand);
     ("binding of ENABLED and \\cdot", same_value lambdify);
     ("ENABLEDrewrites", same_value Expr.Enabled_rules.rewrites);
     ("ENABLEDrewrites, conjunctions",
@@ -417,13 +575,23 @@ let run name property ~count ~seed =
         Hashtbl.iter (fun msg n -> Printf.printf "   %5d %s\n" n msg) reasons;
     !wrong = 0
 
+(* The messages of tlapm about refused cases are not of interest. *)
+let without_messages f =
+    let null = Unix.openfile "/dev/null" [Unix.O_WRONLY] 0 in
+    let stderr_ = Unix.dup Unix.stderr in
+    Unix.dup2 null Unix.stderr;
+    Fun.protect f ~finally:(fun () ->
+        flush stderr;
+        Unix.dup2 stderr_ Unix.stderr)
+
 let () =
     let arg k default = if Array.length Sys.argv > k then Sys.argv.(k)
         else default in
     let count = int_of_string (arg 1 "300") in
     let seed = int_of_string (arg 2 "1") in
-    let only = arg 3 "" in
-    let results = List.map (fun (name, property) ->
-        only <> "" && only <> name || run name property ~count ~seed)
-        properties in
+    let only = String.split_on_char ';' (arg 3 "") in
+    let results = without_messages (fun () ->
+        List.map (fun (name, property) ->
+            only <> [""] && not (List.mem name only)
+            || run name property ~count ~seed) properties) in
     if not (List.for_all Fun.id results) then exit 1

@@ -220,3 +220,81 @@ and definition scope e =
     visitor#expr ((), Deque.empty) e;
     { level = !level ; arity ; first_order ;
       max_argument = if first_order || has_modal scope e then 1 else 2 }
+
+
+let infix = function
+    | B.Eq -> "=" | B.Neq -> "#" | B.Conj -> "/\\" | B.Disj -> "\\/"
+    | B.Implies -> "=>" | B.Equiv -> "<=>" | B.Cdot -> "\\cdot"
+    | B.Leadsto -> "~>" | B.Mem -> "\\in"
+    | b -> failwith (B.builtin_to_string b)
+
+(* `n` makes the names of the bound identifiers different. *)
+let rec text names e =
+    let sub = text names in
+    let fresh () = Printf.sprintf "b%d" (List.length names) in
+    let juxtapose sep es = "(" ^ String.concat sep (List.map sub es) ^ ")" in
+    match e.core with
+    | Ix n -> List.nth names (n - 1)
+    | Num (n, _) -> n
+    | Internal B.TRUE -> "TRUE"
+    | Internal B.FALSE -> "FALSE"
+    | Apply ({core = Internal b}, [a]) ->
+        begin match b with
+        | B.Neg -> "(~" ^ sub a ^ ")"
+        | B.Prime -> "((" ^ sub a ^ ")')"
+        | B.ENABLED -> "(ENABLED (" ^ sub a ^ "))"
+        | B.UNCHANGED -> "(UNCHANGED (" ^ sub a ^ "))"
+        | B.Box _ -> "([](" ^ sub a ^ "))"
+        | B.Diamond -> "(<>(" ^ sub a ^ "))"
+        | _ -> failwith (B.builtin_to_string b)
+        end
+    | Apply ({core = Internal b}, es) -> juxtapose (" " ^ infix b ^ " ") es
+    | Apply (op, args) ->
+        sub op ^ "(" ^ String.concat ", " (List.map sub args) ^ ")"
+    | List (And, es) -> juxtapose " /\\ " es
+    | List (Or, es) -> juxtapose " \\/ " es
+    | If (p, a, b) ->
+        Printf.sprintf "(IF %s THEN %s ELSE %s)" (sub p) (sub a) (sub b)
+    | Case (arms, other) ->
+        let arm (p, a) = sub p ^ " -> " ^ sub a in
+        "(CASE " ^ String.concat " [] " (List.map arm arms)
+        ^ (match other with
+            | None -> ""
+            | Some e -> " [] OTHER -> " ^ sub e) ^ ")"
+    | SetEnum es -> "{" ^ String.concat ", " (List.map sub es) ^ "}"
+    | Quant (q, [(_, _, dom)], e) ->
+        let b = fresh () in
+        Printf.sprintf "(%s %s%s : %s)"
+            (match q with Forall -> "\\A" | Exists -> "\\E") b
+            (match dom with
+                | Domain d -> " \\in " ^ sub d
+                | No_domain | Ditto -> "")
+            (text (b :: names) e)
+    | Choose (_, None, e) ->
+        let b = fresh () in
+        Printf.sprintf "(CHOOSE %s : %s)" b (text (b :: names) e)
+    | Let ([d], e) ->
+        let b = fresh () in
+        let (parameters, body) = match d.core with
+            | Operator (_, body) -> definition_text names body
+            | _ -> failwith "definition" in
+        Printf.sprintf "(LET %s%s == %s IN %s)" b parameters body
+            (text (b :: names) e)
+    | Lambda ([(_, Shape_expr)], e) ->
+        let b = fresh () in
+        Printf.sprintf "LAMBDA %s : %s" b (text (b :: names) e)
+    | Sub (Box, a, v) -> Printf.sprintf "([%s]_(%s))" (sub a) (sub v)
+    | Sub (Dia, a, v) -> Printf.sprintf "(<<%s>>_(%s))" (sub a) (sub v)
+    | _ -> failwith "Generate.text"
+
+and definition_text names e =
+    match e.core with
+    | Lambda (vs, body) ->
+        let ps = List.mapi (fun k _ ->
+            Printf.sprintf "p%d" (List.length names + k)) vs in
+        let shown = List.map2 (fun p (_, shp) -> match shp with
+            | Shape_expr -> p
+            | Shape_op _ -> p ^ "(_)") ps vs in
+        ("(" ^ String.concat ", " shown ^ ")",
+         text (List.rev_append ps names) body)
+    | _ -> ("", text names e)
