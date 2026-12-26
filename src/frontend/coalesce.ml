@@ -665,7 +665,7 @@ end
 
 let unmark_constants cx e =
     let visitor = object
-        inherit [unit] Expr.Visit.map as super
+        inherit [unit] Expr.Visit.map_visible_hyp as super
 
         method expr ((_, cx) as scx) e =
             match e.core with

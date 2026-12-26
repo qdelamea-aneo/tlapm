@@ -35,7 +35,7 @@ include (E_visit : sig
 
 let expand_leadsto =
   let visitor = object (self : 'self)
-    inherit [unit] E_visit.map as super
+    inherit [unit] E_visit.map_visible_hyp as super
     method expr scx e = match e.core with
       | Apply ({ core = Internal B.Leadsto }, [f1;f2]) ->
           Apply (Internal (B.Box true) @@ e, [
@@ -55,7 +55,7 @@ let fairness : unit pfuncs = Property.make "Expr.Tla_norm.fairness"
 
 let expand_fairness =
   let visitor = object (self : 'self)
-    inherit [unit] E_visit.map as super
+    inherit [unit] E_visit.map_visible_hyp as super
     method expr scx e =
       let sub_dia f a = Sub (Dia, a,f) @@ a in
       let tsub_dia f a = Tsub (Dia, a,f) @@ a in
@@ -84,7 +84,7 @@ let expanded_fairness e = match e.core with
 
 let expand_unchanged =
   let visitor = object (self : 'self)
-    inherit [unit] E_visit.map as super
+    inherit [unit] E_visit.map_visible_hyp as super
     method expr scx e = match e.core with
       | Apply ({ core = Internal B.UNCHANGED }, [e]) ->
           rewrite_unch e
@@ -95,7 +95,7 @@ let expand_unchanged =
 
 let expand_action =
   let visitor = object (self : 'self)
-    inherit [unit] E_visit.map as super
+    inherit [unit] E_visit.map_visible_hyp as super
     method expr scx e =
       let dest = e in
       match e.core with

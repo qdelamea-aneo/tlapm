@@ -1,7 +1,10 @@
 (** Expansion of operators of TLA+ to their definitions.
 
     Each function replaces all occurrences in an expression, by an expression
-    with the same value.
+    with the same value. The hidden definitions and facts of a sequent are not
+    changed: a prover does not see their bodies, and the properties that tlapm
+    reads of them have to stay those of the fingerprint
+    (`Backend.Fingerprints`).
 
     Copyright (C) 2013  INRIA and Microsoft Corporation
 *)

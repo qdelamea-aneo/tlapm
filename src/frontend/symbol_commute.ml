@@ -37,9 +37,10 @@ end;;
 
 module SymbolMap = Map.Make (OrderedSymbol)
 
+(* The hidden definitions are not changed, see `Expr.Tla_norm`. *)
 let symbol_commute sym_map =
   let visitor = object
-    inherit [unit] Expr.Visit.map as super
+    inherit [unit] Expr.Visit.map_visible_hyp as super
     method expr scx e =
       try
         let (ivisitor,stripper) = SymbolMap.find e sym_map in
