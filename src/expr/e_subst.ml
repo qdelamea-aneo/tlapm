@@ -27,6 +27,8 @@ let bumpn n = function
 
 let bump s = bumpn 1 s
 
+let by_name : unit pfuncs = Property.make "Expr.Subst.by_name"
+
 let rec app_expr s oe = match oe.core with
   | ( Internal _ | Opaque _ | String _ | Num _ | At _ ) ->
       oe
@@ -103,6 +105,8 @@ and app_exprs s es =
   List.map (fun e -> app_expr s e) es
 
 and normalize ?(cx = Deque.empty) op args = match op.core with
+  | Lambda _ when has op by_name ->
+      Apply (op, args)
   | Lambda (vs, e) ->
       if List.length vs <> List.length args then begin
         Errors.set op "Arity mismatch";
@@ -453,6 +457,8 @@ class map = object (self : 'self)
         (s, Dq.cons h hs)
 
   method normalize ?(cx = Deque.empty) op args = match op.core with
+    | Lambda _ when has op by_name ->
+      Apply (op, args)
     | Lambda (vs, e) ->
       if List.length vs <> List.length args then begin
         Errors.set op "Arity mismatch";

@@ -21,3 +21,4 @@ THEOREM ASSUME NEW STATE x, Ap(LAMBDA y : y = x),
 <1> QED BY SMT
 
 ====
+sany-rejects: hidden identifier

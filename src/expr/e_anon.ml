@@ -281,6 +281,8 @@ class anon_sg = object (self: 'self)
             end
       end
     | Opaque _ -> self#expr scx (Apply (e, []) @@ e)
+    | Lambda _ when has e by_name ->
+        self#expr scx (remove e by_name)
         (* remove parentheses that appear in the source text *)
     | Parens (e, {core = Syntax}) -> self#expr scx e
     | _ -> super#expr scx e

@@ -1269,6 +1269,7 @@ and convert_lambda (op : Xml.user_defined_op_kind) : Expr.T.expr =
        LAMBDA, whose body may refer to LET definitions of F *)
     with_let_definitions op.node (fun () -> convert_expression op.body)
   ) |> attach_props op.node)
+  |> fun lambda -> Property.assign lambda Expr.Subst.by_name ()
 
 (** Converts a subexpression, like F!1 or F!:!G where F is a LET. SANY gives
     the expression inside the definition of F, which may refer to the LET

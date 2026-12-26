@@ -13,3 +13,4 @@ THEOREM ASSUME NEW CONSTANT c,
 BY LevelComparison
 
 ============================================================
+sany-rejects: hidden identifier

@@ -12,3 +12,4 @@ THEOREM ASSUME NEW VARIABLE x, [](x = 1), NEW VARIABLE x PROVE [](x = 1)
 BY PTL
 
 ====
+sany-rejects: hidden identifier

@@ -8,6 +8,11 @@ open E_t
 
 type sub
 
+(** Property of a `LAMBDA` whose body refers to the parameters by their names,
+    because `Expr.Anon` has not visited it yet.  An application of it is not
+    replaced by the body. *)
+val by_name : unit Property.pfuncs
+
 val shift : int -> sub
 val scons : expr -> sub -> sub
 val ssnoc : sub -> expr -> sub
