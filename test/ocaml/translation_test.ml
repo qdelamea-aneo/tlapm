@@ -650,6 +650,7 @@ let run name property ~count ~seed =
             if !wrong <= 3 then
                 Printf.printf "\nWRONG %s, seed %d case %d\n%s\n---- %s\n%!"
                     name seed k shown msg
+        | exception T.Too_large -> skip refused "too large"
         | exception Unsupported msg -> skip skipped ("not evaluated: " ^ msg)
     done;
     Printf.printf "%-34s ok %d, refused %d, skipped %d, WRONG %d\n%!"
