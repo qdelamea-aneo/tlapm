@@ -1244,178 +1244,92 @@ let normalize_wrappers ob =
     obl_from_expr expr ob
 
 
-let expand_enabled_cdot ob
-        ~(expand_enabled:bool)
-        ~(expand_cdot:bool)
-        ~(autouse: bool)
-        ~(apply_lambdify: bool)
-        ~(enabled_axioms: bool)
-        ~(enabled_rewrites: bool)
-        ~(enabled_rules: bool)
-        ~(level_comparison: bool)
-        ~(used_identifiers: string list) =
-    (* Instantiate modules, use de Bruijn indices, expand action operators,
-    automatically expand definitions necessary for soundness of expanding
-    the operators `ENABLED` and `\cdot`.
-    *)
-    print_obl_and_msg ob (
-        "Proof obligation before `Expr.Action.expand_action_operators`:\n");
-    let expr = expr_from_obl ob in
-    let expr: Expr.T.expr = begin
-        if expand_enabled || expand_cdot then begin
-            let cx = Deque.empty in
-            Expr.Action.expand_action_operators
-                cx expr
-                ~expand_enabled:expand_enabled
-                ~expand_cdot:expand_cdot
-                ~autouse:autouse
-                ~used_identifiers:used_identifiers
-        end
-        else if apply_lambdify then begin
-            let cx = Deque.empty in
-            Expr.Action.lambdify
-                cx expr
-                ~lambdify_enabled:apply_lambdify
-                ~lambdify_cdot:apply_lambdify
-                ~autouse:autouse
-                ~used_identifiers:used_identifiers
-        end
-        else if level_comparison then begin
-            let cx = Deque.empty in
-            Expr.LevelComparison.check_level_change
-                cx expr
-        end
-        else if enabled_axioms then begin
-            let cx = Deque.empty in
-            Expr.Enabled_rules.axioms cx expr
-        end
-        else if enabled_rewrites then begin
-            let cx = Deque.empty in
-            Expr.Enabled_rules.rewrites cx expr
-        end
-        else if enabled_rules then begin
-            if query ob.obl Expr.Enabled_rules.allowed <> Some true then
-                failwith (
-                    "ENABLEDrules cannot be used in this step: an " ^
-                    "assumption of the context (usable or hidden) is about " ^
-                    "the next state, that is, has a level above 1");
-            let cx = Deque.empty in
-            Expr.Enabled_rules.rules cx expr
-        end
-        else
-            expr
-        end in
-    let ob = obl_from_expr expr ob in
-    print_obl_and_msg ob (
-        "Proof obligation after `Expr.Action.expand_action_operators` " ^
-        "(expansion of `ENABLED`, `\\cdot`, and definitions for soundness):\n");
-    ob
+(* The rewriting of an obligation that its pragmas ask for, before a prover
+   is called. Only one is performed. *)
+type rewriting = {
+  meth : Method.t ;  (* the pragma, for the user *)
+  rewrite : used_identifiers:string list -> obligation -> Expr.T.expr ;
+}
+
+let rewriting_of_methods (meths : Method.t list) : rewriting option =
+  let has m = List.mem m meths in
+  let autouse = has Method.AutoUSE in
+  let cx = Deque.empty in
+  let expr f = fun ~used_identifiers:_ ob -> f cx (expr_from_obl ob) in
+  let expand_enabled = has Method.ExpandENABLED in
+  let expand_cdot = has Method.ExpandCdot in
+  if expand_enabled || expand_cdot then
+    Some {
+      meth = if expand_enabled then Method.ExpandENABLED else Method.ExpandCdot ;
+      rewrite = fun ~used_identifiers ob ->
+        Expr.Action.expand_action_operators cx (expr_from_obl ob)
+          ~expand_enabled ~expand_cdot ~autouse ~used_identifiers }
+  else if has Method.Lambdify then
+    Some {
+      meth = Method.Lambdify ;
+      rewrite = fun ~used_identifiers ob ->
+        Expr.Action.lambdify cx (expr_from_obl ob)
+          ~lambdify_enabled:true ~lambdify_cdot:true ~autouse
+          ~used_identifiers }
+  else if has Method.LevelComparison then
+    Some {
+      meth = Method.LevelComparison ;
+      rewrite = expr Expr.LevelComparison.check_level_change }
+  else if has Method.ENABLEDaxioms then
+    Some {
+      meth = Method.ENABLEDaxioms ;
+      rewrite = expr Expr.Enabled_rules.axioms }
+  else if has Method.ENABLEDrewrites then
+    Some {
+      meth = Method.ENABLEDrewrites ;
+      rewrite = expr Expr.Enabled_rules.rewrites }
+  else if has Method.ENABLEDrules then
+    Some {
+      meth = Method.ENABLEDrules ;
+      rewrite = fun ~used_identifiers:_ ob ->
+        if query ob.obl Expr.Enabled_rules.allowed <> Some true then
+          failwith
+            "ENABLEDrules cannot be used in this step: an assumption of the \
+             context (usable or hidden) is about the next state, that is, has \
+             a level above 1";
+        Expr.Enabled_rules.rules cx (expr_from_obl ob) }
+  else None
 
 
-let normalize_expand ob fpout thyout record
-        ~(expand_enabled:bool)
-        ~(expand_cdot:bool)
-        ~(autouse: bool)
-        ~(apply_lambdify: bool)
-        ~(enabled_axioms: bool)
-        ~(enabled_rewrites: bool)
-        ~(enabled_rules: bool)
-        ~(level_comparison: bool) =
-    let used_identifiers =
-        let expr = expr_from_obl ob in
-        let cx = Deque.empty in
-        let identifiers = Expr.Visit.collect_identifiers cx expr in
-        (*
-        print_string "Identifiers:\n";
-        List.iter (fun v -> print_string v; print_string ", ") identifiers;
-        *)
-        identifiers in
-    let ob = normalize_expr ob in
-    let ob = normalize_wrappers ob in
-    try
-        let ob = expand_enabled_cdot
-            ob ~expand_enabled ~expand_cdot ~autouse
-            ~apply_lambdify ~enabled_axioms ~enabled_rewrites
-            ~enabled_rules ~level_comparison
-            ~used_identifiers in
-        (ob, true)
-    with Failure msg ->
-        (* `msg` is the message from soundness checks,
-        which describes which soundness check failed,
-        and how the input module could possibly be changed to
-        pass the soundness check.
-        *)
-    begin
-        assert (expand_enabled || expand_cdot || apply_lambdify
-            || enabled_axioms || enabled_rewrites
-            || enabled_rules || level_comparison);
-        (* !cleanup (); *)
-        (* let warnings: string = Errors.get_warnings () in *)
-        let warnings = (msg ^ "\nObligation:\n\n") in
-            (* `warnings` is prepended to
-            the obligation, within the Toolbox message that is printed by the
-            function `Backend.Toolbox.toolbox_print`.
-
-            This assignment results in `msg` appearing in the Toolbox message
-            both:
-
-            - in the field `@!!reason:`, and
-
-            - in the field `@!!obl:`, prepended to the obligation.
-            *)
-        let res_cont =
-            (* TODO: consider case of multiple frontends,
-            and whether to iterate through all the frontends and
-            record the results in the fingerprints file
-            *)
-            let meth = if expand_enabled then
-                            Method.ExpandENABLED
-                        else if expand_cdot then begin
-                            Method.ExpandCdot
-                        end else if apply_lambdify then begin
-                            Method.Lambdify
-                        end else if enabled_axioms then begin
-                            Method.ENABLEDaxioms
-                        end else if enabled_rewrites then begin
-                            Method.ENABLEDrewrites
-                        end else if enabled_rules then begin
-                            Method.ENABLEDrules
-                        end else begin
-                            assert level_comparison;
-                            Method.LevelComparison
-                        end
-                    in
-            let save log proof res =
-                let r = {
-                    Types.final_form = ob;
-                    Types.log = [log];
-                    Types.proof = proof;
-                    Types.results = [res];
-                    } in
-                save_result fpout thyout record r
-                in
-            make_res_cont (lazy ob) meth save
-            in
-        (* let result: Method.result = Method.Proved msg in *)
-        let result: Method.result = Method.NotTried msg in
-        (* let result: Method.result = Method.Failed "" in *)
-        let time_used: float option = None in
-        let _ = res_cont warnings result time_used in
-        ();
-        (* assert false; *)
-        (* let schedule: Schedule.computation = Schedule.Immediate false
-        in ignore schedule ; *)
-        let new_seq =
-                {ob.obl.core with active = noprops (Internal Builtin.FALSE)}
-            in
-        let ob = {ob with obl = {ob.obl with core = new_seq}} in
-        (ob, false)
-    end
-
-
-(*
-let normalize ob = debug_time "normalize" normalize ob
-*)
+(* The obligation as the front-ends expect it, and whether the rewriting has
+   succeeded. If not, the reason is reported to the user, and the obligation
+   returned must not be sent to a prover. *)
+let normalize_expand ob fpout thyout record (rewriting : rewriting option) =
+  let used_identifiers =
+    Expr.Visit.collect_identifiers Deque.empty (expr_from_obl ob) in
+  let ob = normalize_wrappers (normalize_expr ob) in
+  match rewriting with
+  | None -> (ob, true)
+  | Some { meth ; rewrite } ->
+      print_obl_and_msg ob "Proof obligation before the rewriting that its \
+                            pragmas ask for:\n";
+      begin match rewrite ~used_identifiers ob with
+      | expr ->
+          let ob = obl_from_expr expr ob in
+          print_obl_and_msg ob "Proof obligation after the rewriting that \
+                                its pragmas ask for:\n";
+          (ob, true)
+      | exception Failure msg ->
+          let save log proof res =
+            save_result fpout thyout record {
+                Types.final_form = ob;
+                Types.log = [log];
+                Types.proof = proof;
+                Types.results = [res];
+              } in
+          let res_cont = make_res_cont (lazy ob) meth save in
+          (* `msg` appears in the Toolbox message both in the field
+             `@!!reason:` and in front of the obligation. *)
+          ignore (res_cont (msg ^ "\nObligation:\n\n") (Method.NotTried msg) None);
+          let sq =
+            { ob.obl.core with active = noprops (Internal Builtin.FALSE) } in
+          ({ ob with obl = { ob.obl with core = sq } }, false)
+      end
 
 (*****************************************************************************)
 
@@ -1744,18 +1658,8 @@ let find_meth ob =
           | ms -> (ms, None)
           end
      in
-     let prover_meths = List.filter
-         (fun x -> (
-             (x <> Method.ExpandENABLED) &&
-             (x <> Method.ExpandCdot) &&
-             (x <> Method.AutoUSE) &&
-             (x <> Method.Lambdify) &&
-             (x <> Method.ENABLEDaxioms) &&
-             (x <> Method.ENABLEDrewrites) &&
-             (x <> Method.ENABLEDrules) &&
-             (x <> Method.LevelComparison)
-             ))
-         meths in
+     let prover_meths =
+       List.filter (fun m -> not (Method.is_rewriting m)) meths in
      let meths =
        match prover_meths with
        | [] -> List.append meths !Params.default_method
@@ -1835,34 +1739,9 @@ let prepare_obligation_with_effects ob fpout thyout record print =
     Toolbox.print_ob_provers ob
   end;
   let meths = get ob.obl Proof.T.Props.meth in
-  let expand_enabled = List.exists
-      (fun x -> (x = Method.ExpandENABLED)) meths in
-  let expand_cdot = List.exists
-      (fun x -> (x = Method.ExpandCdot)) meths in
-  let autouse = List.exists
-      (fun x -> (x = Method.AutoUSE)) meths in
-  let apply_lambdify = List.exists
-      (fun x -> (x = Method.Lambdify)) meths in
-  let enabled_axioms = List.exists
-      (fun x -> (x = Method.ENABLEDaxioms)) meths in
-  let enabled_rewrites = List.exists
-      (fun x -> (x = Method.ENABLEDrewrites)) meths in
-  let enabled_rules = List.exists
-      (fun x -> (x = Method.ENABLEDrules)) meths in
-  let level_comparison = List.exists
-      (fun x -> (x = Method.LevelComparison)) meths in
-  let meths = List.filter
-      (fun x -> (
-          (x <> Method.ExpandENABLED) &&
-          (x <> Method.ExpandCdot) &&
-          (x <> Method.AutoUSE) &&
-          (x <> Method.Lambdify) &&
-          (x <> Method.ENABLEDaxioms) &&
-          (x <> Method.ENABLEDrewrites) &&
-          (x <> Method.ENABLEDrules) &&
-          (x <> Method.LevelComparison)
-          ))
-      meths in
+  let rewriting = rewriting_of_methods meths in
+  let autouse = List.mem Method.AutoUSE meths in
+  let meths = List.filter (fun m -> not (Method.is_rewriting m)) meths in
   assert ((List.length meths) > 0);
   (* compute fingerprint:
       The fingerprint is computed before:
@@ -1874,35 +1753,15 @@ let prepare_obligation_with_effects ob fpout thyout record print =
       proof directives.
       *)
   if autouse then begin
-    let p =
-        lazy (normalize_expand (add_expr_level ob)
-            fpout thyout record
-            ~expand_enabled
-            ~expand_cdot
-            ~autouse
-            ~apply_lambdify
-            ~enabled_axioms
-            ~enabled_rewrites
-            ~enabled_rules
-            ~level_comparison) in
-    let (p1, expand_success) = Lazy.force p in
+    let (p1, expand_success) =
+      normalize_expand (add_expr_level ob) fpout thyout record rewriting in
     let fp_ob = Fingerprints.write_fingerprint p1 in
-    let p = lazy (fp_ob, expand_success) in
-    (lazy fp_ob, p, meths)
+    (lazy fp_ob, lazy (fp_ob, expand_success), meths)
   end else begin
     let const_fp_ob =
-      lazy (Fingerprints.write_fingerprint (add_expr_level ob))
-    in
-    let p = lazy (normalize_expand (Lazy.force const_fp_ob)
-            fpout thyout record
-            ~expand_enabled
-            ~expand_cdot
-            ~autouse
-            ~apply_lambdify
-            ~enabled_axioms
-            ~enabled_rewrites
-            ~enabled_rules
-            ~level_comparison)
+      lazy (Fingerprints.write_fingerprint (add_expr_level ob)) in
+    let p = lazy (
+      normalize_expand (Lazy.force const_fp_ob) fpout thyout record rewriting)
     in
     (const_fp_ob, p, meths)
   end
@@ -1970,14 +1829,9 @@ let ship ob fpout thyout record =
       begin
         List.iter (fun st -> Toolbox.print_old_res ob st true) to_print;
         if to_print <> [] then record has_success ob;
-        assert (to_do <> Some Method.ExpandENABLED);
-        assert (to_do <> Some Method.ExpandCdot);
-        assert (to_do <> Some Method.AutoUSE);
-        assert (to_do <> Some Method.Lambdify);
-        assert (to_do <> Some Method.ENABLEDaxioms);
-        assert (to_do <> Some Method.ENABLEDrewrites);
-        assert (to_do <> Some Method.ENABLEDrules);
-        assert (to_do <> Some Method.LevelComparison);
+        assert (match to_do with
+          | Some m -> not (Method.is_rewriting m)
+          | None -> true);
         (* try backends only if any expansions of `ENABLED` and `\cdot` that
         have been requested have been completed successfully.
         *)

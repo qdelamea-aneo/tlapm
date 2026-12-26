@@ -50,6 +50,10 @@ type t =
   | Tquant of tquant_rule  (* checked rule for `\EE` / `\AA` *)
 
 
+(** Whether the method is not a prover, but asks for a rewriting of the
+    obligation before a prover is called. *)
+val is_rewriting: t -> bool
+
 (* expr/fmt.ml *)
 val pp_print_method: Format.formatter -> t -> unit
 

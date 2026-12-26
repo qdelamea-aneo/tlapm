@@ -157,10 +157,11 @@ let check_arg_level op arg level max_level =
     end
 
 
-(* Check the levels of `A` and `v`, which have level information, in `[A]_v`,
-`<<A>>_v`, `WF_v(A)` and `SF_v(A)`. *)
-let check_subscript a v =
-    check_arg_level "[_]_v" a (get_level a) 2;
+(* Check the level of `v`, which has level information, in `[A]_v`,
+`<<A>>_v`, `WF_v(A)` and `SF_v(A)`. That of `A` is not checked: the parser of
+tlapm accepts temporal formulas there, and those who need an action check
+it (`Expr.Tquant`). *)
+let check_subscript v =
     check_arg_level "the subscript of an action" v (get_level v) 1
 
 
@@ -909,7 +910,7 @@ class virtual ['s] level_computation = object (self : 'self)
             assert ((List.length ef_) == 2);
             let e_ = List.nth ef_ 0 in
             let f_ = List.nth ef_ 1 in
-            check_subscript e_ f_;
+            check_subscript f_;
             let level_info = LevelInfo (level, [], level_args) in
             let new_sub = Sub (s, e_, f_) in
             let new_e = new_sub @@ e in
@@ -919,7 +920,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_info = make_level_info 3 in
             let e_ = self#expr scx e in
             let f_ = self#expr scx f in
-            check_subscript e_ f_;
+            check_subscript f_;
             let new_tsub = Tsub (s, e_, f_) in
             let new_e = new_tsub @@ e in
             assign new_e exprlevel level_info
@@ -927,7 +928,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_info = make_level_info 3 in
             let e_ = self#expr scx e in
             let f_ = self#expr scx f in
-            check_subscript f_ e_;
+            check_subscript e_;
             let new_fair = Fair (fop, e_, f_) in
             let new_e = new_fair @@ e in
             assign new_e exprlevel level_info

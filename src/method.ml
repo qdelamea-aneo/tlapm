@@ -95,6 +95,15 @@ type t =
   | Tquant of tquant_rule
 
 
+let is_rewriting m =
+  match m with
+  | ExpandENABLED | ExpandCdot | AutoUSE | Lambdify | ENABLEDaxioms
+  | ENABLEDrewrites | ENABLEDrules | LevelComparison -> true
+  | Isabelle _ | Zenon _ | SmtT _ | YicesT _ | Z3T _ | Cooper | Fail | Cvc3T _
+  | LS4 _ | Smt2lib _ | Smt2z3 _ | Smt3 _ | Z33 _ | Cvc33 _ | Yices3 _
+  | Verit _ | Zipper _ | Spass _ | Tptp _ | Trivial | Tquant _ -> false
+
+
 (* The deterministic Z3 `rlimit` budget, if the method carries one (see
    issue #281). Only the Z3-based methods `Smt3` and `Z33` can have one. *)
 let smt_rlimit m =
