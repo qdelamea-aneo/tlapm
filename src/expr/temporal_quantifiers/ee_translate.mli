@@ -17,8 +17,8 @@
       not depend on the obligation, and different constant operators have
       different symbols. What is not understood is refused.
 
-    test/ocaml/property_test.ml compares the values of random expressions with
-    the values of their translations. *)
+    test/ocaml/translation_test.ml compares the values of random expressions
+    with the values of their translations. *)
 open E_t
 
 module C = Ee_checker.Ee_checker

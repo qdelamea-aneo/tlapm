@@ -528,6 +528,8 @@ let content run sc (p : int) (h : hyp) : content =
               TAKE or NEW with a tuple), which the rules for temporal \
               quantifiers do not support"
         (String.concat ", " (List.map (fun (x : Util.hint) -> x.core) xs))
+  (* The time of a fact is not used: it says that the formula, when it is
+     true, stays true, and not that more is assumed than the formula. *)
   | Fact (e, vis, _) ->
       begin match E_provenance.proved h, vis with
         | None, _ -> assumption vis (fun () -> term run before e)

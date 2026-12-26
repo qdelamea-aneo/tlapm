@@ -132,6 +132,12 @@ let () =
         (TBind (name (Forall [true; true]), nat 2,
             [TOp (Enum, [vx]); TOp (Enum, [vx])],
             TOp (Plus, [TRigid (nat 0); TRigid (nat 1)])));
+    let two q = List.map (fun d -> bound "i" (Domain d)) [under q x; under q y] in
+    is "\\EE h : \\E i \\in x, j \\in y : h = i" (exists_ ["h"] (noprops (Quant
+            (Exists, two 1, equal (ix 3) (ix 2)))))
+        (TEE (TBind (name (Exists [true; true]), nat 2,
+            [TVar (nat 2); TVar (nat 1)],
+            TEq (TVar (nat 0), TRigid (nat 1)))));
     is "f[a, b]" (noprops (FcnApp (x, [y; c])))
         (TOp (Apply, [vx; TOp (Tuple, [vy; cc])]));
     is "WF" (noprops (Fair (Weak, x, prime y))) (mk_WF vx (TPrime vy));
@@ -170,7 +176,7 @@ let () =
     let except us = noprops (Except (x, us)) in
     let quant q ds = noprops (Quant (q, List.map (bound "i") ds, true_)) in
     distinct "expressions with the same text"
-        [str "0"; num "0"; noprops (Num ("0", "0")); str "0.0"; num "00";
+        [str "0"; num "0"; noprops (Num ("0", "0")); str "0.0"; str "00"; num "00";
          str "c"; c; str "constant 2 \"c\""];
     distinct "records, sets of records and functions" [
         record [field "a" x; field "b" y]; record [field "b" x; field "a" y];

@@ -379,9 +379,10 @@ let witness ~intro st =
             (* a formula in which the bound variable is under ENABLED *)
             let x = ix (1 + Random.State.int st n) in
             let other () = expr st inner ~level:1 ~depth:1 in
-            app B.ENABLED [app (if bool st then B.Eq else B.Neq)
+            let e = app B.ENABLED [app (if bool st then B.Eq else B.Neq)
                 [app B.Prime [x];
-                 (if bool st then app B.Prime [other ()] else other ())]]
+                 (if bool st then app B.Prime [other ()] else other ())]] in
+            if bool st then e else app B.Neg [e]
         end in
     let body = app B.Conj [part (); part ()] in
     let ts = List.init n (fun _ ->
