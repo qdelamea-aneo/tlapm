@@ -19,14 +19,14 @@ text \<open>
   \<^item> \<open>Submodule us\<close>: a nested module.  Its facts are not visible after it.
 \<close>
 
-datatype ('k, 'd) unit =
+datatype ('k, 'd) module_unit =
     Declare 'k
   | Definition "'d list \<Rightarrow> bool"
   | Axiom bool "'d list \<Rightarrow> bool"
   | Theorem bool "('k, 'd) assertion" time "('k, 'd) proof_tree"
   | Module_Use "'d citation"
   | Module_Show_Hide "nat \<Rightarrow> bool \<Rightarrow> bool"
-  | Submodule "('k, 'd) unit list"
+  | Submodule "('k, 'd) module_unit list"
 
 context denotations
 begin
@@ -42,7 +42,7 @@ fun theorem_scope ::
      (let \<Gamma>' = hyps_of True \<Delta> @ name_if b (Theorem_Name s) (Sequent \<Delta> C) @ \<Gamma>
       in (\<Gamma>', C, check_time_change \<Gamma>' Always))"
 
-fun after :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit \<Rightarrow> ('k, 'd) ctx" where
+fun after :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) module_unit \<Rightarrow> ('k, 'd) ctx" where
   "after \<Gamma> (Declare k) = Decl k None # \<Gamma>"
 | "after \<Gamma> (Definition F) = Defn User F # \<Gamma>"
 | "after \<Gamma> (Axiom b F) = Fact Module_Axiom False Always b F # name_if b User F @ \<Gamma>"
@@ -52,7 +52,7 @@ fun after :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit \<Rightarrow> ('k, 'd) ct
 | "after \<Gamma> (Module_Show_Hide f) = change_usable f \<Gamma>"
 | "after \<Gamma> (Submodule us) = \<Gamma>"
 
-fun module_obligations :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit list \<Rightarrow> ('k, 'd) obligation set" where
+fun module_obligations :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) module_unit list \<Rightarrow> ('k, 'd) obligation set" where
   "module_obligations \<Gamma> [] = {}"
 | "module_obligations \<Gamma> (Theorem b A s p # us) =
      (case theorem_scope \<Gamma> b s A of (\<Gamma>', C, t) \<Rightarrow> obligations \<Gamma>' C t p) \<union>
@@ -64,7 +64,7 @@ fun module_obligations :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit list \<Right
 
 text \<open>The theorems of a module, each with its context.\<close>
 
-fun theorems :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit list \<Rightarrow> (('k, 'd) ctx \<times> ('d list \<Rightarrow> bool)) set" where
+fun theorems :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) module_unit list \<Rightarrow> (('k, 'd) ctx \<times> ('d list \<Rightarrow> bool)) set" where
   "theorems \<Gamma> [] = {}"
 | "theorems \<Gamma> (Theorem b A s p # us) =
      {(\<Gamma>, formula A)} \<union> theorems (after \<Gamma> (Theorem b A s p)) us"
@@ -73,7 +73,7 @@ fun theorems :: "('k, 'd) ctx \<Rightarrow> ('k, 'd) unit list \<Rightarrow> (('
 
 text \<open>The conditions on the module: axioms are constant, and the computed times are right.\<close>
 
-fun well_formed :: "('k, 'd) unit list \<Rightarrow> bool" where
+fun well_formed :: "('k, 'd) module_unit list \<Rightarrow> bool" where
   "well_formed [] = True"
 | "well_formed (Axiom b F # us) \<longleftrightarrow> rigid F \<and> well_formed us"
 | "well_formed (Theorem b A s p # us) \<longleftrightarrow>

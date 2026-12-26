@@ -26,3 +26,4 @@ session TLA_EE_Proofs in "proofs" = TLA_EE_Checker +
     Contexts
     Proof_Trees
     Modules
+    Enabled_Rules
