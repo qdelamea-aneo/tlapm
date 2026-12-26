@@ -1,4 +1,4 @@
 session TLA_EE_ZFC = TLA_EE_Checker +
-  sessions ZFC_in_HOL
+  sessions ZFC_in_HOL TLA_EE_Proofs
   theories
     TLA_Values

@@ -5,7 +5,7 @@
 section \<open>The values of TLA+ as sets\<close>
 
 theory TLA_Values
-  imports TLA_EE_Checker.Closed_Formulas ZFC_in_HOL.ZFC_Cardinals
+  imports TLA_EE_Proofs.Auxiliary_Library TLA_EE_Checker.Closed_Formulas ZFC_in_HOL.ZFC_Cardinals
 begin
 
 text \<open>
@@ -225,12 +225,24 @@ theorem Insert_unfolded:
      (\<forall>m. \<exists>n\<ge>m. \<tau> n s = num 0 \<and> \<tau> (Suc n) s \<noteq> \<tau> n s)"
   by (rule TLA.sat_Insert)
 
+text \<open>
+  \<open>VPi I (\<lambda>_. S)\<close> is the set \<open>[I \<rightarrow> S]\<close>.  So the theorem on arrays of predictions holds with this meaning.
+\<close>
+
+interpretation Array: tla_functions app "elts I" "elts S" "elts (VPi I (\<lambda>_. S))" for I S
+proof
+  fix f assume "\<And>d. d \<in> elts I \<Longrightarrow> f d \<in> elts S"
+  then have "VLambda I f \<in> elts (VPi I (\<lambda>_. S))" by (rule VPi_I)
+  then show "\<exists>p \<in> elts (VPi I (\<lambda>_. S)). \<forall>d \<in> elts I. app p d = f d"
+    by (rule bexI[rotated]) simp
+qed
+
 text \<open>The build fails here if one of the theorems uses an oracle.\<close>
 
 ML \<open>
   val () =
     if null (Thm_Deps.all_oracles @{thms checker_sound_ZFC TRACE_ZFC INSERT_ZFC Trace_unfolded
-        Insert_unfolded string_value_eq tuple_apply integers TLA.standard_interpretation_axioms}) then ()
+        Insert_unfolded Array.Prophecy_Array_exists string_value_eq tuple_apply integers TLA.standard_interpretation_axioms}) then ()
     else error "a theorem depends on an oracle";
 \<close>
 
