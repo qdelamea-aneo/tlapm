@@ -9,14 +9,13 @@ type verdict =
   | Accepted of string
   | Refused of string
 
-let request : Method.tquant_rule -> Ee_search.request option = function
-  | EEIntro -> Some EEIntro
-  | EEElim -> Some EEElim
-  | AAIntro -> Some AAIntro
-  | AAElim -> Some AAElim
-  | EETrace -> Some Trace
-  | EEInsert -> Some Insert
-  | EEHistory | EEClock | EEPace | EEProphecy -> None
+let request : Method.tquant_rule -> Ee_search.request = function
+  | EEIntro -> EEIntro
+  | EEElim -> EEElim
+  | AAIntro -> AAIntro
+  | AAElim -> AAElim
+  | EETrace -> Trace
+  | EEInsert -> Insert
 
 let kernel_rule (rq : Ee_search.request) (sq : sequent) : verdict =
   let view = Ee_translate.view sq in
@@ -41,15 +40,12 @@ let check (r : Method.tquant_rule) (sq : sequent) : verdict =
      expand every definition, also the ones that are not cited"
     Ee_translate.max_nodes in
   try
-    let verdict = match request r with
-      | Some rq -> kernel_rule rq sq
-      | None -> Accepted (E_tquant_auxiliary.check r sq) in
-    match verdict with
+    match kernel_rule (request r) sq with
     | Accepted how -> Accepted (Printf.sprintf "%s: %s" name how)
     | Refused msg -> refused msg
   with
-  | Ee_translate.Refuse msg | E_tquant_auxiliary.Refuse msg -> refused msg
-  | Ee_translate.Too_large | E_tquant_auxiliary.Too_large -> refused too_large
+  | Ee_translate.Refuse msg -> refused msg
+  | Ee_translate.Too_large -> refused too_large
   | Stack_overflow ->
       refused "a formula of the obligation is too deeply nested after \
                expanding all definitions"

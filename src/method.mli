@@ -11,10 +11,6 @@ type tquant_rule =
   | AAElim
   | EETrace
   | EEInsert
-  | EEHistory
-  | EEClock
-  | EEPace
-  | EEProphecy
 
 val tquant_rule_name: tquant_rule -> string
 val tquant_rule_of_prover: string -> tquant_rule option
