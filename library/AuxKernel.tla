@@ -27,7 +27,9 @@
 (*                                                                         *)
 (* The rules EEIntro, EEElim, AAIntro and AAElim are explained in module   *)
 (* TLAPS.  The theorems of all Aux modules are proved from these rules and *)
-(* from the two theorems below; the proofs are in the modules Aux*_proofs. *)
+(* from the two theorems below, which are axioms: the pragmas EETrace and  *)
+(* EEInsert accept these two formulas and no other.  The proofs are in the *)
+(* modules Aux*_proofs.                                                    *)
 (* You need the present module only to derive a new construction.          *)
 (***************************************************************************)
 EXTENDS Integers, TLAPS
@@ -42,7 +44,7 @@ Trace(v, c, t) == /\ c = 0
                   /\ [](v = t[c])
 
 THEOREM TraceExists == \AA v : \EE c, t : Trace(v, c, t)
-PROOF OMITTED
+BY EETrace
 
 (***************************************************************************)
 (* INSERT.  k steps that leave v unchanged are inserted before each step   *)
@@ -54,5 +56,5 @@ Insert(v, k, s) == /\ s = k
                    /\ []<><<s = 0>>_s
 
 THEOREM InsertExists == \AA v, k : [](k \in Nat \ {0}) => \EE s : Insert(v, k, s)
-PROOF OMITTED
+BY EEInsert
 =============================================================================
