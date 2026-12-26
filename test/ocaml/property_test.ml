@@ -671,8 +671,13 @@ let instance ~nested after st =
             let (declarations, units) = specification_text spec in
             Printf.sprintf "---- MODULE %s ----\n%s%s====\n" name
                 declarations units) modules in
-        "---- MODULE Outer ----\n" ^ declarations
-        ^ String.concat "" submodules ^ units ^ "====\n" in
+        let submodules = String.concat "" submodules in
+        (* SANY rejects a submodule that declares a name again *)
+        let first = Random.State.bool st || !Tlapm_lib__.Params.parser_backend = Sany in
+        "---- MODULE Outer ----\n"
+        ^ (if first then submodules ^ declarations
+            else declarations ^ submodules)
+        ^ units ^ "====\n" in
     let (outer_scope, all) = all_defined outer in
     (* one of the last definitions *)
     let position = Random.State.int st (min 2 (List.length all)) in

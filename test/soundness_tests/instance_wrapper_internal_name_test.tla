@@ -12,4 +12,4 @@ OBVIOUS
 =====================================================
 result: 3
 stderr: Unexpected operator \$
-sany-rejects: Encountered "EnabledWrapper"
+sany-rejects: at line 9, column 10 and token
