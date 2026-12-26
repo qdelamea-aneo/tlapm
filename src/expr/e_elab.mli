@@ -13,5 +13,9 @@ val desugar : (string list E_visit.scx -> expr -> expr) ->
 (* val prime_normalize : hyp Deque.dq -> expr -> expr *)
 val normalize : hyp Deque.dq -> expr -> expr
 
+(** Marks the result of `desugar` for each update after the first one of
+    `[f EXCEPT p1 = e1, ..., pn = en]`. *)
+val next_update : unit Property.pfuncs
+
 val replace_at : unit E_visit.scx -> expr -> expr -> expr
 val get_at : expr -> expr

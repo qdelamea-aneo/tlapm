@@ -16,6 +16,8 @@ module Fmt = E_fmt
 
 let current_at = ref None
 
+let next_update : unit pfuncs = Property.make "Expr.Elab.next_update"
+
 let desugar self_expr super_expr scx e =
   match e.core with
   | At true ->
@@ -28,7 +30,7 @@ let desugar self_expr super_expr scx e =
   | Except (f, xs) ->
     let f = self_expr scx f in
     List.fold_left begin
-      fun f (trail, bod) ->
+      fun (first, f) (trail, bod) ->
         let (trail, at) =
           List.fold_left begin
             fun (trail, f) ex ->
@@ -44,8 +46,9 @@ let desugar self_expr super_expr scx e =
         current_at := Some (at, Deque.size (snd scx));
         let bod = self_expr scx bod in
         current_at := at_save;
-        {e with core = Except (f, [(List.rev trail, bod)])}
-    end f xs
+        let update = {e with core = Except (f, [(List.rev trail, bod)])} in
+        (false, if first then update else assign update next_update ())
+    end (true, f) xs |> snd
   | _ -> super_expr scx e
 
 let non_temporal =

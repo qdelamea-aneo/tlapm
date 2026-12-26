@@ -311,10 +311,17 @@ and deref_num cx (ds, e) n =
     | Dot (e, f) ->
         check_lteq 2 ;
         (ds, if n = 1 then e else String f @@ e)
-    | Except (e, xs) ->
-        check_lteq (List.length xs + 1) ;
-        (ds, if n = 1 then e else snd (List.nth xs (n - 2)))
-    | Sub (_, e, f) | Tsub (_, e, f) | Fair (_, e, f) ->
+    | Except (f, _) ->
+        check_lteq 1 ;
+        (ds, if has e E_elab.next_update then
+               (* D!1 is the function in front of the first update *)
+               snd (deref_num cx (ds, f) 1)
+             else f)
+    | Tsub (q, a, v) ->
+        (* `[][A]_v` is `[]` applied to `[A]_v` *)
+        check_lteq 1 ;
+        (ds, Sub (q, a, v) @@ e)
+    | Sub (_, e, f) | Fair (_, e, f) ->
         check_lteq 2 ;
         (ds, if n = 1 then e else f)
     | Case (arms, oth) ->
