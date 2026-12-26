@@ -1,8 +1,8 @@
 # A model of proofs, and what it says about tlapm
 
 tlapm turns a proof into obligations, and sends each of them to a prover or to a proof rule.
-In an obligation, a fact is either an assumption or a fact that was proved before (the property
-`Expr.Provenance.derived`), and it has a time: `Always` means that the PTL backend may read `F` as `[]F`.
+In an obligation, a fact is either an assumption or a fact that was proved before (the mark of
+`Expr.Provenance`), and it has a time: `Always` means that the PTL backend may read `F` as `[]F`.
 The rules for `\EE` and `\AA` and the pragma `ENABLEDrules` rely on the first mark, PTL on the second.
 
 The theories of this directory define proofs, contexts and the generation of obligations, and prove:

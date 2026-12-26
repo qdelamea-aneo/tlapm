@@ -102,7 +102,7 @@ def statement(theory, name):
 def check_sources():
     """No axiom and no unfinished proof in the theories of this directory."""
     for directory, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in ("prototype", "tools")]
+        dirs[:] = [d for d in dirs if d != "tools"]
         for f in files:
             if f.endswith(".thy"):
                 for n, line in enumerate(open(os.path.join(directory, f)), 1):

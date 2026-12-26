@@ -1,8 +1,7 @@
 #!/bin/bash
-# Check the session TLA_EE_ZFC.  It needs the entry ZFC_in_HOL of the Archive of Formal Proofs, for the
-# same release as Isabelle: AFP is the directory that contains the entry.
-AFP=${AFP:-/home/user/isa/afp/thys}
-export USER_HOME=${USER_HOME_ISABELLE:-/home/user/isa/user}
-export ISABELLE_HOME_USER=$USER_HOME
+# Usage: AFP=DIRECTORY check_zfc.sh [options of `isabelle build`]
+# Checks the session TLA_EE_ZFC. DIRECTORY contains the entry ZFC_in_HOL of the Archive of Formal Proofs,
+# in the version for the same release of Isabelle. The program `isabelle` is searched as in check.sh.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
-exec "${ISABELLE:-/home/user/isa/Isabelle2025/bin/isabelle}" build -o threads=2 -d . -d "$AFP/ZFC_in_HOL" -D zfc "$@"
+export PATH="${ISABELLE_HOME:+$ISABELLE_HOME/bin:}$PATH"
+exec isabelle build -o threads=2 -d . -d "${AFP:?the directory of the entry ZFC_in_HOL}/ZFC_in_HOL" -D zfc "$@"

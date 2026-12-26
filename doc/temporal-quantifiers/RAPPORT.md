@@ -3,6 +3,11 @@
 Branche `claude/temporal-exists-exploration`, basée sur `tlaplus/tlapm` main `342a7440` (18 décembre 2026). Dernier commit de code mesuré : `512d7e65` ; les commits suivants n'ajoutent que de la documentation.
 Date du rapport : 25 décembre 2026.
 
+> **L'implémentation décrite ici a été remplacée.** Ce rapport garde ses mesures, faites sur le commit indiqué. Depuis :
+> - les règles sont décidées par un vérificateur écrit et prouvé correct en Isabelle/HOL, puis exporté en OCaml (`verified/temporal_quantifiers/README.md`) ;
+> - les pragmas `EEHistory`, `EEClock`, `EEPace` et `EEProphecy` n'existent plus : ce sont des théorèmes de la bibliothèque (modules `library/Aux*.tla`), prouvés à partir des quatre règles et de deux formules, `EETrace` et `EEInsert` ;
+> - les exemples ont été réorganisés et complétés (`examples/temporal_quantifiers/README.md`).
+
 Convention de lecture. **[mesuré]** : résultat d'une exécution faite pendant ce travail, rejouable avec les commandes de l'annexe B. **[lu]** : constat tiré du code ou d'un texte. **[argument]** : raisonnement à la main, non vérifié par une machine. « Amont » désigne le binaire tlapm construit sur `342a7440` sans modification, avec sa propre bibliothèque.
 
 Termes employés dans tout le rapport :
