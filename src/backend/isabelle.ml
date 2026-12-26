@@ -64,6 +64,18 @@ let print_shape ff shp =
 
 
 exception Unsupported of string
+
+(* Whether Isabelle reads the string between two pairs of single quotes as it
+is written here. A single quote can end the string, and a backslash starts an
+escape sequence or a symbol of Isabelle. *)
+let is_plain_string s =
+  let plain = ref true in
+  String.iter (function
+      | '\'' | '"' | '\\' | '`' -> plain := false
+      | ' ' .. '~' -> ()
+      | _ -> plain := false) s ;
+  !plain
+
 let failwith_unsupp op = failwith ("Unsupported operator `" ^ op ^ "`.\n")
 
 
@@ -447,6 +459,8 @@ and fmt_expr sd cx e = match e.core with
           (pp_print_expr sd cx) oth
       end
   | String s ->
+      if not (is_plain_string s) then
+        raise (Unsupported "string with quotes or special characters") ;
       Fu.Atm (fun ff -> fprintf ff "''%s''" s)
   | Num (m, "") ->
       let rec uloop = function
@@ -658,7 +672,7 @@ let thy_write thyout ob proof =
     Printf.fprintf thyout
                    "ML_command \\<open> writeln \"*** TLAPS EXIT %d\"; \\<close> qed\n"
                    obid;
-  with Failure msg ->
+  with Failure msg | Unsupported msg ->
     Errors.warn "Proof of obligation %d cannot be checked:\n%s\n" obid msg
 
 

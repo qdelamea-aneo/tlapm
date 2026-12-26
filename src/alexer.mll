@@ -199,10 +199,14 @@ and string sofar = parse
       { Buffer.add_string sofar tok;
         string sofar lexbuf
       }
-  | ('\\' ['0'-'7'] ['0'-'7'] ['0'-'7'] as tok)
-      { Buffer.add_string sofar tok;
-        string sofar lexbuf
-      }
+  (* There are no other escape sequences (as in SANY). So two strings are equal
+  only if they are written in the same way. *)
+  | '\\' _ as tok {
+      let e = E.error (Loc.locus_of_position lexbuf.lex_start_p) in
+      let e = E.err_set_unexpected
+        (Printf.sprintf "escape sequence %s in a string" tok) e in
+      raise (Error e)
+    }
   | '"'
       { [ STR (Buffer.contents sofar) ] }
 
