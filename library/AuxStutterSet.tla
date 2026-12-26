@@ -18,6 +18,7 @@
 (* EXAMPLE.  Impl finishes several jobs in one step; in Spec, each job     *)
 (* that has been finished must then be archived, one at a time.            *)
 (*                                                                         *)
+(*   EXTENDS FiniteSetTheorems, TLAPS                                      *)
 (*   VARIABLE done                                                         *)
 (*   Batch      == \E B : IsFiniteSet(B) /\ done' = done \cup B            *)
 (*   Impl       == done = {} /\ [][Batch]_done                             *)

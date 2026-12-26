@@ -30,7 +30,7 @@ Number(t, n) == IF Count(t, n) \in Nat THEN Count(t, n) ELSE 0
 StepsInit(t, s)    == s = Number(t, 0)
 StepsNext(x, c, t, s) == \/ s = 0 /\ x' # x /\ s' = Number(t, c')
                          \/ s # 0 /\ x' = x /\ s' = s - 1
-Steps(x, c, t, s)  == /\ Trace(x, c, t)                   (* from AuxKernel *)
+Steps(x, c, t, s)  == /\ Trace(x, c, t)          \* see module AuxKernel
                       /\ StepsInit(t, s)
                       /\ [][StepsNext(x, c, t, s)]_<<s, x>>
                       /\ [](s \in Nat)

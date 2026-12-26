@@ -25,6 +25,7 @@
 (* EXAMPLE.  A clock that shows only hours implements a clock whose        *)
 (* minutes are hidden: 59 steps are inserted before each change of h.      *)
 (*                                                                         *)
+(*   EXTENDS Integers, TLAPS                                               *)
 (*   VARIABLE h                                                            *)
 (*   Hours      == h \in 0..23 /\ [][h' = (h + 1) % 24]_h                  *)
 (*   Minutes(m) == /\ h \in 0..23 /\ m \in 0..59                           *)

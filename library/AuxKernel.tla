@@ -28,8 +28,7 @@
 (* The rules EEIntro, EEElim, AAIntro and AAElim are explained in module   *)
 (* TLAPS.  The theorems of all Aux modules are proved from these rules and *)
 (* from the two theorems below; the proofs are in the modules Aux*_proofs. *)
-(* You need the present module only to derive a construction that the other *)
-(* modules do not offer.                                                   *)
+(* You need the present module only to derive a new construction.          *)
 (***************************************************************************)
 EXTENDS Integers, TLAPS
 
