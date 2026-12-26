@@ -6,13 +6,13 @@
 EXTENDS TLAPS
 VARIABLE x
 
-THEOREM \EE t : (t = FALSE) /\ [][t' = ~t]_t /\ []<><<t' = ~t>>_t
-BY EEClock
+THEOREM ASSUME NEW VARIABLE y, [](y = x) PROVE \EE h : [](h = x)
+BY EEIntro
 ====
 command: rm -rf .tlacache/Fingerprint_test.tlaps
 command: ${TLAPM} --toolbox 0 0 ${FILE}
 command: ${TLAPM} --toolbox 0 0 ${FILE}
-stderr: prover:eeclock
+stderr: prover:eeintro
 stderr: already:false
 stderr: All 2 obligations proved
 nostderr: already:true

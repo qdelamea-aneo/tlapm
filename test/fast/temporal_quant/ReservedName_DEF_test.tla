@@ -14,8 +14,9 @@ THEOREM T1 == Other(LAMBDA a : a = x)
 BY DEF Other
 THEOREM T2 == EnabledWrapper(LAMBDA a : a = x)
 BY DEF EnabledWrapper
-THEOREM T3 == \EE h : (h = EnabledWrapper(LAMBDA a : a)) /\ [][h' = h]_<<h, x>>
-BY EEHistory
+H == INSTANCE AuxHistory WITH Init <- LAMBDA u : u, Update <- LAMBDA u, w, g : g
+THEOREM T3 == \EE h : (h = EnabledWrapper(LAMBDA a : a)) /\ [][x' # x /\ h' = h]_<<h, x>>
+BY H!HistoryExists, AAElim
 ====
 stderr: EnabledWrapper. cannot be used in a DEF clause
 stderr: the definition of EnabledWrapper cannot be unfolded

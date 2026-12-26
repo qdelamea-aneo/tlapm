@@ -47,11 +47,12 @@ THEOREM T3 == (\EE h : F(h)) /\ (\EE k : G(k)) => [](y = 0)
 <1> QED BY <1>1, EEElim
 
 (* A clock with one more conjunct. *)
+C == INSTANCE AuxClock
 Clock(t) == (t = FALSE) /\ [][t' = ~t]_t /\ []<><<t' = ~t>>_t
 Clock2(t) == Clock(t) /\ [](t \in BOOLEAN)
 THEOREM T4 == \EE s : Clock2(s)
 <1>1. \EE t : Clock(t)
-  BY EEClock DEF Clock
+  BY C!ClockExists DEF Clock, C!Clock, C!ClockInit, C!ClockNext
 <1>2. ASSUME NEW VARIABLE t PROVE Clock(t) => \EE s : Clock2(s)
   <2>1. Clock(t) => [](t \in BOOLEAN)
     <3>1. t = FALSE => t \in BOOLEAN  OBVIOUS
@@ -63,8 +64,5 @@ THEOREM T4 == \EE s : Clock2(s)
   <2> QED BY <2>2
 <1> QED BY <1>1, <1>2, EEElim
 
-(* The change of a tuple in EEHistory. *)
-THEOREM T5 == \EE h : (h = 0) /\ [][<<x, y>>' # <<x, y>> /\ h' = h + 1]_<<h, x, y>>
-BY EEHistory
 ====
 stderr: All [0-9]+ obligations proved
