@@ -14,4 +14,4 @@ THEOREM P!1 = R!1
   OBVIOUS
 ====
 ====
-sany-rejects: hidden identifier
+sany-rejects: Another meaning of c hides the one needed here
