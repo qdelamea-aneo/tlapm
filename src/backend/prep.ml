@@ -1821,8 +1821,9 @@ let prepare_obligation_with_effects ob fpout thyout record print =
 let prepare_obligation ob =
   Out_channel.with_open_bin "/dev/null" (fun discard_out ->
   let discard_rec _ _ = () in
-  let fp_ob, p, meths = prepare_obligation_with_effects ob discard_out discard_out discard_rec false in
-  Lazy.force fp_ob)
+  Expr.Levels.releasing_contexts (fun () ->
+    let fp_ob, p, meths = prepare_obligation_with_effects ob discard_out discard_out discard_rec false in
+    Lazy.force fp_ob))
 
 (* This function is called on every obligation in the range selected by the
    user. It produces a [Schedule.t] that represents the job of proving this
@@ -1832,7 +1833,8 @@ let ship ob fpout thyout record =
   vprintf "(* trying obligation %d generated from %s *)\n" (Option.get ob.id)
           (Util.location ~cap:false ob.obl);
   begin try
-    let const_fp_ob, p, meths = prepare_obligation_with_effects ob fpout thyout record true in
+    let const_fp_ob, p, meths = Expr.Levels.releasing_contexts (fun () ->
+      prepare_obligation_with_effects ob fpout thyout record true) in
     let prep_meth m =
       let ob = Lazy.force const_fp_ob in
       let m = Method.scale_time m !Params.timeout_stretch in
@@ -1947,7 +1949,8 @@ let ship ob fpout thyout record =
       end
       end
     in
-    List.map (fun x -> fun () -> prep_meth x) meths
+    List.map (fun x -> fun () ->
+      Expr.Levels.releasing_contexts (fun () -> prep_meth x)) meths
   with Failure msg -> []
   end
 

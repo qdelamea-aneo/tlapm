@@ -1051,7 +1051,8 @@ let rec normalize mcx cx m =
     let origin = M_scope.root m.core.name.core in
     let known = { names = M_scope.empty ; submodules = M_scope.empty ;
                   places = StringMap.empty ; copies = StringMap.empty } in
-    let (m, summ) = normalize_in mcx known origin cx m in
+    let (m, summ) = Expr.Levels.releasing_contexts (fun () ->
+        normalize_in mcx known origin cx m) in
     (StringMap.add m.core.name.core m mcx, m, summ)
 
 

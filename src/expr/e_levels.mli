@@ -34,8 +34,17 @@ val recompute_level : ctx -> expr -> expr
 val level_of : ctx -> expr -> int
 
 (** An expression in which the level can be stored when it is computed as part
-    of another expression, so that it is not computed again. *)
+    of another expression, so that it is not computed again. The context is
+    stored too, see {!releasing_contexts}. *)
 val newcache : expr -> expr
+
+(** [releasing_contexts f] is [f ()]. All levels and contexts that are stored in
+    expressions (see {!newcache}) are forgotten when it returns or raises an
+    exception. This changes no result, only how often a level is computed.
+    To be used around each piece of work that computes levels in contexts of
+    its own: the expressions of a module are used until the end, and would keep
+    the contexts of all pieces. *)
+val releasing_contexts : (unit -> 'a) -> 'a
 
 
 (** {2 Annotations}

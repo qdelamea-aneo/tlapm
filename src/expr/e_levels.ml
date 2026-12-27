@@ -62,11 +62,34 @@ let exprlevel : (Obj.t * level_info) pfuncs =
     Property.make "Expr.Levels.exprlevel"
 let assign x tag level_info =
     Property.assign x tag (Obj.repr x.core, level_info)
+
+(* A node `Ix n` that refers to a fact, or to a definition without annotation,
+keeps the level that is computed for it. Otherwise the level of a definition
+would be computed at each occurrence, which takes exponential time if each
+definition of a chain uses the previous one twice.
+
+An entry `ELCache_full (cx, h, l)` states that the method `hyp` of
+`level_computation` gives the level `l` to `h` in the context `cx`. There is one
+place that writes entries, with the arguments and the result of a call of
+this method, and one that reads them, in place of a call whose arguments are
+physically the same `h` and a context of physically the same elements. The
+result of the method depends on these arguments only: it reads no variable
+other than entries, and the arguments are not mutable, except for entries, for
+which the statement holds. So an entry is never used for another expression or
+in another context. Several nodes can share an entry, because `@@` copies the
+properties: this is harmless, since the statement does not mention the node.
+
+An entry keeps its context alive, and the expressions of a module, which have
+entries, are used until the end. `releasing_contexts` empties all entries. This
+is harmless at any time: for an empty entry the level is computed again. *)
 type elcache =
-  | ELCache_full of hyp Deque.dq * expr_ * level_info
+  | ELCache_full of ctx * hyp * level_info
   | ELCache_empty
 let exprlevel_cache : elcache ref pfuncs =
     Property.make "Expr.Levels.exprlevel_cache"
+
+(* All entries that are not empty, and possibly others *)
+let filled_caches : elcache ref list ref = ref []
 
 let assert_is_level (level: int) =
     assert ((level >= 0) && (level <= 3))
@@ -134,23 +157,24 @@ let kind_to_level (kind: kind): int =
     | Temporal -> 3
     | Unknown -> assert false
 
-let has_cached_level cx e =
-  match Property.get e exprlevel_cache with
-  | exception Not_found -> false
-  | {contents = ELCache_full (cx2, ecore, l)}
-    when ecore == e.core && Deque.equal (==) cx2 cx -> true
-  | _ -> false
+(* `with_cached_level e cx h compute`: the level of `h` in the context `cx`,
+from the entry of `e` or else from `compute` *)
+let with_cached_level e cx h compute =
+    match Property.query e exprlevel_cache with
+    | None -> compute ()
+    | Some {contents = ELCache_full (cx2, h2, level_info)}
+            when h2 == h && Deque.equal (==) cx2 cx -> level_info
+    | Some entry ->
+        let level_info = compute () in
+        filled_caches := entry :: !filled_caches;
+        entry := ELCache_full (cx, h, level_info);
+        level_info
 
-let get_cached_level e =
-  match Property.get e exprlevel_cache with
-  | {contents = ELCache_full (_, _, l)} -> l
-  | _ -> assert false
-  | exception Not_found -> assert false
-
-let set_cached_level e cx l =
-  match Property.get e exprlevel_cache with
-  | r -> r := ELCache_full (cx, e.core, l)
-  | exception Not_found -> ()
+let releasing_contexts f =
+    let empty_caches () =
+        List.iter (fun entry -> entry := ELCache_empty) !filled_caches;
+        filled_caches := [] in
+    Fun.protect ~finally:empty_caches f
 
 (* The TLAPM parser accepts expressions that SANY rejects, such as `F'` for a
 temporal formula `F`. *)
@@ -241,15 +265,8 @@ class virtual ['s] level_computation = object (self : 'self)
     method expr ((_, cx) as scx) e =
         if (has_level e) then
             e
-        else if has_cached_level cx e then
-            assign e exprlevel (get_cached_level e)
         else
         begin
-        let assign e tag l =
-          assert (tag == exprlevel);
-          set_cached_level e cx l;
-          assign e tag l
-        in
         let max_args_level scx args = (
             let es_ = List.map (self#expr scx) args in
             let es_levels = List.map get_level es_ in
@@ -367,9 +384,10 @@ class virtual ['s] level_computation = object (self : 'self)
                     when the levels of a sequent are computed. *)
                     get_level_info df
                 | Defn _ | Fact _ ->
-                    let hyp_scx = E_t.scx_front scx n in
-                    let (_, e_) = self#hyp hyp_scx hyp in
-                    get_level_info e_
+                    let (_, hyp_cx) as hyp_scx = E_t.scx_front scx n in
+                    with_cached_level e hyp_cx hyp (fun () ->
+                        let (_, e_) = self#hyp hyp_scx hyp in
+                        get_level_info e_)
                 | FreshTuply _ ->
                     not_supported hyp "Declarations of tuples"
                 in
