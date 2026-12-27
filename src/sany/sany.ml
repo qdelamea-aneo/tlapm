@@ -95,11 +95,14 @@ let entries : Xml.entry_kind Coll.Im.t ref = ref Coll.Im.empty
 
 (** The LET definitions met so far, by UID, numbered in the order they were
     met: the definitions of a LET before those of the LETs nested in them,
-    and the definitions of a LET in their order. Those of the units of all
-    modules are met before the conversion: a part of a definition can be named
-    in a unit that is converted before it.
+    and the definitions of a LET in their order. Those of the units and proof
+    steps of all modules are met before the conversion: a part of them can be
+    named in a unit or a proof that is converted before it.
 *)
 let let_definitions : (int, int) Hashtbl.t = Hashtbl.create 64
+
+(** The definitions of the DEFINE steps, by UID. *)
+let proof_definitions : (int, unit) Hashtbl.t = Hashtbl.create 64
 
 (** The copies of definitions that the INSTANCEs of all modules, proofs and
     LETs make, by the UID of the original definition. *)
@@ -1739,10 +1742,25 @@ and mentions_enabled (expr : Xml.expression) : bool =
     | _ -> false) expr
 
 (** Whether the predicate holds of the given expression or a part of it,
-    outside of the definitions it refers to and of ASSUME/PROVE.
+    outside of the definitions it refers to.
 *)
 and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : bool =
-  let rec expression (expr : Xml.expression) = p expr || match expr with
+  exists_in_statement p (Expression expr)
+
+(** Same as [exists_subexpression], for what can be an ASSUME/PROVE. *)
+and exists_in_statement (p : Xml.expression -> bool) (body : Xml.expr_or_assume_prove) : bool =
+  let rec statement (body : Xml.expr_or_assume_prove) = match body with
+    | Expression expr -> expression expr
+    | AssumeProveLike ap -> assume_prove ap
+  and assume_prove (ap : Xml.assume_prove_like) = match ap with
+    | AssumeProveNode {assumptions; prove; _} ->
+      List.exists (fun (assumption : Xml.assumption_kind) -> match assumption with
+        | Expression expr -> expression expr
+        | AssumeProveLike ap -> assume_prove ap
+        | NewSymbol {domain; _} -> Option.fold ~none:false ~some:expression domain) assumptions
+      || expression prove
+    | AssumeProveSubstitution {body; _} -> statement body
+  and expression (expr : Xml.expression) = p expr || match expr with
     | OpApplNode apply ->
       (match (resolve_ref apply.node apply.operator).kind with
        | UserDefinedOpKind op when op.name = "LAMBDA" -> expression op.body
@@ -1754,9 +1772,9 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
       || List.exists (fun uid -> match (resolve_ref let_in.node uid).kind with
           | UserDefinedOpKind op -> expression op.body
           | _ -> false) let_in.def_refs
-    | LabelNode {body = Expression body; _} -> expression body
+    | LabelNode {body; _} -> statement body
     | SubstInNode subst -> expression subst.body
-    | LabelNode _ | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _
+    | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _
     | TheoremDefRef _ | AssumeDefRef _ -> false
   and operand (arg : Xml.expr_or_op_arg) = match arg with
     | Expression expr -> expression expr
@@ -1766,7 +1784,7 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
   and symbol (s : Xml.symbol) = match s with
     | Bound b -> expression b.expression
     | Unbound _ -> false
-  in expression expr
+  in statement body
 
 (** Whether what has the given UID is declared or defined by a unit of the
     current module or of those it is nested in. A part of a definition written
@@ -1901,7 +1919,7 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
   let has_name uid name =
     not (is_moved () && is_visible uid) || is_meaning name uid None in
   if !module_scopes = [] || op.name = "LAMBDA" || is_let uid then Named (op.name, uid, [])
-  else if not (is_instantiated node uid op) && has_name uid op.name then Named (op.name, uid, [])
+  else if not (is_instantiated uid) && has_name uid op.name then Named (op.name, uid, [])
   else
     let depends = depends_on_substitution uid in
     let candidate copy_uid =
@@ -1916,7 +1934,7 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
         (fun i _ -> i < List.length params - List.length op.params) params in
       let is_here = if is_let copy_uid
         then List.mem copy_uid !let_scope || in_subexpression ()
-        else is_in_scope node copy_uid copy && has_name copy_uid copy.name
+        else is_in_scope copy_uid && has_name copy_uid copy.name
              (* An instance that is written later is not known yet *)
              && not (is_later copy.node.location) in
       if same_instance && is_here
@@ -1953,16 +1971,15 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
         todo "Substitution" "instantiated ENABLED, \\cdot, WF or SF" node.location;
       Expanded
 
-(** Whether what is given is a definition of a module that contains the current
-    one, or of a proof if the module has no such unit. *)
-and is_in_scope (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : bool =
-  is_visible uid
-  || List.exists (fun s -> s.mule == resolve_module_node node op.originalModule) !module_scopes
+(** Whether what is given is a definition of a proof, or of a module that
+    contains the current one. *)
+and is_in_scope (uid : int) : bool =
+  is_visible uid || Hashtbl.mem proof_definitions uid
 
 (** Whether a reference to this definition of a module means the one that an
     instance adds. *)
-and is_instantiated (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : bool =
-  not (is_in_scope node uid op) || depends_on_substitution uid
+and is_instantiated (uid : int) : bool =
+  not (is_in_scope uid) || depends_on_substitution uid
 
 (** Whether ENABLED, \cdot, WF or SF appear in the given definition, or in those
     it refers to. *)
@@ -2013,7 +2030,7 @@ and check_call (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) (op
         | UserDefinedOpKind {name; body; _}
           when name = "LAMBDA" || Hashtbl.mem let_definitions uid ->
           exists_reference is_concerned body
-        | UserDefinedOpKind op -> is_instantiated node uid op && reaches_enabled uid
+        | UserDefinedOpKind op -> is_instantiated uid && reaches_enabled uid
         | _ -> false
       end in
     let is_constant (expr : Xml.expression) = match expr with
@@ -2055,6 +2072,29 @@ and note_let_definitions (node : Xml.node) (def_refs : int list) : int list =
     if not (Hashtbl.mem let_definitions uid) then
       Hashtbl.add let_definitions uid (Hashtbl.length let_definitions)) def_refs;
   def_refs
+
+(** Notes the definitions of the LETs and of the proof of a definition,
+    assumption, theorem or proof step. *)
+and note_local_definitions (uid : int) : unit =
+  let note_lets body =
+    ignore (exists_in_statement (function
+      | LetInNode {node; def_refs; _} -> ignore (note_let_definitions node def_refs); false
+      | _ -> false) body) in
+  match Coll.Im.find_opt uid !entries with
+  | Some (UserDefinedOpKind {body; _} | AssumeNode {body; _}) -> note_lets (Expression body)
+  | Some (TheoremNode {body; proof; _}) ->
+    note_lets body;
+    (match proof with
+     | Some (Steps {steps; _}) ->
+       List.iter (function
+         | Xml.TheoremNodeRef uid -> note_local_definitions uid
+         | DefStep {def_refs; _} ->
+           List.iter (fun uid ->
+             Hashtbl.replace proof_definitions uid ();
+             note_local_definitions uid) def_refs
+         | UseOrHide _ | InstanceNode _ | TheoremNode -> ()) steps
+     | _ -> ())
+  | _ -> ()
 
 (** Converts LET/IN definition sets, consisting of one or more definitions
     followed by a body expression in which the definitions are available.
@@ -2488,6 +2528,7 @@ and convert_suffices_proof_step (apply : Xml.op_appl_node) (proof : Proof.T.proo
 *)
 let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   Hashtbl.reset let_definitions;
+  Hashtbl.reset proof_definitions;
   Hashtbl.reset copies;
   Hashtbl.reset recursive_definitions;
   List.iter (fun (e : Xml.entry) -> match e.kind with
@@ -2512,17 +2553,11 @@ let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T
       Option.iter (fun (_, name) -> Hashtbl.replace recursive_definitions name e.uid)
         (recursive_function op)
     | _ -> ()) ast.context;
-  let note_lets = exists_subexpression (function
-    | LetInNode {node; def_refs; _} -> ignore (note_let_definitions node def_refs); false
-    | _ -> false) in
   let units = List.concat_map (fun (e : Xml.entry) -> match e.kind with
     | ModuleNode mule -> mule.units
     | _ -> []) ast.context in
   List.iter (function
-    | Xml.Ref uid -> (match Coll.Im.find_opt uid !entries with
-      | Some (UserDefinedOpKind {body; _} | AssumeNode {body; _}
-             | TheoremNode {body = Expression body; _}) -> ignore (note_lets body)
-      | _ -> ())
+    | Xml.Ref uid -> note_local_definitions uid
     | _ -> ()) (List.sort_uniq compare units);
   let mcx : Module.T.modctx = List.fold_left
     (fun (map : Module.T.modctx) (mule_ref : int) ->
