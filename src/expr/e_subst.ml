@@ -29,13 +29,55 @@ let bump s = bumpn 1 s
 
 let by_name : unit pfuncs = Property.make "Expr.Subst.by_name"
 
+let instance_argument : unit pfuncs =
+  Property.make "Expr.Subst.instance_argument"
+
+let expanded_call : int list pfuncs = Property.make "Expr.Subst.expanded_call"
+
+let restrict_call same_parts e =
+  let same_parts = match query e expanded_call with
+    | Some earlier -> List.filter (fun k -> List.mem k earlier) same_parts
+    | None -> same_parts in
+  assign e expanded_call same_parts
+
+let mark_call op args e =
+  let rec strip e = match e.core with
+    | Parens (e, _) -> strip e
+    | _ -> e in
+  match op.core with
+  | Lambda (vs, body) when not (has op by_name)
+                           && List.length vs = List.length args ->
+      let count = List.length vs in
+      let numbered = List.mapi (fun k arg -> (count - k, arg)) args
+        |> List.filter (fun (_, arg) -> not (has arg instance_argument)) in
+      let parts = match (strip body).core with
+        | Apply (_, es) | List (_, es) | Tuple es | SetEnum es | Product es ->
+            es
+        | If (e, f, g) -> [e; f; g]
+        | _ -> [] in
+      let same (k, (index, _)) = match Stdlib.List.nth_opt parts (k - 1) with
+        | Some part -> (strip part).core = Ix index
+        | None -> false in
+      let same_parts = List.mapi (fun k arg -> (k + 1, arg)) numbered
+        |> List.filter same |> List.map fst in
+      restrict_call same_parts e
+  | Lambda _ | Internal _ | Ix _ | Opaque _ -> e
+  | _ when args = [] -> restrict_call [] e
+  | _ -> e
+
 let rec app_expr s oe = match oe.core with
   | ( Internal _ | Opaque _ | String _ | Num _ | At _ ) ->
       oe
   | Ix n ->
       app_ix s (n @@ oe)
   | Apply (op, fs) ->
-      normalize (app_expr s op) (app_exprs s fs) @@ oe
+      let op = app_expr s op in
+      let fs = app_exprs s fs in
+      let e = normalize op fs @@ oe in
+      begin match op.core with
+      | Lambda _ -> mark_call op fs e
+      | _ -> e
+      end
   | Bang (e, sels) ->
       Bang (app_expr s e, List.map (app_sel s) sels) @@ oe
   | Lambda (vs, e) ->

@@ -131,6 +131,7 @@ module Anon : sig
   class anon : object
     inherit [string list] Visit.map
     method find_name : Expr.T.ctx -> string -> (int * Expr.T.hyp) option
+    method declared_name : Expr.T.ctx -> Expr.T.hyp -> Util.hint -> Util.hint
   end
   val anon : anon
 end

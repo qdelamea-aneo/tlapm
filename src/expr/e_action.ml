@@ -203,7 +203,7 @@ let bind ~instantiation cx e
     let e = (new bind ~lambdify_enabled ~lambdify_cdot use)#expr
         ((None, None), cx) e in
     let e = (new shift_params)#expr (E_subst.shift 0) e in
-    let e = E_anon.anon#expr ([], cx) e in
+    let e = E_anon.anon_again#expr ([], cx) e in
     (new rename_params used_identifiers)#expr ((), cx) e
 
 

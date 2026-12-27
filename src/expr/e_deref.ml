@@ -14,8 +14,26 @@ module Visit = E_visit
 
 let atomic : unit pfuncs = Property.make "Expr.Deref.atom"
 
-let instance_argument : unit pfuncs =
-  Property.make "Expr.Deref.instance_argument"
+let instance_argument = instance_argument
+
+let recursive_function : unit pfuncs =
+  Property.make "Expr.Deref.recursive_function"
+
+(* The function that the recursive definition `op` writes, where `name` stands
+for the function that is defined. *)
+let rec function_of_definition ~name op = match op.core with
+  | Choose (_, None, {core = Apply (_, [_ ; fcn])})
+      when has op recursive_function ->
+      app_expr (scons name (shift 0)) fcn
+  | Lambda (vs, ({core = Choose _} as e)) when has e recursive_function ->
+      (* a definition of an instance with parameters *)
+      let count = List.length vs in
+      let args = List.init count (fun k ->
+        assign (Ix (count - k) @@ op) instance_argument ()) in
+      let name = app_expr (shift count) name in
+      let name = normalize name args @@ name in
+      Lambda (vs, function_of_definition ~name e) @@ op
+  | _ -> op
 
 let clean =
   let cleaner = object (self : 'self)
@@ -74,6 +92,48 @@ let instantiated_action_operator_error e what =
   Util.eprintf ~at:e "%s" msg ;
   failwith "Expr.Deref: instantiated ENABLED or \\cdot"
 
+(* Whether the selectors that follow the name of a definition name all of it. *)
+let is_whole = function
+  | [] | [Sel_down] -> true
+  | _ -> false
+
+(* TLAPM has replaced a call `Op(e1, ..., en)` by the body of `Op`, because `Op`
+is a `LAMBDA` or a `LOCAL` definition, or because the call is in a module that
+is instantiated and `Op` contains `ENABLED` or `\cdot`.  A subexpression name
+that leads into the call must name the arguments, which are not known anymore.
+*)
+let expanded_call_error e what =
+  let msg = Printf.sprintf
+      "%s leads into a call of an operator that TLAPM has replaced by its \
+       definition: the operator is a LAMBDA, it is LOCAL, or it contains \
+       ENABLED or \\cdot and its module is instantiated. TLAPM does not \
+       support this subexpression name." what in
+  Errors.warning := true ;
+  Errors.set e msg ;
+  Util.eprintf ~at:e "%s" msg ;
+  failwith "Expr.Deref: subexpression of an expanded call"
+
+(* The selectors `sels` applied to `e`, under the definitions `ds`: fails if
+they read the body of an operator instead of the arguments of its call. *)
+let check_expanded_call e sels =
+  let same = Option.default [] (query e expanded_call) in
+  match sels with
+  | _ when not (has e expanded_call) -> ()
+  | Sel_num n :: _ when List.mem n same -> ()
+  | Sel_left :: _ when List.mem 1 same -> ()
+  | Sel_right :: _ when List.mem 2 same -> ()
+  | [] | [Sel_down] -> ()
+  | Sel_down :: (Sel_num _ | Sel_left | Sel_right | Sel_inst _ | Sel_at
+                 | Sel_down) :: _ -> ()  (* checked for the next selector *)
+  | Sel_num n :: _ ->
+      expanded_call_error e (Printf.sprintf "The selector !%d" n)
+  | Sel_left :: _ -> expanded_call_error e "The selector !<<"
+  | Sel_right :: _ -> expanded_call_error e "The selector !>>"
+  | (Sel_lab (l, _) :: _ | Sel_down :: Sel_lab (l, _) :: _) ->
+      expanded_call_error e ("The name " ^ l)
+  | (Sel_inst _ | Sel_at) :: _ ->
+      expanded_call_error e "The instantiation of a bound identifier"
+
 exception Label_found of hyp Deque.dq * expr * (Util.hint * int) list
 exception No_such_label
 let find_label =
@@ -87,6 +147,11 @@ let find_label =
       | _ when E_wrapper.is_wrapper e ->
           begin try super#expr scx e with Label_found _ ->
             instantiated_action_operator_error e ("The label " ^ l)
+          end
+      | _ when has e expanded_call ->
+          (* The label can be in an argument or in the body. *)
+          begin try super#expr scx e with Label_found _ ->
+            expanded_call_error e ("The label " ^ l)
           end
       | _ ->
           super#expr scx e
@@ -138,10 +203,12 @@ let rec deref ~islab cx (vss, ds, e) sels =
         badexp
     | sel :: sels ->
         let e = if islab then e else paren_clean e in
+        check_expanded_call e (sel :: sels) ;
         let (nvss, nds, e, sels, islab) = match sel with
           | Sel_down -> begin match e.core, sels with
               | Let _, (Sel_lab (opname, opargs) :: sels) when islab ->
-                  let (nvss, nds, e) = deref_letop cx (List.length ds, e) opname opargs in
+                  let (nvss, nds, e) = deref_letop ~whole:(is_whole sels)
+                    cx (List.length ds, e) opname opargs in
                   (nvss, nds, e, sels, true)
               | _ when islab ->
                   (* e is the body of an opdef *)
@@ -190,7 +257,8 @@ let rec deref ~islab cx (vss, ds, e) sels =
           | Sel_lab (l, args) -> begin
               match e.core with
                 | Let _ when not islab ->
-                    let (nvss, nds, e) = deref_letop cx (List.length ds, e) l args in
+                    let (nvss, nds, e) = deref_letop ~whole:(is_whole sels)
+                      cx (List.length ds, e) l args in
                     (nvss, nds, e, sels, true)
                 | _ ->
                     let (nvss, nds, e) = deref_label cx (List.length ds, e) l args in
@@ -207,7 +275,7 @@ let rec deref ~islab cx (vss, ds, e) sels =
             (app_sel (shift (nparams + List.length nds))) sels in
         deref ~islab:islab cx (vss @ nvss, ds @ nds, e) sels
 
-and deref_letop cx (dslen, e) l args = match e.core with
+and deref_letop ~whole cx (dslen, e) l args = match e.core with
   | Let (lds, _) ->
       let rec find_def prefix = function
         | [] ->
@@ -217,6 +285,13 @@ and deref_letop cx (dslen, e) l args = match e.core with
             failwith "Expr.Deref.deref_letop"
         | ld :: lds -> begin match ld.core with
             | Operator (nm, op) when nm.core = l -> begin
+                (* The definition of a recursive function mentions itself:
+                its name is then the last one that `prefix` declares. A
+                proof can use the definition itself only as a `CHOOSE`. *)
+                let (prefix, op) = match op.core with
+                  | Choose (_, None, {core = Apply (_, [_ ; fcn])})
+                      when has op recursive_function && not whole -> (ld :: prefix, fcn)
+                  | _ -> (prefix, op) in
                 let op = match op.core with
                   | Lambda (vss, e) ->
                       let vsslen = List.length vss in
@@ -519,7 +594,9 @@ and deref_label cx (dslen, e) l largs =
           end (0, sub, []) lcx in
         (vss, List.rev ds, app_expr sub e)
 
-let resolve_bang cx op opargs sels = match opargs with
+let resolve_bang cx ~name op opargs sels =
+  let op = if is_whole sels then op else function_of_definition ~name op in
+  match opargs with
   | [] -> begin match op.core with
       | Lambda _ ->
           let (vss, e) = deref_at cx (0, op) in

@@ -13,6 +13,27 @@ type sub
     replaced by the body. *)
 val by_name : unit Property.pfuncs
 
+(** On the arguments that an operator of an instance `I(x) == INSTANCE M` gets
+    in the instantiated definitions, before those that are written in `M`:
+    they have no number. *)
+val instance_argument : unit Property.pfuncs
+
+(** Property of an expression that has replaced a call `Op(e1, ..., en)` that
+    is written in a module.  The part `!k` of the call is `ek`, and not the
+    part `!k` of this expression.  The value is the list of the numbers `k`
+    for which the two are the same, as for `Op(x, y) == x + y`. *)
+val expanded_call : int list Property.pfuncs
+
+(** [mark_call op args e] is [e] with this property, where [e] is the result
+    of applying [op] to [args].  If [op] is not an expression that replaces
+    the call, [e] does not change.  If [e] has replaced another call before,
+    the numbers are those that are right for both. *)
+val mark_call : expr -> expr list -> expr -> expr
+
+(** [restrict_call ks e] is [e] with this property, where [e] is the expansion
+    of an expression with the property [ks]. *)
+val restrict_call : int list -> expr -> expr
+
 val shift : int -> sub
 val scons : expr -> sub -> sub
 val ssnoc : sub -> expr -> sub

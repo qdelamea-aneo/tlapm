@@ -29,6 +29,17 @@ class anon : object
       `Module.Elab` replaces this method, because the context of a module can
       contain names of other modules that are not visible. *)
   method find_name : ctx -> string -> (int * hyp) option
+
+  (** The name in a declaration made by `NEW` that is read in this context. *)
+  method declared_name : ctx -> hyp -> Util.hint -> Util.hint
 end
 
 val anon : anon
+
+(** To be applied to an expression that has been visited already, and in which
+    some subexpressions have been replaced by expressions with names.  The
+    declarations are not checked again: the other names are indices, so a fact
+    `ASSUME NEW x ...` within the scope of another `x` cannot be read wrong.
+    The facts of a proof obligation can come from anywhere, for example from
+    an instantiated module. *)
+val anon_again : anon

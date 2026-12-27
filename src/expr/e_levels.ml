@@ -372,6 +372,8 @@ class virtual ['s] level_computation = object (self : 'self)
             assign new_e exprlevel level_info
             end
             in
+        (* Below, `e` can be a part of the expression. *)
+        let whole = e in
         let e_ = match e.core with
         | Ix n -> begin
             assert (n >= 1);
@@ -725,7 +727,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let e_ = self#expr e_scx e in
             let level_info = get_level_info e_ in
             let new_let = Let (ds_, e_) in
-            let new_e = new_let @@ e in
+            let new_e = new_let @@ whole in
             assign new_e exprlevel level_info
         | If (e, f, g) ->
             let es = [e; f; g] in
@@ -734,7 +736,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let f_ = List.nth es_ 1 in
             let g_ = List.nth es_ 2 in
             let new_if = If (e_, f_, g_) in
-            let new_e = new_if @@ e in
+            let new_e = new_if @@ whole in
             assign new_e exprlevel level_info
         | List (q, es) ->
             let (level_info, es_) = level_info_from_args scx es in
@@ -761,14 +763,14 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_args = StringSet.union e_level_args doms_level_args in
             let level_info = LevelInfo (level, [], level_args) in
             let new_quant = Quant (q, bs_, e_) in
-            let new_e = new_quant @@ e in
+            let new_e = new_quant @@ whole in
             assign new_e exprlevel level_info
         | Tquant (q, vs, e) ->
             let new_tquant =
                 let scx = adjs scx (List.map (fun v -> Flex v @@ v) vs) in
                 let e = self#expr scx e in
                 Tquant (q, vs, e) in
-            let new_e = new_tquant @@ e in
+            let new_e = new_tquant @@ whole in
             let level_info = make_level_info_arity 3 0 in
             assign new_e exprlevel level_info
         | Choose (v, optdom, e) ->  (* 0, 1, 2 *)
@@ -799,7 +801,7 @@ class virtual ['s] level_computation = object (self : 'self)
                 dom_level_args e_level_args in
             let level_info = LevelInfo (level, [], level_args) in
             let new_choose = Choose (v, optdom_, e_) in
-            let new_e = new_choose @@ e in
+            let new_e = new_choose @@ whole in
             assign new_e exprlevel level_info
         | SetSt (v, dom, e) ->  (* {x \in S:  P(x)} *)
             (* domain bound `dom` *)
@@ -820,7 +822,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_info = LevelInfo (level, [], level_args) in
             let new_setst = E_t.From_hint.make_setst
                 v dom_ e_ in
-            let new_e = new_setst.core @@ e in
+            let new_e = new_setst.core @@ whole in
             assign new_e exprlevel level_info
         | SetOf (e, bs) ->  (* {f(x):  x \in S} *)
                 (* There is one bound constant in the expression
@@ -843,7 +845,7 @@ class virtual ['s] level_computation = object (self : 'self)
                 e_level_args doms_level_args in
             let level_info = LevelInfo (level, [], level_args) in
             let new_setof = SetOf (e_, bs_) in
-            let new_e = new_setof @@ e in
+            let new_e = new_setof @@ whole in
             assign new_e exprlevel level_info
         | SetEnum es -> (* {1, 2, 3} *)
             let (level, level_args, es_) = max_args_level scx es in
@@ -865,7 +867,7 @@ class virtual ['s] level_computation = object (self : 'self)
                 e_level_args doms_level_args in
             let level_info = LevelInfo (level, [], level_args) in
             let new_fcn = Fcn (bs_, e_) in
-            let new_e = new_fcn @@ e in
+            let new_e = new_fcn @@ whole in
             assign new_e exprlevel level_info
         | FcnApp (f, es) ->  (* f[x] *)
                 (* function `f` *)
@@ -965,14 +967,14 @@ class virtual ['s] level_computation = object (self : 'self)
             let level_args = StringSet.union e_level_args xs_level_args in
             let level_info = LevelInfo (level, [], level_args) in
             let new_except = Except (e_, xs_) in
-            let new_e = new_except @@ e in
+            let new_e = new_except @@ whole in
             assign new_e exprlevel level_info
         (* Record field operator:  r.a *)
         | Dot (e, f) ->
             let e_ = self#expr scx e in
             let level_info = get_level_info e_ in
             let new_dot = Dot (e_, f) in
-            let new_e = new_dot @@ e in
+            let new_e = new_dot @@ whole in
             assign new_e exprlevel level_info
         (* The subscript in the action-level expression:  [A]_v *)
         | Sub (s, e, f) ->
@@ -984,7 +986,7 @@ class virtual ['s] level_computation = object (self : 'self)
             check_subscript f_;
             let level_info = LevelInfo (level, [], level_args) in
             let new_sub = Sub (s, e_, f_) in
-            let new_e = new_sub @@ e in
+            let new_e = new_sub @@ whole in
             assign new_e exprlevel level_info
         (* The subscript in the temporal-level expression:  [][A]_v *)
         | Tsub (s, e, f) ->
@@ -993,7 +995,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let f_ = self#expr scx f in
             check_subscript f_;
             let new_tsub = Tsub (s, e_, f_) in
-            let new_e = new_tsub @@ e in
+            let new_e = new_tsub @@ whole in
             assign new_e exprlevel level_info
         | Fair (fop, e, f) ->
             let level_info = make_level_info 3 in
@@ -1001,7 +1003,7 @@ class virtual ['s] level_computation = object (self : 'self)
             let f_ = self#expr scx f in
             check_subscript e_;
             let new_fair = Fair (fop, e_, f_) in
-            let new_e = new_fair @@ e in
+            let new_e = new_fair @@ whole in
             assign new_e exprlevel level_info
         | Case (efs, oth) ->
             let (es, fs) = List.split efs in
@@ -1046,7 +1048,7 @@ class virtual ['s] level_computation = object (self : 'self)
             (* `super#pform` returns `pf` *)
             let pf_ = self#pform scx pf in
             let new_parens = Parens (e_, pf_) in
-            let new_e = new_parens @@ e in
+            let new_e = new_parens @@ whole in
             assign new_e exprlevel e_level_info
         | QuantTuply _
         | ChooseTuply _

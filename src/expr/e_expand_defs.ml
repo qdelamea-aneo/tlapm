@@ -200,8 +200,10 @@ class expansion
             "Auto-expanding the definition of operator:  %s\n" name;
         let body = E_subst.app_expr (E_subst.shift n) body in
         let e = match e.core with
-            | Apply (_, args) -> noprops (E_subst.normalize body args)
-            | _ -> noprops body.core in
+            | Apply (_, args) ->
+                E_subst.mark_call body args
+                    (noprops (E_subst.normalize body args))
+            | _ -> E_subst.mark_call body [] (noprops body.core) in
         (* The definition has been expanded to its original body, where `WF`
         and `SF` have not been replaced yet, see `Expr.Action.lambdify`. *)
         let e =
@@ -209,7 +211,10 @@ class expansion
                 E_tla_norm.expand_fairness ((), cx) e
             else
                 e in
-        self#expr scx (E_levels.recompute_level cx e)
+        let expanded = self#expr scx (E_levels.recompute_level cx e) in
+        match query e E_subst.expanded_call with
+        | Some parts -> E_subst.restrict_call parts expanded
+        | None -> expanded
 
     (* The arguments of an operator that is not expanded are visited: they can
     contain `ENABLED` and `\cdot`, also outside the scope of such an operator,

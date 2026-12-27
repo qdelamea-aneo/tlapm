@@ -41,16 +41,13 @@ let anon_apply index op args =
 let standard_form
         ~cx ~index ~wd op args =
     match wd with
-    | Builtin -> begin
+    | Builtin ->
         let ix = app_expr
             (shift index) op in
-        match args with
-        | [] -> ix.core @@ op
-        | _ ->
-            let e = normalize
-                ~cx:cx ix args in
-            e @@ op
-        end
+        let e = match args with
+        | [] -> ix.core
+        | _ -> normalize ~cx:cx ix args in
+        mark_call ix args (e @@ op)
     | _ ->
         anon_apply index op args
 
@@ -112,6 +109,12 @@ let check_new nm = function
 class anon_sg = object (self: 'self)
   inherit [string list] Visit.map
         as super
+
+  (* The name `nm` in a declaration made by `NEW` in the module as it is
+  written. *)
+  method declared_name cx at nm =
+    Option.iter (check_new (nm.core @@ at)) (self#find_name cx nm.core) ;
+    assign nm declared_by_new ()
 
   method find_name cx name =
     Deque.find ~backwards:true cx (hyp_is_named name)
@@ -191,10 +194,10 @@ class anon_sg = object (self: 'self)
                     failwith "Expr.Anon: 1"
               end
             | Some (dep,
-                    {core=Defn ({core=(
+                    ({core=Defn ({core=(
                         Operator (_, op)
                         | Bpragma (_, op, _)
-                    )}, wd, _, _)}) ->
+                    )}, wd, _, _)})) ->
                 begin match sels with
                   | [] when is_inst -> begin
                       let ix = Ix (dep + 1) @@ e in
@@ -207,7 +210,10 @@ class anon_sg = object (self: 'self)
                   | _ -> begin
                       let op = app_expr (shift (dep + 1)) op in
                       let op = Util.set_locus op (Util.get_locus e) in
-                      let se = Deref.resolve_bang (snd scx) op pargs sels in
+                      let name = match wd with
+                        | Builtin -> op
+                        | _ -> Ix (dep + 1) @@ e in
+                      let se = Deref.resolve_bang (snd scx) ~name op pargs sels in
                       if Deref.is_badexp se then begin
                         Util.eprintf ~at:e "Could not resolve subexpression reference" ;
                         Errors.set e (Printf.sprintf "Could not resolve subexpression reference");
@@ -319,8 +325,7 @@ class anon_sg = object (self: 'self)
         let h = Fact (e, vis, ts) @@ h in
         (adj scx h, h)
     | Fresh (nm, _, _, _) | Flex nm ->
-        Option.iter (check_new (nm.core @@ h)) (self#find_name (snd scx) nm.core) ;
-        let nm = assign nm declared_by_new () in
+        let nm = self#declared_name (snd scx) h nm in
         let h = match h.core with
           | Fresh (_, shp, kind, dom) -> Fresh (nm, shp, kind, dom) @@ h
           | _ -> Flex nm @@ h in
@@ -362,7 +367,7 @@ class anon_sg = object (self: 'self)
                              op
                            ]) |> mk in
                     let choose = E_t.From_hint.make_choose nm e in
-                    choose.core |> mk
+                    assign (choose.core |> mk) Deref.recursive_function ()
                     end
                 else
                   app_expr (shift (-1)) op
@@ -384,3 +389,9 @@ end
 
 
 let anon = new anon
+
+
+let anon_again = object
+  inherit anon
+  method declared_name _ _ nm = nm
+end
