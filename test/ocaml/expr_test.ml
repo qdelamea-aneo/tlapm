@@ -319,8 +319,63 @@ let test_wrapper_names () =
     List.iter (fun name -> check "tokens" name true (String.contains name '$'))
         [Expr.Wrapper.enabled_name; Expr.Wrapper.cdot_name]
 
+(* `Expr.Levels.newcache`: a reference to a definition keeps the level that is
+computed for it. *)
+let test_stored_levels () =
+    let definition e =
+        noprops (Defn (noprops (Operator (noprops "A", e)),
+            User, Visible, Local)) in
+    let constant = noprops
+        (Fresh (noprops "a", Shape_expr, Constant, Unbounded)) in
+    let variable = noprops (Flex (noprops "a")) in
+    let previous = definition (noprops (Ix 1)) in
+    let reference = Expr.Levels.newcache (noprops (Ix 1)) in
+    let level hyps = Expr.Levels.level_of (Deque.of_list hyps) reference in
+    Expr.Levels.releasing_contexts (fun () ->
+        for _ = 1 to 2 do
+            (* the definition is the same, what it refers to is not *)
+            check "stored level" "constant" true
+                (level [constant; previous] = 0);
+            check "stored level" "variable" true
+                (level [variable; previous] = 1);
+            (* the reference is the same, the definition is not *)
+            check "stored level" "other definition" true
+                (level [variable; definition (noprops (Num ("1", "")))] = 0)
+        done);
+    (* The level of each definition is computed once, not once for each way to
+    reach it: 2^60 for the first one. *)
+    let depth = 60 in
+    let chain operands = declarations ^ "D0 == x\n" ^ String.concat "\n"
+        (List.init depth (fun k ->
+            Printf.sprintf "D%d == %s" (k + 1)
+                (operands (Printf.sprintf "D%d" k)))) in
+    List.iter (fun (name, operands) ->
+        let (cx, e) =
+            body (context (chain operands)) (Printf.sprintf "D%d" depth) in
+        let e = Expr.Levels.rm_expr_level cx e in
+        check "chain" name true (Expr.Levels.level_of cx e = 1)) [
+        ("operator", (fun d -> Printf.sprintf "<<%s, %s>>" d d));
+        ("quantifier", (fun d ->
+            Printf.sprintf "\\E b \\in S : %s = %s" d d))];
+    (* The reference does not keep the context alive. *)
+    let contexts = Weak.create 2 in
+    let compute slot =
+        let h = definition (noprops (Num ("1", ""))) in
+        Weak.set contexts slot (Some h);
+        ignore (level [h]) in
+    Sys.opaque_identity compute 0;
+    Gc.full_major ();
+    check "stored context" "kept to be used again" true
+        (Weak.check contexts 0);
+    Expr.Levels.releasing_contexts (fun () -> Sys.opaque_identity compute 1);
+    Gc.full_major ();
+    check "stored context" "released" false
+        (Weak.check contexts 0 || Weak.check contexts 1);
+    ignore (Sys.opaque_identity reference)
+
 let () =
     test_rigid ();
+    test_stored_levels ();
     test_wrapper_names ();
     test_parameters ();
     test_leibniz ();
