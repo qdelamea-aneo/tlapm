@@ -72,11 +72,6 @@ let expect_parse_failure (test : syntax_test) : bool =
     "Implicit Proof Steps With Names";
     "Plus Proof Step With Name";
 
-    (* https://github.com/tlaplus/tlapm/issues/172 *)
-    "Invalid LOCAL Declaration of THEOREM";
-    "Invalid LOCAL Declaration of ASSUME";
-    "Invalid LOCAL Declaration of USE";
-    
     (* https://github.com/tlaplus/tlapm/issues/173 *)
     "Decimal No Leading Zero (GH tlaplus/tlaplus #596)";
 
@@ -177,7 +172,11 @@ let should_skip_tree_comparison (test : syntax_test) : bool =
     (* TLAPM does not distinguish between <=> and \equiv *)
     "IFF Disambiguation"
   ]
-  | Sany -> []
+  | Sany -> [
+    (* The definitions that the INSTANCE makes stand in its place *)
+    "Conjlist with INSTANCE in LET/IN";
+    "Disjlist with INSTANCE in LET/IN";
+  ]
 
 (** Names of tests that are expected to fail the tree comparison phase due to
     bugs in TLAPM's syntax parser.
