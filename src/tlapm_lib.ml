@@ -610,8 +610,8 @@ let main fs =
     | Ok (mcx, root_module) ->
         Params.input_files := map_paths_to_filenames [root_module_path];
         Params.set_search_path [Filename.dirname root_module_path];
-        Module.Save.check_standard_modules mcx;
         let mcx = Sm.map Intermediate.expand mcx in
+        Module.Save.check_standard_modules mcx;
         (* Order the modules by their dependencies *)
         let (mcx, mule_order) = Module.Dep.schedule mcx in
         (* Normalize modules then check proofs in root module *)
