@@ -72,6 +72,11 @@ val closed_prop : M_t.mule Property.pfuncs
     submodule has no proofs, and does not have this property. *)
 val hidden_prop : int list Property.pfuncs
 
+(** Property of an elaborated module: the assumptions of the enclosing modules
+    at the place where it is written.  Its proofs can use them, and no other
+    assumption that the context of a copy contains. *)
+val assumptions_prop : id list Property.pfuncs
+
 (** The meanings of the names that are visible at a place of a module. *)
 type 'a t
 
