@@ -38,6 +38,7 @@ Not supported, with an error or a failed obligation:
 - With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a name which cannot be used there, like a `LOCAL` definition of another module or one that another definition hides ("... is not visible here", "... cannot be named here", "Another meaning of ... hides the one needed here").
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
+- With Zenon, Isabelle and PTL: numbers above 100000. Use an SMT backend.
 
 A name that is defined already keeps its meaning if an `INSTANCE` gives it another one, with a warning, as in SANY. The same holds for the name of an assumption or theorem that an `ASSUME` or a `THEOREM` uses again, and for a constant or variable that is declared again in the same way, also in a submodule. If two extended modules give a name different meanings, then it has the meaning from the module that `EXTENDS` names first, also if both declare a constant or variable: these are two constants or variables.
 
