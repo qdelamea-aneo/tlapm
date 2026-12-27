@@ -39,8 +39,7 @@
     for OtherDefname instead of M!OtherDefname. Thus we need to "undo" the
     SANY name resolution process further by filtering out all inlined operators
     and breaking references like M!Defname down into [M; Defname] components.
-    We crudely do this by splitting on !, making allowances for the possibility
-    that the !! operator is used.
+    We do this by splitting on !, see [split_name].
 *)
 
 open Property;;
@@ -248,8 +247,24 @@ let with_uid (uid : int) (value : 'a wrapped) : 'a wrapped =
   if List.mem uid !recursive_functions then value
   else Property.assign value Expr.Anon.declaration uid
 
+(** The parts of a name like I!J!op: the instances and what they define. *)
+let split_name (name : string) : string list =
+  match String.length name with
+  | 2 when name = "!!" -> [name]
+  | n when String.ends_with ~suffix:"!!!" name ->
+    String.split_on_char '!' (String.sub name 0 (n - 3)) @ ["!!"]
+  | _ -> String.split_on_char '!' name
+
+(** TLAPM's name for what SANY names [name]. SANY and TLAPM can use different
+    canonical names for the same operator, like SANY's \geq vs. TLAPM's >=.
+*)
+let tlapm_name (name : string) : string =
+  split_name name
+  |> List.map (fun part -> (Optable.lookup part).name)
+  |> String.concat "!"
+
 let param_name (uid : int) (param : Xml.formal_param_node) : string =
-  Option.value (List.assoc_opt uid !renamed_params) ~default:param.name
+  Option.value (List.assoc_opt uid !renamed_params) ~default:(tlapm_name param.name)
 
 (** Converts SANY's location format to TLAPM's, for attachment to node
     metadata. Since the SANY location does not include data for byte offsets
@@ -290,12 +305,6 @@ type bounds_kind =
 *)
 let attach_proof_step_name (proof_name : stepno) (step : 'a) : 'a =
   assign step Props.step proof_name
-
-(** TLAPM's name for the operator SANY names [name]. SANY and TLAPM can use
-    different canonical names for the same operator, like SANY's \geq vs.
-    TLAPM's >=.
-*)
-let tlapm_name (name : string) : string = (Optable.lookup name).name
 
 (** Whether a unit is written in the given module, rather than inlined into it
     from another module by EXTENDS or INSTANCE. Location filenames name the
@@ -834,7 +843,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
           when op.recursive
             && Option.is_some op.recursive_section
             && is_defined_in mule op
-            && (op.name = "!!" || not (String.contains op.name '!'))
+            && List.length (split_name op.name) = 1
           -> Some op
         | _ -> None
       )
@@ -886,7 +895,7 @@ and convert_instance (instance : Xml.instance_node) : Expr.T.instance =
     | _ -> conversion_failure "TLAPM cannot handle operators as instance arguments" param.node.location
   in let mk_substitution (sub : Xml.substitution) : (hint * Expr.T.expr) =
     let target = resolve_op_decl_node instance.node sub.target_uid in (
-      attach_props target.node target.name,
+      attach_props target.node (tlapm_name target.name),
       convert_expression_or_operator_argument instance.node sub.substitute
     )
   in {
@@ -1368,20 +1377,13 @@ and convert_subexpression (apply : Xml.op_appl_node) : Expr.T.expr =
     TODO: How are things like M!N(a)!op represented?
 *)
 and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr list = []) (uid : int) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
-  let convert_selector (component : string) : Expr.T.sel =
-    if String.contains component '('
-    then todo "Definition reference" "Function application in selector" node.location
-    else Sel_lab (component, [])
-  in let args = instance_args @ match op_or_apply with
+  let args = instance_args @ match op_or_apply with
     | `Op when instance_args <> [] -> todo "Definition reference" "operator of an instance with parameters as argument" node.location
     | `Op -> []
     | `Apply args -> List.map (convert_expression_or_operator_argument node) args
-  in let components = if name = "!!" then [name] else String.split_on_char '!' name in
-  if List.mem "" components then todo "Definition reference" "!!" node.location
-  else match components with
+  in match split_name (tlapm_name name) with
   | [] -> conversion_failure "Unexpected empty definition reference" node.location
-  | [component] -> (
-    let name = tlapm_name component in
+  | [name] -> (
     let op = Opaque name |> attach_props node |> with_uid uid in
     match args with
     | [] -> op
@@ -1391,7 +1393,7 @@ and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr
     let prefix, last = split_last_ls node tail in
     Bang (
       Opaque head |> noprops |> with_uid uid,
-      List.map convert_selector prefix @ [Sel_lab (last, args)]
+      List.map (fun name -> Sel_lab (name, [])) prefix @ [Sel_lab (last, args)]
     ) |> attach_props node
 
 (** Conversion of application of user-defined operators, including operators
@@ -2197,7 +2199,7 @@ and convert_recursive_decl (xml : Xml.user_defined_op_kind) : hint * Expr.T.shap
 and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing_module : Xml.module_node) : Module.T.modunit list =
   (* Skip operators inlined into this module by EXTENDS or INSTANCE *)
   if not (is_defined_in enclosing_module xml) then [] else
-  if xml.name <> "!!" && String.contains xml.name '!' then [] else
+  if List.length (split_name xml.name) > 1 then [] else
   let definition = Definition (
       convert_user_defined_op_kind xml,
       User,
@@ -2268,7 +2270,7 @@ and convert_assume_prove (ap : Xml.assume_prove_node) : sequent =
       in let domain = match ns.domain with
       | Some domain -> Bounded (convert_expression domain, Visible)
       | None -> Unbounded
-      in Fresh (noprops symbol.name |> with_uid ns.symbol_ref, arity, kind, domain)
+      in Fresh (noprops (tlapm_name symbol.name) |> with_uid ns.symbol_ref, arity, kind, domain)
       |> attach_props ns.node
     | AssumeProveLike AssumeProveNode apl ->
       Fact (Sequent (convert_assume_prove apl) |> attach_props apl.node, Visible, NotSet) |> attach_props apl.node
