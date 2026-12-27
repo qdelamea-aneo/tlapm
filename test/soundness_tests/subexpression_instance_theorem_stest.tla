@@ -15,4 +15,3 @@ I == INSTANCE Inner WITH q <- y
 THEOREM I!A!1
   BY T
 ====
-sany-rejects: The theorem or assumption T cannot be named here

@@ -11,4 +11,3 @@ I == INSTANCE Inner
 THEOREM ~ I!A!1
   BY DEF H
 ====
-sany-rejects: The theorem or assumption H cannot be named here

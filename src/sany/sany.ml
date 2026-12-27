@@ -61,6 +61,11 @@ type conversion_failure_kind =
 
 exception Conversion_failure of conversion_failure_kind * string option * string
 
+let () = Printexc.register_printer (function
+  | Conversion_failure (_, location, msg) ->
+    Some (String.concat ": " (Option.to_list location @ [msg]))
+  | _ -> None)
+
 (** Utility function constructing & raising an exception for when conversion
     of a TLA+ language feature is not yet implemented, although is planned to
     be; Unsupported_language_feature is used when support is not currently
@@ -96,6 +101,10 @@ let entries : Xml.entry_kind Coll.Im.t ref = ref Coll.Im.empty
 *)
 let let_definitions : (int, int) Hashtbl.t = Hashtbl.create 64
 
+(** The copies of definitions that the INSTANCEs of all modules, proofs and
+    LETs make, by the UID of the original definition. *)
+let copies : (int, int) Hashtbl.t = Hashtbl.create 64
+
 (** The LET definitions in scope where the expression being converted is.
 *)
 let let_scope : int list ref = ref []
@@ -123,6 +132,14 @@ let note_definition_reference (uid : int) : unit =
     refs := uid :: !refs
   | _ -> ()
 
+(** A theorem or an assumption, named in a module like I!J!Thm: its UID, and the
+    instances I and J.
+*)
+type fact = {
+  original : int;
+  path : Xml.instance_node list;
+}
+
 (** What the conversion needs to know about a module whose units are being
     converted.
 *)
@@ -130,9 +147,11 @@ type module_scope = {
   mule : Xml.module_node;
   (** What its units declare and define, by UID. *)
   visible : (int, unit) Hashtbl.t;
-  (** The copies of definitions made in it by INSTANCE, by the UID of the
-      original definition. *)
-  copies : (int, int) Hashtbl.t;
+  (** What its units declare and define, by name. *)
+  names : (string, int) Hashtbl.t;
+  (** Its theorems and assumptions with a name, also those that INSTANCE adds to
+      it, which are not among its units. *)
+  facts : fact list Lazy.t;
 }
 
 (** The scopes of the module whose units are being converted, and of the
@@ -142,14 +161,17 @@ let module_scopes : module_scope list ref = ref []
 
 (** While converting an expression of an instance with substitutions, like
     the subexpression S!Def!1 of S == INSTANCE M WITH c <- 2: the location
-    of the instance, the names given to the declarations of M it substitutes,
-    by UID, and those of them that it substitutes by something else than
-    themselves.
+    of the instance, the module M, the names given to the declarations of M it
+    substitutes, by UID, the names in M of those that it substitutes by
+    something else than themselves, and the LET definitions that what contains
+    the expression refers to.
 *)
 type substitution_scope = {
   instance_location : Xml.location option;
-  names : (int * string) list;
-  changed : int list;
+  instantiated : Xml.module_node;
+  fresh_names : (int * string) list;
+  changed : string list;
+  outer_let_refs : int list ref option;
 }
 
 let substitution_scope : substitution_scope option ref = ref None
@@ -439,27 +461,82 @@ let sany_to_tlapm_builtin (node : Xml.node) (builtin : Xml.built_in_operator) : 
   | PlusArrow -> Builtin.Actplus
   | _ -> conversion_failure ("SANY built-in operator cannot be translated to TLAPM built-in operator: " ^ Xml.show_built_in_operator builtin) node.location
 
+(** The modules with this name, except the given ones; submodules of different
+    modules can have the same name. *)
+let modules_named ?(except : Xml.module_node list = []) (name : string) : Xml.module_node list =
+  Coll.Im.fold (fun _ entry found -> match entry with
+    | Xml.ModuleNode m when m.name = name && not (List.memq m except) -> m :: found
+    | _ -> found) !entries []
+
+(** Whether the module, or one that it extends, has this unit. EXTENDS adds
+    the units of a module to those of the other one, except the declarations
+    and definitions of a name that this one has already. *)
+let rec has_unit ?(seen : Xml.module_node list = []) (uid : int) (mule : Xml.module_node) : bool =
+  let seen = mule :: seen in
+  List.mem (Xml.Ref uid) mule.units
+  || List.exists (fun name ->
+       List.exists (has_unit ~seen uid) (modules_named ~except:seen name)) mule.extends
+
+(** What a unit of a module defines or declares: its name and its UID. *)
+let name_of_unit (uid : int) : (string * int) option =
+  match Coll.Im.find_opt uid !entries with
+  | Some (UserDefinedOpKind {name; _} | OpDeclNode {name; _}) -> Some (name, uid)
+  | Some (TheoremNode {definition = Some uid; _} | AssumeNode {definition = Some uid; _}) ->
+    (match Coll.Im.find_opt uid !entries with
+     | Some (TheoremDefNode {name; _} | AssumeDefNode {name; _}) -> Some (name, uid)
+     | _ -> None)
+  | _ -> None
+
+let fact_name (fact : fact) : string =
+  let name = match Coll.Im.find fact.original !entries with
+    | TheoremDefNode {name; _} | AssumeDefNode {name; _} -> name
+    | _ -> "" in
+  List.fold_right (fun (instance : Xml.instance_node) name ->
+    match instance.name with
+    | Some prefix -> prefix ^ "!" ^ name
+    | None -> name) fact.path name
+
+(** See [module_scope]. *)
+let rec facts_of_module ?(seen : Xml.module_node list = []) (mule : Xml.module_node) : fact list =
+  let seen = mule :: seen in
+  let of_instance (instance : Xml.instance_node) =
+    modules_named ~except:seen instance.module_name
+    |> List.concat_map (facts_of_module ~seen)
+    |> List.map (fun fact -> { fact with path = instance :: fact.path }) in
+  List.concat_map (function
+    | Xml.Instance instance -> of_instance instance
+    | Ref uid ->
+      (match Coll.Im.find_opt uid !entries, name_of_unit uid with
+       | Some (ModuleInstanceKind instance), _ -> of_instance instance
+       | Some (TheoremNode _ | AssumeNode _), Some (_, original) -> [{ original; path = [] }]
+       | _ -> [])
+    | UseOrHide _ -> []) mule.units
+
+(** Computes the scope of a module. *)
+let scope_of_module (mule : Xml.module_node) : module_scope =
+  let visible = Hashtbl.create 256 and names = Hashtbl.create 256 in
+  List.iter (function
+    | Xml.Ref uid ->
+        Option.iter (fun (name, uid) ->
+          Hashtbl.replace visible uid ();
+          Hashtbl.add names name uid) (name_of_unit uid)
+    | _ -> ()) mule.units;
+  { mule; visible; names; facts = lazy (facts_of_module mule) }
+
+(** The names of the declarations that a substitution replaces by something
+    else than themselves. *)
+let changed_by (substitutions : Xml.substitution list) : string list =
+  List.filter_map (fun (s : Xml.substitution) ->
+    match s.substitute, Coll.Im.find_opt s.target_uid !entries with
+    | (Expression (OpApplNode {operator; operands = []; _}) | OpArg operator), _
+      when operator = s.target_uid -> None
+    | _, Some (OpDeclNode {name; _}) -> Some name
+    | _ -> None) substitutions
+
 (** Conversion of application of all traditional built-in operators like = or
     \cup but also things like CHOOSE and \A which one would ordinarily not
     view as built-in operators.
 *)
-(** Computes the scope of a module: the definitions visible in it, and the
-    copies INSTANCE made of others.
-*)
-let scope_of_module (mule : Xml.module_node) : module_scope =
-  let visible = Hashtbl.create 256 and copies = Hashtbl.create 64 in
-  List.iter (function
-    | Xml.Ref uid -> (
-        Hashtbl.replace visible uid ();
-        match Coll.Im.find_opt uid !entries with
-        | Some (UserDefinedOpKind op) ->
-          if op.originalOp <> uid then Hashtbl.add copies op.originalOp uid
-        | Some (TheoremNode {definition = Some name; _} | AssumeNode {definition = Some name; _}) ->
-          Hashtbl.replace visible name ()
-        | _ -> ())
-    | _ -> ()) mule.units;
-  { mule; visible; copies }
-
 let rec convert_built_in_op_appl (apply : Xml.op_appl_node) (op : Xml.built_in_kind) : Expr.T.expr =
   (** TLAPM has a specific set of operators it considers "built in" which is
       different from the set that SANY consideres "built-in"; this function
@@ -1176,8 +1253,8 @@ and convert_user_defined_op_appl (apply : Xml.op_appl_node) (op : Xml.user_defin
       convert_lambda op,
       List.map (convert_expression_or_operator_argument apply.node) apply.operands
     ) |> attach_props apply.node else
-  let name, instance_args = instantiated_name apply.node apply.operator op in
-  convert_definition_reference apply.node ~instance_args (Some op.originalOp) name (`Apply apply.operands)
+  let name, uid, instance_args = instantiated_name apply.node apply.operator op in
+  convert_definition_reference apply.node ~instance_args (Some uid) name (`Apply apply.operands)
 
 (** Conversion of reference to in-scope operator parameters, such as in
     op(a, b, c) == a. This is a case where information is actually lost,
@@ -1200,28 +1277,47 @@ and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_
   let uid, name = substituted_name apply.node apply.operator decl in
   convert_definition_reference apply.node uid name (`Apply apply.operands)
 
-(** Conversion of the name of a theorem, assumption or proof step. In a part
-    of a definition written elsewhere, like I!Def!1, the name can mean
-    something else, or it can be that of a theorem which is instantiated.
-    SANY does not say which theorem of I this is, unlike for definitions.
+(** Conversion of the name of a theorem, assumption or proof step. A part of a
+    definition written elsewhere, like I!Def!1, can mention a theorem T of the
+    module of Def. This is then I!T, or I!J!T if J substitutes nothing. It is
+    also T, if this is visible here and does not depend on what I substitutes.
+    What is mentioned can itself be K!T, where K is an instance in this module.
+    SANY gives such a copy only if the source mentions it, without T.
 *)
 and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
   let uid = apply.operator in
-  let is_only_one () = Coll.Im.for_all (fun other entry ->
-    other = uid || match entry with
-      | Xml.UserDefinedOpKind {name = n; _} | TheoremDefNode {name = n; _}
-      | AssumeDefNode {name = n; _} | OpDeclNode {name = n; _} -> n <> name
-      | _ -> true) !entries in
-  let is_in_submodule (mule : Xml.module_node) = Coll.Im.exists (fun _ -> function
-    | Xml.ModuleNode m -> m != mule && is_own_unit mule m.node && is_own_unit m def
-    | _ -> false) !entries in
-  let is_own s = is_own_unit s.mule def && not (is_in_submodule s.mule) in
-  if is_instantiated (fun _ -> true)
-     || not (not (in_subexpression ()) || String.starts_with ~prefix:"<" name
-             || is_visible uid || List.exists is_own !module_scopes
-             || is_only_one ()) then
-    conversion_failure ("The theorem or assumption " ^ name ^ " cannot be named here") apply.node.location;
-  convert_definition_reference apply.node (Some uid) name (`Apply apply.operands)
+  let convert instance_args name =
+    convert_definition_reference apply.node ~instance_args (Some uid) name (`Apply apply.operands) in
+  if not (in_subexpression ()) || String.starts_with ~prefix:"<" name then convert [] name else
+  let is_mentioned fact = match fact.path with
+    | [] -> fact.original = uid
+    | instance :: _ -> instance.node.location = def.location && fact_name fact = name in
+  let is_this_instance (instance : Xml.instance_node) = match !substitution_scope with
+    | Some {instance_location; _} -> instance.node.location = instance_location
+    | None -> false in
+  (* The parameters of the instances, if the fact is the one that is needed *)
+  let rec parameters ~depends fact = match fact.path with
+    | _ when not depends && is_mentioned fact -> Some []
+    | instance :: path when is_this_instance instance || changed_by instance.substitutions = [] ->
+      parameters ~depends:(depends && not (is_this_instance instance)) { fact with path }
+      |> Option.map (fun parameters -> instance.parameters @ parameters)
+    | _ -> None in
+  let depends = depends_on_substitution uid in
+  let names = List.concat_map (fun s -> Lazy.force s.facts) !module_scopes
+    |> List.filter_map (fun fact ->
+         match parameters ~depends fact with
+         | Some params when List.for_all (fun p -> List.mem p !params_in_scope) params ->
+           Some (List.length fact.path, fact_name fact, fact, params)
+         | _ -> None)
+    |> List.sort (fun (n, name, _, _) (n', name', _, _) -> compare (n, name) (n', name')) in
+  match names with
+  | (_, name, fact, params) :: _ ->
+    (match fact.path with
+     | [] -> check_not_hidden apply.node name fact.original None
+     | instance :: _ -> check_not_hidden apply.node name fact.original instance.node.location);
+    convert (List.map (instance_argument apply.node) params) name
+  | [] ->
+    conversion_failure ("The theorem or assumption " ^ name ^ " cannot be named here") apply.node.location
 
 (** OpApplNode is a very general node used by SANY to represent essentially
     all expression types. Things like \A x \in S : P are represented as an
@@ -1266,8 +1362,8 @@ and convert_expression_or_operator_argument (node : Xml.node) (op_expr : Xml.exp
       (* The XML export format identifies lambda operators with just the string name LAMBDA *)
       if userdef.name = "LAMBDA" then convert_lambda userdef else
       convert_definition_reference_in_scope node uid (fun () ->
-        let name, instance_args = instantiated_name node uid userdef in
-        convert_definition_reference userdef.node ~instance_args (Some userdef.originalOp) name `Op)
+        let name, uid, instance_args = instantiated_name node uid userdef in
+        convert_definition_reference userdef.node ~instance_args (Some uid) name `Op)
     | BuiltInKind builtin ->
       let op = sany_to_tlapm_builtin builtin.node builtin.operator in
       Internal op |> attach_props builtin.node
@@ -1298,19 +1394,24 @@ and convert_expression (expr : Xml.expression) : Expr.T.expr =
   | TheoremDefRef uid -> todo "Expression" "TheoremDefRef" None
   | AssumeDefRef uid -> todo "Expression" "AssumeDefRef" None
 
-(** Converts LAMBDA x : x + 1 type operators.
+(** Gives new names to the parameters of an operator during a function call, if
+    its body is that of an instance, like I!F(x)!1. It contains the substitutes
+    of the instance, which are written outside of the scope of the parameters.
 *)
-and convert_lambda (op : Xml.user_defined_op_kind) : Expr.T.expr =
-  (* An expression of an instance, like I!F(x)!1, contains the substitutes of
-     the instance, which are written outside of the scope of the parameters. *)
+and with_renamed_params : 'a. Xml.user_defined_op_kind -> (unit -> 'a) -> 'a = fun op f ->
   let names =
     if exists_subexpression (function Xml.SubstInNode _ -> true | _ -> false) op.body
     then List.map (fun ({ref} : Xml.leibniz_param) ->
       let param = resolve_formal_param_node op.node ref in
       (ref, Printf.sprintf "%s__param%d" param.name ref)) op.params
     else [] in
+  with_ref renamed_params (names @ !renamed_params) f
+
+(** Converts LAMBDA x : x + 1 type operators.
+*)
+and convert_lambda (op : Xml.user_defined_op_kind) : Expr.T.expr =
   with_params op.params (fun () ->
-  with_ref renamed_params (names @ !renamed_params) (fun () -> Lambda (
+  with_renamed_params op (fun () -> Lambda (
     List.map (convert_leibniz_param_node op.node) op.params,
     (* SANY represents a subexpression with arguments, like F!(x, y), as a
        LAMBDA, whose body may refer to LET definitions of F *)
@@ -1357,7 +1458,9 @@ and convert_let_definition (node : Xml.node) (def_ref : int) : Expr.T.defn list 
   | UserDefinedOpKind op ->
     if !substitution_scope <> None && mentions_enabled op.body then
       todo "Substitution" "instantiated ENABLED, \\cdot, WF or SF" node.location;
-    let definition = convert_user_defined_op_kind ~uid:op.originalOp op in
+    let convert () = convert_user_defined_op_kind ~uid:def_ref op in
+    let definition =
+      if op.originalOp = def_ref then convert () else with_renamed_params op convert in
     if op.recursive
     then let (hint, shape) = convert_recursive_decl op in
       [Recursive (hint, shape) |> noprops; definition]
@@ -1427,18 +1530,18 @@ and with_substitutions (subst : Xml.subst_in_node) (convert : unit -> Expr.T.exp
       | OpDeclNode decl -> Printf.sprintf "%s__inst%d" decl.name s.target_uid
       | _ -> conversion_failure "Substitution of something else than a declaration" subst.node.location
     in
-    let names = List.map (fun (s : Xml.substitution) -> (s.target_uid, fresh_name s)) substitutions in
+    let fresh_names = List.map (fun (s : Xml.substitution) -> (s.target_uid, fresh_name s)) substitutions in
     (* The substitutes are written at the instance, outside of the scope *)
     let definitions = List.map (fun (s : Xml.substitution) ->
-      Operator (noprops (List.assoc s.target_uid names) |> with_uid s.target_uid,
+      Operator (noprops (List.assoc s.target_uid fresh_names) |> with_uid s.target_uid,
                 convert_expression_or_operator_argument subst.node s.substitute) |> noprops)
       substitutions in
-    let changed = List.filter_map (fun (s : Xml.substitution) ->
-      match s.substitute with
-      | Expression (OpApplNode {operator; operands = []; _}) | OpArg operator
-        when operator = s.target_uid -> None
-      | _ -> Some s.target_uid) substitutions in
-    let scope = {instance_location = subst.node.location; names; changed} in
+    let scope = {
+      instance_location = subst.node.location;
+      instantiated = resolve_module_node subst.node subst.instance_to_mule_ref;
+      fresh_names;
+      changed = changed_by substitutions;
+      outer_let_refs = !out_of_scope_let_refs } in
     (* The LET definitions that the expression refers to are instantiated too *)
     let body = with_ref substitution_scope (Some scope) (fun () ->
       with_let_definitions subst.node convert) in
@@ -1492,64 +1595,119 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
 and is_visible (uid : int) : bool =
   List.exists (fun s -> Hashtbl.mem s.visible uid) !module_scopes
 
-(** Whether the instance whose expression is being converted substitutes
-    something else for a declaration that satisfies the predicate.
+(** Whether the definition, theorem or declaration can depend on what the
+    instance whose expression is being converted substitutes.
 *)
-and is_instantiated (p : int -> bool) : bool =
+and depends_on_substitution (uid : int) : bool =
   match !substitution_scope with
-  | Some {changed; _} -> List.exists p changed
-  | None -> false
+  | None | Some {changed = []; _} -> false
+  | Some {changed; _} ->
+    let visited = Hashtbl.create 16 in
+    let rec depends uid =
+      not (Hashtbl.mem visited uid) && begin
+        Hashtbl.add visited uid ();
+        match Coll.Im.find uid !entries with
+        | OpDeclNode {name; _} -> List.mem name changed
+        | UserDefinedOpKind {body; _}
+        | TheoremDefNode {body = Expression body; _}
+        | AssumeDefNode {body = Expression body; _} -> exists_subexpression mentions body
+        | FormalParamNode _ | BuiltInKind _ -> false
+        | _ -> true
+      end
+    and operand (arg : Xml.expr_or_op_arg) = match arg with
+      | OpArg uid -> depends uid
+      | Expression expr -> exists_subexpression mentions expr
+    and mentions (expr : Xml.expression) = match expr with
+      | OpApplNode {operator; operands; _} ->
+        depends operator || List.exists (function Xml.OpArg uid -> depends uid | _ -> false) operands
+      | SubstInNode {substitutions; _} ->
+        List.exists (fun (s : Xml.substitution) -> operand s.substitute) substitutions
+      | LabelNode {body = AssumeProveLike _; _} | TheoremDefRef _ | AssumeDefRef _ -> true
+      | _ -> false in
+    depends uid
+
+(** Fails if the name does not mean, in the current module, what has this UID,
+    or what the INSTANCE with this location adds: a submodule can extend a
+    module that defines a name of the enclosing module again.
+*)
+and check_not_hidden (node : Xml.node) (name : string) (uid : int) (location : Xml.location option) : unit =
+  let rec is_meaning = function
+    | [] -> false
+    | s :: outer ->
+      match Hashtbl.find_all s.names name with
+      | _ :: _ as uids -> List.for_all ((=) uid) uids
+      | [] ->
+        match List.filter (fun fact -> fact_name fact = name) (Lazy.force s.facts) with
+        | [] -> is_meaning outer
+        | facts -> List.for_all (fun fact -> match fact.path with
+            | instance :: _ -> instance.node.location = location
+            | [] -> false) facts in
+  if not (is_meaning !module_scopes) then
+    conversion_failure ("Another meaning of " ^ name ^ " hides the one needed here") node.location
 
 (** The declaration to refer to for the given one of a module: itself, or,
     if two modules that the current one extends declare the same name, the
     first one, which SANY keeps.
 *)
 and visible_declaration (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : int =
-  let rec declares (mule : Xml.module_node) =
-    List.mem (Xml.Ref uid) mule.units
-    || Coll.Im.exists (fun _ entry -> match entry with
-         | Xml.ModuleNode m -> List.mem m.name mule.extends && declares m
-         | _ -> false) !entries in
-  let same_name mule = List.find_map (function
-    | Xml.Ref u -> (match (resolve_ref node u).kind with
-        | OpDeclNode d when d.name = decl.name -> Some u
-        | _ -> None)
-    | _ -> None) mule.Xml.units in
-  if is_visible uid then uid else
-  match List.find_opt (fun s -> declares s.mule) !module_scopes with
-  | Some s when same_name s.mule <> None -> Option.get (same_name s.mule)
-  | _ -> conversion_failure ("The declaration of " ^ decl.name ^ " is not visible here") node.location
+  let kept =
+    if is_visible uid then Some uid else
+    Option.bind (List.find_opt (fun s -> has_unit uid s.mule) !module_scopes)
+      (fun s -> Hashtbl.find_opt s.names decl.name) in
+  match kept with
+  | Some uid ->
+    if in_subexpression () then check_not_hidden node decl.name uid None;
+    uid
+  | None -> conversion_failure ("The declaration of " ^ decl.name ^ " is not visible here") node.location
 
 (** The declaration to refer to, and its name: a fresh one if it is
-    substituted by the instance whose expression is being converted.
+    substituted by the instance whose expression is being converted. This
+    substitutes the first one of the declarations with one name in the modules
+    that its module extends.
 *)
 and substituted_name (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : int option * string =
   let fresh = match !substitution_scope with
-    | Some {names; _} -> List.assoc_opt uid names
+    | Some {fresh_names; instantiated; _} ->
+      let is_target (target, _) = (resolve_op_decl_node node target).name = decl.name in
+      (match List.assoc_opt uid fresh_names, List.find_opt is_target fresh_names with
+       | Some name, _ -> Some (uid, name)
+       | None, Some target when has_unit uid instantiated -> Some target
+       | None, Some _ ->
+         conversion_failure ("The declaration of " ^ decl.name ^ " is ambiguous here") node.location
+       | None, None -> None)
     | None -> None in
   match fresh, decl.kind with
-  | Some name, _ -> Some uid, name
+  | Some (uid, name), _ -> Some uid, name
   | None, (Constant | Variable) ->
     let uid = visible_declaration node uid decl in
     (* Elsewhere it has the meaning that the name has in its module *)
     (if in_subexpression () then Some uid else None), decl.name
   | None, _ -> Some uid, decl.name
 
-(** The name to refer to a definition by, and the arguments it needs first.
-    SANY gives an expression of an instance, like the subexpression I(x)!Def!1
-    of I(a) == INSTANCE M WITH c <- a, with references to the definitions of
-    M. If such a definition is not visible in the current module, or if it can
-    depend on what the instance substitutes, this is the copy that the
-    instance made of it, like I(x)!Helper for Helper. The parameters of the
-    instance are then those of the LAMBDA that contains the expression.
+(** A parameter of an instance, as the argument of what the instance defines. *)
+and instance_argument (node : Xml.node) (uid : int) : Expr.T.expr =
+  let param = resolve_formal_param_node node uid in
+  Opaque (param_name uid param) |> attach_props node |> with_uid uid
+
+(** The name to refer to a definition by, its UID, and the arguments it needs
+    first. SANY gives an expression of an instance, like the subexpression
+    I(x)!Def!1 of I(a) == INSTANCE M WITH c <- a, with references to the
+    definitions of M. If such a definition is not visible in the current
+    module, or if it can depend on what the instance substitutes, this is the
+    copy that the instance made of it, like I(x)!Helper for Helper. The
+    parameters of the instance are then those of the LAMBDA that contains the
+    expression.
 *)
-and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : string * Expr.T.expr list =
-  let origin = resolve_module_node node op.originalModule in
-  let depends_on declaration = List.mem (Xml.Ref declaration) origin.units in
-  if !module_scopes = [] || op.name = "LAMBDA" || Hashtbl.mem let_definitions uid
-     || not (is_instantiated depends_on)
-        && (is_visible uid || List.exists (fun s -> s.mule == origin) !module_scopes)
-  then op.name, []
+and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : string * int * Expr.T.expr list =
+  let is_let = Hashtbl.mem let_definitions in
+  (* A definition of a module, or of a proof if the module has no such unit *)
+  let is_in_scope uid (op : Xml.user_defined_op_kind) = is_visible uid
+    || List.exists (fun s -> s.mule == resolve_module_node node op.originalModule) !module_scopes in
+  let checked uid name args =
+    if in_subexpression () && is_visible uid then check_not_hidden node name uid None;
+    name, uid, args in
+  if !module_scopes = [] || op.name = "LAMBDA" || is_let uid then op.name, uid, []
+  else if is_in_scope uid op && not (depends_on_substitution uid) then checked uid op.name []
   else
     let candidate copy_uid =
       let copy = resolve_user_defined_op_kind node copy_uid in
@@ -1561,24 +1719,28 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
       let params = List.map (fun ({ref} : Xml.leibniz_param) -> ref) copy.params in
       let instance_params = List.filteri
         (fun i _ -> i < List.length params - List.length op.params) params in
-      if same_instance && List.for_all (fun p -> List.mem p !params_in_scope) instance_params
-      then Some ((- List.length instance_params, String.length copy.name), (copy.name, instance_params))
+      if same_instance && (is_let copy_uid || is_in_scope copy_uid copy)
+         && List.for_all (fun p -> List.mem p !params_in_scope) instance_params
+      then Some ((- List.length instance_params, String.length copy.name),
+                 (copy_uid, copy.name, instance_params))
       else None in
-    let is_copy uid = match (resolve_ref node uid).kind with
-      | UserDefinedOpKind copy -> copy.originalOp = op.originalOp
-      | _ -> false in
-    let copies =
-      List.filter is_copy !let_scope
-      @ List.concat_map (fun s -> Hashtbl.find_all s.copies op.originalOp) !module_scopes in
     (* Several instances can have the same definition: take that of the LAMBDA,
        and I!Def rather than I!J!Def *)
-    match List.sort compare (List.filter_map candidate (List.sort_uniq compare copies)) with
+    match List.sort compare (List.filter_map candidate (Hashtbl.find_all copies op.originalOp)) with
     | (rank, _) :: (rank', _) :: _ when rank = rank' ->
       conversion_failure ("Definition " ^ op.name ^ " is ambiguous here, from several instances") node.location
-    | (_, (name, params)) :: _ ->
-      name, List.map (fun uid ->
-        let param = resolve_formal_param_node node uid in
-        Opaque (param_name uid param) |> attach_props node |> with_uid uid) params
+    | (_, (uid, name, params)) :: _ ->
+      let args = List.map (instance_argument node) params in
+      if not (is_let uid) then checked uid name args else begin
+        (* The copy is written outside of the substitution *)
+        let refs = match !substitution_scope with
+          | Some {outer_let_refs; _} -> outer_let_refs
+          | None -> !out_of_scope_let_refs in
+        if refs = None && is_out_of_scope_let_definition uid then
+          conversion_failure ("Definition " ^ name ^ " is not visible here") node.location;
+        with_ref out_of_scope_let_refs refs (fun () -> note_definition_reference uid);
+        name, uid, args
+      end
     | [] -> conversion_failure ("Definition " ^ op.name ^ " is not visible here") node.location
 
 (** Adds the definitions of a LET to [let_definitions], in an order where each
@@ -2030,6 +2192,11 @@ and convert_suffices_proof_step (apply : Xml.op_appl_node) (proof : Proof.T.proo
 *)
 let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   Hashtbl.reset let_definitions;
+  Hashtbl.reset copies;
+  List.iter (fun (e : Xml.entry) -> match e.kind with
+    | UserDefinedOpKind {originalOp; _} when originalOp <> e.uid ->
+      Hashtbl.add copies originalOp e.uid
+    | _ -> ()) ast.context;
   entries :=
     List.fold_left
       (fun m (e : Xml.entry) -> Coll.Im.add e.uid e.kind m)

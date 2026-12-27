@@ -799,7 +799,8 @@ let instantiate
     (* apply the substitution *)
     let body = apply_subst [] 0 subst body in
     let niargs = List.length inst.core.inst_args in
-    let iargs = List.init niargs (fun k -> Ix (niargs - k) @@ inst) in
+    let iargs = List.init niargs (fun k ->
+        assign (Ix (niargs - k) @@ inst) Expr.Deref.instance_argument ()) in
     let not_complained = ref true in
     let body = localize [] 0 iname niargs iargs not_complained inst local body
     in
