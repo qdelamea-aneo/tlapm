@@ -116,6 +116,7 @@ open Util
 module HintMap = Util.Coll.Hm
 module HintSet = Util.Coll.Hs
 module IntSet = Util.Coll.Is
+module IntMap = Util.Coll.Im
 
 
 let module_parameters (tla_module: M_t.mule):
@@ -1138,6 +1139,8 @@ type known = {
   units : int M_scope.Units.t;
     (* the units that the context contains, each with the position of its
     first hypothesis *)
+  contents : modunit IntMap.t;
+    (* the units that the context contains, by position, each as it is there *)
   imports : (int * modunit) list;
     (* for a submodule: the units of its context that the modules that it
     extends contain, each with its position and as it is in this context *)
@@ -1264,7 +1267,8 @@ let is_local mu =
     | _ -> has mu M_scope.local_prop
 
 
-(* `known` with the unit `mu`, whose hypotheses are at `position`. *)
+(* `known` with the unit `mu`, whose hypotheses are at `position`.  It can be a
+definition with the same text as the one that is there already. *)
 let with_unit known position mu =
     match query mu M_scope.unit_prop with
     | None -> known
@@ -1273,7 +1277,11 @@ let with_unit known position mu =
         let assumptions = match mu.core with
             | Axiom _ -> (id, position + hyp_size mu - 1) :: known.assumptions
             | _ -> known.assumptions in
-        { known with units ; assumptions }
+        let contents = if hyp_size mu = 0
+                || IntMap.mem position known.contents
+            then known.contents
+            else IntMap.add position mu known.contents in
+        { known with units ; contents ; assumptions }
 
 
 let with_local known position mu =
@@ -1375,6 +1383,30 @@ let identified (m : mule) =
         else assign mu M_scope.unit_prop (m.core.name.core, k)) m.core.body
 
 
+(* The unit `found` with the names and the status of `mu`, which is the same
+unit in another module.  A definition can also be the same as the name of an
+assumption or theorem: an instance makes such definitions. *)
+let named_as mu found =
+    match mu.core, found.core with
+    | Definition (df, wd, vis, ex), _ ->
+        let df = match df.core, hyps_of_modunit found with
+            | Operator (nm, _),
+              {core = Defn ({core = Operator (_, e)}, _, _, _)} :: _ ->
+                Operator (nm, e) @@ df
+            | Bpragma (nm, _, l),
+              {core = Defn ({core = Bpragma (_, e, _)}, _, _, _)} :: _ ->
+                Bpragma (nm, e, l) @@ df
+            | Recursive _, _ -> df
+            | _ -> Errors.bug ~at:mu "Module.Elab.named_as" in
+        Definition (df, wd, vis, ex) @@ mu
+    | Axiom (nm, _), Axiom (_, e) -> Axiom (nm, e) @@ mu
+    | Theorem (nm, _, _, _, _, _),
+      Theorem (_, sq, naxs, prf, prf_orig, summ) ->
+        Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu
+    | (Constants _ | Variables _ | Recursives _), _ -> mu
+    | _ -> Errors.bug ~at:mu "Module.Elab.named_as"
+
+
 (* `EXTENDS ex` in a module with the context `cx`: the context gets the units
 of `ex` that it does not contain yet, and `emit` is called with these units;
 the names that `ex` exports get the meanings that they have in `ex`.  Nothing
@@ -1403,9 +1435,12 @@ let extend ~at ~emit ~outside known cx (ex : mule) =
                 if position >= outside || List.mem_assoc position known.imports
                 then known
                 else
-                    let (_, mu) = extended_unit sub ~into mu in
-                    let (_, mu) =
-                        M_subst.app_modunit (shift (outside - into)) mu in
+                    (* As the context has it: `mu` can refer to a unit that
+                    this module gets now, although the context has another
+                    one with the same text. *)
+                    let (_, mu) = extended_unit (shift (outside - position))
+                        ~into:outside
+                        (named_as mu (IntMap.find position known.contents)) in
                     { known with imports = (position, mu) :: known.imports } in
             let present known position =
                 present (import known position) position in
@@ -1508,7 +1543,8 @@ type source = Written | Instantiated
 
 let rec normalize mcx cx m =
     let known = { names = M_scope.empty ; modules = M_scope.empty ;
-                  units = M_scope.Units.empty ; imports = [] ;
+                  units = M_scope.Units.empty ;
+                  contents = IntMap.empty ; imports = [] ;
                   assumptions = [] ;
                   locals = StringMap.empty } in
     let (m, summ) = Expr.Levels.releasing_contexts (fun () ->
