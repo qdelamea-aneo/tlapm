@@ -1330,9 +1330,8 @@ and convert_if_then_else (apply : Xml.op_appl_node) : Expr.T.expr = (
 (** Conversion of expression CASE p1 -> e1 [] p2 -> e2 [] ... [] OTHER -> e.
     Operands are given as a list of (predicate, expression) pairs, with the
     optional final OTHER node having its predicate represented as a string
-    with value "$Other"; this will likely be changed on the SANY side in the
-    future, as it's equivalent in representation to the plausible syntax
-    CASE "$Other" -> expr.
+    with value "$Other". Unlike the string that is written in
+    CASE "$Other" -> expr, it has no location.
 *)
 and convert_case (apply : Xml.op_appl_node) : Expr.T.expr = (
   match apply.bound_symbols, apply.operands with
@@ -1341,7 +1340,7 @@ and convert_case (apply : Xml.op_appl_node) : Expr.T.expr = (
       let mk_case ((predicate, expr) : Xml.expression * Xml.expression) : (Expr.T.expr * Expr.T.expr) =
         (convert_expression predicate, convert_expression expr)
       in match split_last_ls apply.node cases with
-      | prefix, (StringNode {value = "$Other"}, other) -> Case (List.map mk_case prefix, Some (convert_expression other))
+      | prefix, (StringNode {value = "$Other"; node = {location = None; _}}, other) -> Case (List.map mk_case prefix, Some (convert_expression other))
       | _ -> Case (List.map mk_case cases, None)
     )
   | _ -> conversion_failure "Invalid bound symbols or operands to CASE" apply.node.location
