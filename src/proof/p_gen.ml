@@ -97,10 +97,16 @@ let set_expr vis f cx =
         in Deque.cons h (doit (k + 1) hs)
   in
   let cx = Deque.rev (doit 1 (Deque.rev cx)) in
-    if !succ then cx else begin
-      Util.eprintf ~at:f "This expression does not appear in the context and cannot be hidden.\n" ;
-      failwith "proof.Gen.set_expr"
-    end
+    if !succ then cx else match f.core with
+      | Ix _ | Apply ({core = Ix _}, _) ->
+          Errors.warn ~at:f
+            "HIDE does nothing here: this is not the name of a known fact.  \
+             The name of an assumption of an instantiated module is only a \
+             definition." ;
+          cx
+      | _ ->
+          Util.eprintf ~at:f "This expression does not appear in the context and cannot be hidden.\n" ;
+          failwith "proof.Gen.set_expr"
 
 let obligate sq kind =
   incr Stats.total;
