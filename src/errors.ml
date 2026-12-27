@@ -32,7 +32,7 @@ let quiet = ref false
 let quietly f =
     let before = !quiet in
     quiet := true;
-    Fun.protect ~finally:(fun () -> quiet := before) f
+    Timeout.protect ~finally:(fun () -> quiet := before) f
 
 
 let warn ?at fmt =

@@ -752,7 +752,7 @@ let gen_smt_solve ?(rlimit=None) suffix exec desc fmt_expr meth ob org_ob f res_
     let w = Errors.get_warnings () in
     Schedule.Immediate (res_cont w (Method.NotTried msg) None)
   | Util.Internal_timeout as e ->
-     !cleanup ();
+     Timeout.uninterrupted !cleanup;
      raise e;
   | e ->
     let backtrace = Printexc.get_backtrace () in
@@ -1741,7 +1741,8 @@ let really_ship ob org_ob meth fpout thyout record =
         Types.proof = proof;
         Types.results = [res];
       } in
-      save_result fpout thyout record r
+      (* The files must not contain half a result. *)
+      Timeout.uninterrupted (fun () -> save_result fpout thyout record r)
     in
     prove_with ob org_ob meth save
   end

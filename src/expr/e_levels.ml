@@ -174,7 +174,7 @@ let releasing_contexts f =
     let empty_caches () =
         List.iter (fun entry -> entry := ELCache_empty) !filled_caches;
         filled_caches := [] in
-    Fun.protect ~finally:empty_caches f
+    Timeout.protect ~finally:empty_caches f
 
 (* The TLAPM parser accepts expressions that SANY rejects, such as `F'` for a
 temporal formula `F`. *)

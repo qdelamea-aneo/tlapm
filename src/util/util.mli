@@ -99,7 +99,7 @@ val add_hook: (unit -> unit) ref -> ('a -> unit) -> 'a -> unit
 
 exception Internal_timeout
 (** exception raised by the timer interrupt handler to prevent looping within
-    PM code. *)
+    PM code, see [Timeout]. *)
 
 val run_with_timeout: float -> ('a -> 'b) -> 'a -> 'b option
 (** [run_with_timeout tmo f x]
