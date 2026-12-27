@@ -129,19 +129,45 @@ let assumed_facts offset sq =
   scan offset sq.context ;
   List (Refs, !exprs)
 
+(* The definition of the name of a theorem that `f` cites, with the arguments of
+   the instance, and the fact after this definition, both in the context of
+   `f`. *)
+let cited_theorem cx f =
+  let theorem n args =
+    let hyp n = Deque.nth ~backwards:true cx (n - 1) in
+    match (if n > 1 then hyp n, hyp (n - 1) else None, None) with
+    | Some df, Some {core = Fact (e, _, tm)}
+        when has df Props.conditional
+          || has df Props.argument_levels && e.core = Ix 1 ->
+        Some (df, args, app_expr (shift (n - 1)) e, tm)
+    | _ -> None in
+  match f.core with
+  | Ix n -> theorem n []
+  | Apply ({core = Ix n}, args) -> theorem n args
+  | _ -> None
+
 (* What the citation of `f` means. The name of a theorem of an instantiated
    module stands for the statement of the theorem, but what is known, and
    cited, is the fact after its definition: the statement under the
    assumptions of the instantiated module. *)
-let cited_fact cx f = match f.core with
-  | Ix n when n > 1 ->
-      let hyp n = Deque.nth ~backwards:true cx (n - 1) in
-      begin match hyp n, hyp (n - 1) with
-      | Some df, Some {core = Fact (e, _, _)} when has df Props.conditional ->
-          (app_expr (shift (n - 1)) e).core @@ f
-      | _ -> f
-      end
+let cited_fact cx f = match cited_theorem cx f with
+  | Some (df, args, e, _) when has df Props.conditional ->
+      normalize e args @@ f
   | _ -> f
+
+(* The time of the fact that `f` cites, if `f` is a theorem of an instance with
+   parameters: the fact in the context is a `LAMBDA`, and `cited_fact cx f` is
+   what it says of these arguments. It holds only for arguments of these
+   levels: a theorem about a constant says nothing about a variable. *)
+let fact_for_arguments cx f = match cited_theorem cx f with
+  | Some (df, (_ :: _ as args), _, tm) ->
+      let levels = Option.default [] (query df Props.argument_levels) in
+      let allowed level arg =
+        Expr.Levels.get_level (Expr.Levels.recompute_level cx arg) <= level in
+      if List.length levels = List.length args
+          && List.for_all2 allowed levels args
+      then Some tm else None
+  | _ -> None
 
 (* The time of the cited fact `Ix n`, in a scope whose time is `time_flag`.
 
@@ -335,7 +361,14 @@ and gen_step (sq, inits, time_flag) stp =
         (sq, stp :: inits, time_flag)
     | Use ({defs = []; facts = [name]}, _) ->
         let f = cited_fact sq.context name in
-        let fob = obligate ({sq with active = f} @@ stp) Ob_support in
+        let known = fact_for_arguments sq.context name in
+        let support = match known with
+          | None -> {sq with active = f}
+          | Some tm ->
+              { context = Deque.snoc sq.context
+                  (Expr.Provenance.mark_derived (Fact (f, Hidden, tm) @@ f)) ;
+                active = app_expr (shift 1) f } in
+        let fob = obligate (support @@ stp) Ob_support in
         (* since we might be in a Now scope but the fact from an earlier Always
          * scope, we must search for it in the context and take the right scope.
          * The time_flag fallbacks are formulas proved in this scope, so they
@@ -349,10 +382,11 @@ and gen_step (sq, inits, time_flag) stp =
          *   <1>1. [](x = x)  BY PTL
          *   <1> QED  BY <1>1
          *)
-        let tm = match name.core with
-        | Ix n ->
+        let tm = match name.core, known with
+        | Ix n, _ ->
             assert (n <= Deque.size sq.context && n > 0);
             cited_time sq.context n time_flag
+        | _, Some tm -> tm
         | _ -> time_flag (* the rest are expressions which get the current scope *) in
         let stp = assign stp Props.obs [fob] in
         (* A cited fact is proved from the context (obligation `fob`), so

@@ -159,13 +159,26 @@ nothing in it are equal.  If they are equal, the result contains the
 definitions to expand to see it. *)
 let same_meaning cx e f =
     let expanded = ref IntSet.empty in
+    let body n =
+        match Deque.nth ~backwards:true cx (n - 1) with
+        | Some {core = Defn ({core = Operator (_, e)}, _, _, _)} ->
+            Some (app_expr (shift n) e)
+        | _ -> None in
     let rec expand e =
         match e.core with
         | Ix n ->
-            begin match Deque.nth ~backwards:true cx (n - 1) with
-            | Some {core = Defn ({core = Operator (_, e)}, _, _, _)} ->
+            begin match body n with
+            | Some op ->
                 expanded := IntSet.add n !expanded ;
-                expand (app_expr (shift n) e)
+                expand op
+            | None -> e
+            end
+        | Apply ({core = Ix n}, args) ->
+            begin match body n with
+            | Some ({core = Lambda (vs, _)} as op)
+              when List.length vs = List.length args ->
+                expanded := IntSet.add n !expanded ;
+                expand (normalize op args @@ e)
             | _ -> e
             end
         | _ -> e in
@@ -208,14 +221,23 @@ let with_known_hypotheses scope cx (us : usable) =
         | Some ({core = Fact (e, _, _)}, context) ->
             e :: hypotheses (app_sequent (shift (-1)) { sq with context })
         | _ -> [] in
-    let of_fact fact =
-        match fact.core with
-        | Ix n when n > 1 ->
-            begin match Deque.nth ~backwards:true cx (n - 2) with
-            | Some {core = Fact ({core = Sequent sq}, _, _)} ->
-                hypotheses (app_sequent (shift (n - 1)) sq)
+    let of_theorem n args =
+        match Deque.nth ~backwards:true cx (n - 2) with
+        | Some {core = Fact (e, _, _)} ->
+            let e = app_expr (shift (n - 1)) e in
+            let e = match e.core with
+                | Lambda (vs, _) when List.length vs = List.length args ->
+                    normalize e args
+                | _ -> e.core in
+            begin match e with
+            | Sequent sq -> hypotheses sq
             | _ -> []
             end
+        | _ -> [] in
+    let of_fact fact =
+        match fact.core with
+        | Ix n when n > 1 -> of_theorem n []
+        | Apply ({core = Ix n}, args) when n > 1 -> of_theorem n args
         | _ -> [] in
     List.fold_left (fun (us : usable) e ->
         match known_assumption scope cx e with
@@ -575,6 +597,38 @@ let check_substitution_levels
         | _ -> ()) body
 
 
+(* The highest level that the arguments of the instance `inst` with parameters
+can have so that `check_substitution_levels` allows the substitution, for each
+parameter.  The instance `I(a) == INSTANCE M WITH c <- a` exists for an
+argument of any level, see `instantiate`, but the theorems of M hold only for
+these arguments. *)
+let argument_levels
+        (inst: Expr.T.instance wrapped)
+        cx body subst =
+    let niargs = List.length inst.core.inst_args in
+    let first = Deque.size cx - niargs in
+    let allowed position kind =
+        let cx = Deque.alter cx position (fun h -> match h.core with
+            | Fresh (nm, shp, _, dom) -> Fresh (nm, shp, kind, dom) @@ h
+            | _ -> Errors.bug ~at:inst "Module.Elab.argument_levels") in
+        let at_most max_level nm =
+            let e = HintMap.find nm subst in
+            match Expr.Levels.recompute_level cx e with
+            | e -> Expr.Levels.get_level e <= max_level
+            | exception Failure _ -> false in
+        List.for_all (fun mu -> match mu.core with
+            | Constants cs -> List.for_all (fun (nm, _) -> at_most 0 nm) cs
+            | Variables vs -> List.for_all (at_most 1) vs
+            | _ -> true) body in
+    if niargs = 0 then []
+    else if is_constant_module cx body then List.init niargs (fun _ -> 3)
+    else List.init niargs (fun k ->
+        if allowed (first + k) Temporal then 3
+        else if allowed (first + k) Action then 2
+        else if allowed (first + k) State then 1
+        else 0)
+
+
 let remove_pf mu =
     (* Erase proofs from module `mu`. *)
     match mu.core with
@@ -780,7 +834,8 @@ let lambdify e inst niargs =
     end
 
 
-let rec localize body body_len iname niargs iargs not_complained inst local =
+(* `levels` are the `argument_levels` of the instance. *)
+let rec localize body body_len iname niargs iargs levels inst local =
     (* An assumption or a theorem of a LOCAL instance within the instantiated
     module is not visible here, like a LOCAL definition. *)
     let unit_name mu nm = if has mu M_scope.local_prop then salt nm else nm in
@@ -801,7 +856,7 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
           let ex = if ex = Local then Local else local in
           let mu = Definition (Operator (nm, e) @@ df, wd, vis, ex) @@ mu in
           localize (mu :: body) (body_len + 1) iname niargs iargs
-            not_complained inst local mus
+            levels inst local mus
       | Definition ({core = Bpragma (nm, e, meth)} as df, wd, vis, ex) ->
           (* This case is almost excaclty a duplicate of the previous one *)
           let nm = if ex = Local then salt nm else nm in
@@ -815,22 +870,14 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
             Definition (Bpragma (nm, e, meth) @@ df, wd, vis, ex) @@ mu
           in
           localize (mu :: body) (body_len + 1) iname niargs iargs
-            not_complained inst local mus
+            levels inst local mus
       | Axiom (nm, e) ->
           let nm = Option.map (fun nm -> tweak iname (unit_name mu nm)) nm in
           let e = app_expr (resub_for body_len niargs iargs inst) e in
-          if niargs > 0 && !not_complained then begin
-            Errors.warn ~at:inst
-              "%s\n%s@\n(%s)"
-              "Instancing produces parametric axioms."
-              "Such axioms will be forcibly hidden and cannot be cited."
-              "This warning appears at-most once per INSTANCE declaration.";
-            not_complained := false;
-          end;
           let e = lambdify e inst niargs in
           let mu = localized (Axiom (nm, e) @@ mu) in
           localize (mu :: body) (body_len + hyp_size mu) iname niargs iargs
-            not_complained inst local mus
+            levels inst local mus
       | Theorem (nm, sq, naxs, prf, prf_orig, summ) ->
           let nm = Option.map (fun nm -> tweak iname (unit_name mu nm)) nm in
           let e = exprify_sequent sq @@ mu in
@@ -842,14 +889,6 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
              `normalize` computes them again in this module when it
              anonymizes the theorem (`Expr.Temporal_props.unset_time`). *)
           let e = Expr.Temporal_props.unset_time e in
-          if niargs > 0 && !not_complained then begin
-            Util.eprintf ~at:inst ~prefix:"Warning: "
-              "%s@\n%s@\n(%s)"
-              "Instancing produces parametric theorems."
-              "Such theorems will be forcibly hidden and cannot be cited."
-              "This warning appears at-most once per INSTANCE declaration.";
-            not_complained := false;
-          end;
           let e = lambdify e inst niargs in
           let sq =
             match e.core with
@@ -861,19 +900,24 @@ let rec localize body body_len iname niargs iargs not_complained inst local =
           let prf = Omitted (Elsewhere (Util.get_locus mu)) @@ mu in
           let mu = localized
               (Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu) in
+          (* the parameters of an instance within the instantiated module
+             come after those of this one *)
+          let inner =
+            Option.default [] (query mu Proof.T.Props.argument_levels) in
+          let mu = assign mu Proof.T.Props.argument_levels (levels @ inner) in
           localize (mu :: body) (body_len + hyp_size mu) iname niargs iargs
-            not_complained inst local mus
+            levels inst local mus
       | Mutate (`Hide, _) ->
-          localize body body_len iname niargs iargs not_complained inst local
+          localize body body_len iname niargs iargs levels inst local
             mus
       | Mutate (`Use _, us) ->
           let (_, mus) =
             M_subst.app_modunits (shift (- (List.length us.Proof.T.facts))) mus
           in
-          localize body body_len iname niargs iargs not_complained inst local
+          localize body body_len iname niargs iargs levels inst local
             mus
       | Submod _ ->
-          localize body body_len iname niargs iargs not_complained inst local
+          localize body body_len iname niargs iargs levels inst local
             mus
       | Constants _
       | Recursives _
@@ -1010,6 +1054,7 @@ let instantiate
     let subst = anonymize_substitution anon cx subst in
     let body = instantiated_body instance scope cx tla_module subst in
     check_substitution_levels instance cx body subst;
+    let levels = argument_levels instance cx body subst in
     (* lambdify `ENABLED` and `\cdot` *)
     let body = lambdify_enabled_cdot cx body in
     begin match instantiated_actplus cx body with
@@ -1030,9 +1075,7 @@ let instantiate
     let niargs = List.length inst.core.inst_args in
     let iargs = List.init niargs (fun k ->
         assign (Ix (niargs - k) @@ inst) Expr.Deref.instance_argument ()) in
-    let not_complained = ref true in
-    let body = localize [] 0 iname niargs iargs not_complained inst local body
-    in
+    let body = localize [] 0 iname niargs iargs levels inst local body in
     let holds units e =
         let hyps = Stdlib.List.concat_map hyps_of_modunit (List.rev units) in
         known_assumption scope (Deque.append_list cx hyps) e <> None in
@@ -1085,6 +1128,7 @@ let anon = object (self : 'self)
                 let (_, mus) = M_subst.app_modunits (shift (-1)) mus in
                 begin match M_t.hyps_of_modunit mu with
                 | {core = Defn (df, _, _, _)} :: _ ->
+                    let df = remove df Proof.T.Props.argument_levels in
                     make_defs (df :: sofar) mus
                 | _ -> Errors.bug ~at:mu "Module.Elab.anon#defns"
                 end

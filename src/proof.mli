@@ -66,6 +66,10 @@ module T : sig
     assumptions that this definition lacks: those of the modules that
     have been instantiated. *)
     val conditional : unit pfuncs
+    (** On the definition of the name of a theorem of an instance with
+    parameters: the highest level that each argument can have. The theorem
+    holds only for such arguments. *)
+    val argument_levels : int list pfuncs
   end
   val string_of_stepno: ?anonid:bool -> stepno -> string
   val get_qed_proof: qed_step_ Property.wrapped -> proof
