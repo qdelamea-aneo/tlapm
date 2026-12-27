@@ -553,6 +553,9 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
       let m = convert_module_node submod in
       m.core.important <- true;
       [Submod m |> attach_props submod.node]
+    (* The assumptions of the modules that are extended are listed too:
+       TLAPM copies them itself. *)
+    | AssumeNode assume when not (is_own_unit mule assume.node) -> []
     | AssumeNode assume -> [convert_assume_node assume]
     | OpDeclNode op_decl_node -> Option.to_list (convert_op_decl_node op_decl_node mule)
     (* The copies that an INSTANCE makes: TLAPM makes them itself. *)
