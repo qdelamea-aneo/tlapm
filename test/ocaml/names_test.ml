@@ -11,7 +11,9 @@ Each module contains unnamed theorems `name = value` for the names that are
 visible in it, with the proof `BY DEF` of all visible names. The family is
 elaborated, and in every elaborated module, also in the copies that `EXTENDS`
 makes, the two sides of these theorems must have the same value when all
-definitions are expanded. No prover is used.
+definitions are expanded. A theorem `name # value` says that a constant in the
+value of the name is not the one that is visible; it is checked only in its own
+module. No prover is used.
 
 The families are legal TLA+. (SANY accepts them, at most with warnings; it
 rejects a few because it does not always find a submodule of a module that is
@@ -101,12 +103,16 @@ let rec show = function
     | Eqn (a, b) -> "(" ^ show a ^ " = " ^ show b ^ ")"
     | Par _ -> failwith "a parameter is left"
 
-(* Whether the constants of the term have their names in the module. *)
-let rec nameable m = function
-    | Const (c, k) -> SM.find_opt c m.consts = Some k
-    | Tup ts -> List.for_all (nameable m) ts
-    | Eqn (a, b) -> nameable m a && nameable m b
+let rec for_all_consts f = function
+    | Const (c, k) -> f c k
+    | Tup ts -> List.for_all (for_all_consts f) ts
+    | Eqn (a, b) -> for_all_consts f a && for_all_consts f b
     | Number _ | Par _ -> true
+
+let rec size = function
+    | Number _ | Const _ | Par _ -> 1
+    | Tup ts -> List.fold_left (fun n t -> n + size t) 1 ts
+    | Eqn (a, b) -> 1 + size a + size b
 
 let names = ["D" ; "E" ; "F" ; "G" ; "H" ; "P" ; "Q" ; "R"]
 let instance_names = ["I" ; "J" ; "K"]
@@ -135,7 +141,10 @@ let rec ancestors m =
 parameters and `LET` definitions in scope. *)
 let rec reference s m extra depth =
     let consts = List.map (fun c -> `Const c) (SM.bindings m.consts) in
-    let entities = List.map (fun (_, e) -> `Entity e) (SM.bindings m.ctx) in
+    (* only small values, because the size grows exponentially otherwise *)
+    let entities = List.filter_map (fun (_, e) ->
+        if size e.term < 50 then Some (`Entity e) else None)
+        (SM.bindings m.ctx) in
     let extras = List.map (fun x -> `Extra x) extra in
     let all = consts @ entities @ entities @ extras @ extras in
     if all = [] || depth > 1 then number s
@@ -216,7 +225,9 @@ let extend m x =
     end ;
     !legal
 
-(* Theorems `name = value` for the visible names. *)
+(* Theorems `name = value` for the visible names.  If the value contains a
+constant whose name means another one in the module, then `name # value`; no
+prover can prove it. *)
 let checks s m =
     let visible = List.map snd (SM.bindings m.ctx) in
     let proof =
@@ -229,8 +240,14 @@ let checks s m =
     List.iteri (fun k e ->
         if k < 12 then begin
             let (text, value) = use s m e [] 1 in
-            if nameable m value then
-                emit m "THEOREM %s = %s %s" text (show value) proof
+            let theorem relation =
+                emit m "THEOREM %s %s %s %s" text relation (show value) proof in
+            if for_all_consts (fun c k -> SM.find_opt c m.consts = Some k)
+                value
+            then theorem "="
+            else if not s.provers
+                && for_all_consts (fun c _ -> SM.mem c m.consts) value
+            then theorem "#"
         end) shuffled
 
 let rec modul s ?parent ~mods name units =
@@ -466,22 +483,30 @@ let rec show_value = function
 
 let wrong fmt = Printf.ksprintf failwith fmt
 
-(* The number of theorems `l = r` without assumptions in the module, whose
-context is `cx`, and in its submodules; their two sides must be equal. *)
+(* The number of theorems `l = r` and `l # r` without assumptions in the
+module, whose context is `cx`, and in its submodules; the two sides must be
+equal, or different.  An instance can make different constants equal, so `#`
+is checked only where it is written: a copy has no proof. *)
 let rec check_module cx (m : Module.T.mule) =
     let check (cx, count) mu =
         let count = match mu.core with
             | Module.T.Theorem (None,
                     {context ; active = {core = Apply (
-                        {core = Internal Builtin.Eq}, [l ; r])}},
-                    _, _, _, _) when Deque.null context ->
+                        {core = Internal (Builtin.Eq | Builtin.Neq as op)},
+                        [l ; r])}},
+                    _, prf, _, _) when Deque.null context ->
+                let is_copy = match prf.core with
+                    | Proof.T.Omitted _ -> true
+                    | _ -> false in
                 begin match eval cx [] l, eval cx [] r with
                 | v, w ->
-                    if not (equal v w) then
-                        wrong "module %s, %s: the name means %s and not %s"
+                    if op = Builtin.Neq && is_copy then count
+                    else if equal v w <> (op = Builtin.Eq) then
+                        wrong "module %s, %s: the name means %s, and the \
+                               value is %s"
                             m.core.name.core (Util.location ~cap:false mu)
-                            (show_value v) (show_value w) ;
-                    count + 1
+                            (show_value v) (show_value w)
+                    else count + 1
                 | exception Unknown what ->
                     wrong "module %s, %s: %s" m.core.name.core
                         (Util.location ~cap:false mu) what
@@ -544,7 +569,7 @@ let () =
     end else begin
         let checked = ref 0 and failed = ref 0 and refused = ref 0 in
         for k = seed to seed + count - 1 do
-            match run k with
+            match Errors.quietly (fun () -> run k) with
             | n -> checked := !checked + n
             | exception Refused -> incr refused
             | exception Failure msg ->
