@@ -35,7 +35,7 @@ Not supported, with an error or a failed obligation:
 - Modules that instantiate each other in a circle.
 - `ENABLED` of an instantiated module with the SMT backend. Use `ExpandENABLED` or PTL.
 - `NEW x` in the scope of another `NEW x`. SANY only warns, and `x` means the first one.
-- With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a definition, constant or theorem which cannot be named there ("... is not visible here").
+- With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a name which cannot be used there: a `LOCAL` definition of another module, or a theorem name used as a formula in an instantiated module ("... is not visible here", "... cannot be named here").
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
 
