@@ -145,6 +145,17 @@ let checksum f =
 let pp_print_csum ff (j, k) =
   Format.fprintf ff "<%d-%d>" j k
 
+let unary before number after =
+  match int_of_string_opt number with
+  | Some n when 0 <= n && n <= 100_000 ->
+      let buffer = Buffer.create 256 in
+      let add n s = for _ = 1 to n do Buffer.add_string buffer s done in
+      add n before; add 1 "0"; add n after;
+      Buffer.contents buffer
+  | _ ->
+      failwith (Printf.sprintf
+        "The number %s is too large for this back-end" number)
+
 let plural ?(ending="s") count s =
   if count <> 1 then s ^ ending else s
 

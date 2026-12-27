@@ -75,6 +75,10 @@ val pp_print_csum: Format.formatter -> csum -> unit
 (** {3 Text wrangling} *)
 
 val plural: ?ending:string -> int -> string -> string
+val unary: string -> string -> string -> string
+(** [unary before number after] is [number] in unary notation: ["0"] with
+    [before] and [after] around it as many times as the number says.
+    @raise Failure if the number is large. *)
 val line_wrap: ?cols:int -> string -> string
 
 (** {3 Misc} *)
