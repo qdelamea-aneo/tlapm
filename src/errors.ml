@@ -26,10 +26,19 @@ let warnbuf = Buffer.create 80;;
 Buffer.add_char warnbuf '\n'
 
 
+let quiet = ref false
+
+
+let quietly f =
+    let before = !quiet in
+    quiet := true;
+    Fun.protect ~finally:(fun () -> quiet := before) f
+
+
 let warn ?at fmt =
-    let k s =
+    let k s = if not !quiet then begin
         Printf.eprintf "%s%s\n%!" (loc_to_string at) s;
-        Printf.bprintf warnbuf "\\* %s\n" s in
+        Printf.bprintf warnbuf "\\* %s\n" s end in
     Format.ksprintf k fmt
 
 

@@ -301,13 +301,18 @@ and unit s m =
         begin match fresh_name s m names with
         | None -> ()
         | Some n ->
-            let param = if chance s 0.3
-                then fresh_name s m (List.filter (( <> ) n) names) else None in
-            let (params, extra, head) = match param with
-                | Some p ->
-                    let k = fresh s in
-                    ([k], [(p, Par k)], Printf.sprintf "%s(%s)" n p)
-                | None -> ([], [], n) in
+            let rec parameters count used =
+                match fresh_name s m
+                    (List.filter (fun p -> not (List.mem p used)) names) with
+                | Some p when count > 0 ->
+                    (p, fresh s) :: parameters (count - 1) (p :: used)
+                | _ -> [] in
+            let parameters =
+                parameters (if chance s 0.4 then 1 + below s 2 else 0) [n] in
+            let params = List.map snd parameters in
+            let extra = List.map (fun (p, k) -> (p, Par k)) parameters in
+            let head = if parameters = [] then n else Printf.sprintf "%s(%s)"
+                n (String.concat ", " (List.map fst parameters)) in
             let (text, value) = expression s m extra in
             emit m "%s%s == %s" prefix head text ;
             define m ~local
