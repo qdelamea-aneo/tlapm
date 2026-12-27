@@ -1747,6 +1747,18 @@ let really_ship ob org_ob meth fpout thyout record =
   end
 
 
+let without_hidden_assumptions ob =
+  let hidden_true h = match h.core with
+    | Fact (_, Hidden, tm) ->
+        Fact (noprops (Internal Builtin.TRUE), Hidden, tm) @@ h
+    | Fresh (nm, shp, kind, Bounded (_, Hidden)) ->
+        Fresh (nm, shp, kind, Unbounded) @@ h
+    | _ -> h in
+  let sq = ob.obl.core in
+  let context = Deque.map (fun _ h -> hidden_true h) sq.context in
+  {ob with obl = {sq with context} @@ ob.obl}
+
+
 let add_expr_level ob =
     let e = noprops (Expr.T.Sequent ob.obl.core) in
     let cx = Deque.empty in
@@ -1787,17 +1799,16 @@ let prepare_obligation_with_effects ob fpout thyout record print =
           - auto-expanding definitions for sound `ENABLED`, `\cdot` expansion
           - replacing `ENABLED` and `\cdot` with rigid quantification
       The fingerprints include both the assertion and `BY` statement
-      proof directives. What they tell about a hidden definition is computed
-      after the expansion of definitions and the normalization.
+      proof directives.
       *)
   if autouse then begin
     let (p1, expand_success) =
       normalize_expand (add_expr_level ob) fpout thyout record rewriting in
-    let fp_ob = Fingerprints.write_fingerprint ~normalize p1 in
+    let fp_ob = Fingerprints.write_fingerprint p1 in
     (lazy fp_ob, lazy (fp_ob, expand_success), meths)
   end else begin
     let const_fp_ob =
-      lazy (Fingerprints.write_fingerprint ~normalize (add_expr_level ob)) in
+      lazy (Fingerprints.write_fingerprint (add_expr_level ob)) in
     let p = lazy (
       normalize_expand (Lazy.force const_fp_ob) fpout thyout record rewriting)
     in
@@ -1838,6 +1849,7 @@ let ship ob fpout thyout record =
       end else begin
         let (p1, expand_success) = Lazy.force p in
         let normalize_expand_ob = lazy p1 in
+        let without_hidden = lazy (without_hidden_assumptions p1) in
         tquant_debug p1;
         (* Note: triviality check must be done after expanding definitions *)
         let trivial_ob =
@@ -1884,13 +1896,13 @@ let ship ob fpout thyout record =
               * action frontend by default *)
              | Method.LS4 _ ->
                  lazy (Pltl.process_obligation
-                           (Lazy.force normalize_expand_ob))
+                           (Lazy.force without_hidden))
              (* The rules for temporal quantifiers inspect the obligation
               * as it is after `expand_defs` and `Expr.Elab.normalize` *)
              | Method.Tquant _ -> normalize_expand_ob
              | _ ->
                  lazy (Action.process_obligation
-                           (Lazy.force normalize_expand_ob))
+                           (Lazy.force without_hidden))
            in
            let tmo = !Params.backend_timeout *. !Params.timeout_stretch in
            print_obl_and_msg

@@ -564,8 +564,7 @@ end = struct
               (match o.fingerprint with
                 | None ->
                     let fingerprint =
-                      Tlapm_lib.Backend.Fingerprints
-                      .fingerprint_ignoring_levels o
+                      Tlapm_lib.Backend.Fingerprints.fingerprint o
                     in
                     { o with fingerprint = Some fingerprint }
                 | Some _ -> o)
@@ -855,3 +854,53 @@ let%test_unit "check if parsing works with nested local instances." =
          ~loader_paths:[])
   in
   ()
+
+let%test_unit "the state of a proof is kept if what it depends on is." =
+  let parse body goal prev =
+    let content =
+      Printf.sprintf
+        {|
+          ---- MODULE test_kept_state ----
+          D == %s
+          THEOREM %s
+            OBVIOUS
+          ====
+        |}
+        body goal
+    in
+    Parser.module_of_string ~content ~filename:"test_kept_state.tla"
+      ~loader_paths:[]
+    |> Result.get_ok |> of_module ?prev |> Option.get
+  in
+  let statuses ps =
+    let obs = fold (fun acc ps -> fold_obs (Fun.flip List.cons) acc ps) [] in
+    List.map Obl.status (obs (Some ps))
+  in
+  let proved ps =
+    fold (fun acc ps -> fold_obs (fun acc o -> o :: acc) acc ps) [] (Some ps)
+    |> List.fold_left
+         (fun ps o ->
+           let result =
+             Prover.Toolbox.Obligation.
+               {
+                 id = 1;
+                 loc = Obl.loc o;
+                 status = Proved;
+                 fp = None;
+                 prover = Some "smt";
+                 meth = None;
+                 reason = None;
+                 already = None;
+                 obl = None;
+               }
+           in
+           with_prover_result ps 1 result)
+         (Some ps)
+    |> Option.get
+  in
+  let v1 = proved (parse "1" "D = D" None) in
+  assert (statuses v1 = [ Proof_status.Proved ]);
+  assert (statuses (parse "1 " "D  = D" (Some v1)) = [ Proof_status.Proved ]);
+  (* D is hidden *)
+  assert (statuses (parse "2" "D = D" (Some v1)) = [ Proof_status.Pending ]);
+  assert (statuses (parse "1" "D # D" (Some v1)) = [ Proof_status.Pending ])

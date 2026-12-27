@@ -327,11 +327,8 @@ let may_refer_to cx e pos =
     does not depend on that declaration: a definition cannot mention it,
     and a declared operator stands for the expressions that can be written
     where it is declared.
-    The body of the definition is not inspected: a result is
-    stored under a fingerprint of the obligation, which has the level of a
-    hidden definition but not its body. The fingerprint also tells the
-    order of the declarations and definitions that this function
-    compares (see `Backend.Fingerprints.fp_sequent`). *)
+    The body of the definition is not inspected, only its level: a proof
+    from a hidden definition relies on as little as possible of it. *)
     List.exists (fun p ->
         p = pos
         || match Deque.nth cx p with

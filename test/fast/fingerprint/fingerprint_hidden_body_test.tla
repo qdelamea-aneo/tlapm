@@ -1,7 +1,7 @@
 ---- MODULE fingerprint_hidden_body_test ----
-(* A step does not depend on the body of a definition that it does not name,
-if the bodies have the same level: the result for the theorem of M1 is used
-for that of M2.
+(* The body of a definition is a part of the fingerprint, also if a step does
+not name the definition: the result for the theorem of M1 is not used for
+that of M2, although D has the same level in both.
 *)
 
 EXTENDS TLAPS
@@ -23,5 +23,5 @@ OBVIOUS
 ====================================
 command: rm -rf .tlacache/${FILE}ps
 command: ${TLAPM} --toolbox 0 0 --threads 1 ${FILE}
-stderr: already:true
+nostderr: already:true
 stderr: All 2 obligations proved

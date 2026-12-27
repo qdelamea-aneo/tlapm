@@ -1,0 +1,12 @@
+---- MODULE temp ----
+EXTENDS TLAPS
+
+THEOREM L == ASSUME NEW STATE P, NEW VARIABLE w PROVE ENABLED (w' # P')
+OMITTED
+
+VARIABLE w
+D == w
+
+THEOREM ENABLED (w' # D')
+BY L, LevelComparison
+====

@@ -206,10 +206,10 @@ let fairness_op_to_int f =
   | Strong -> 1
 
 
-let rec time_to_string = function
+let time_to_string = function
   | Now -> "now"
   | Always -> "always"
-  | NotSet -> assert false
+  | NotSet -> "notset"
 
 
 let to_string fp = Digest.to_hex (Digest.string (Buffer.contents fp))
@@ -238,36 +238,24 @@ let bound_number = function
   | _ -> assert false
 
 
+let kind_to_string = function
+  | Constant -> "CONSTANT"
+  | State -> "STATE"
+  | Action -> "ACTION"
+  | Temporal -> "TEMPORAL"
+  | Unknown -> "Unknown"
+
+
 (* The kind of a declaration with a domain. *)
 let bounded_kind_to_string = function
   | Constant -> "CON"
-  | State -> "CONSTATE"
-  | Action -> "CONACTION"
-  | Temporal -> "CONTEMPORAL"
-  | Unknown -> "CONUNKNOWN"
+  | kind -> "CON" ^ kind_to_string kind
 
 
-let fp_bools buf bs =
-  List.iter (fun b -> Buffer.add_char buf (if b then '1' else '0')) bs
-
-
-(* When a definition is Leibniz in its arguments. *)
-let fp_leibniz_args buf (args: Expr.SubstOp.leibniz_args) =
-  Array.iter (function
-    | Expr.SubstOp.Never -> Buffer.add_char buf '0'
-    | If [] -> Buffer.add_char buf '1'
-    | If ps -> bprintf buf "{%s}"
-        (String.concat "," (List.map string_of_int ps))) args
-
-
-(* Where a definition evaluates its arguments. *)
-let fp_evaluation buf (positions: Expr.Evaluation.position list) =
-  List.iter (fun position ->
-    Buffer.add_char buf (match position with
-      | Expr.Evaluation.Bound -> 'b'
-      | Current -> 'c'
-      | Next -> 'n'
-      | Free -> 'f')) positions
+(* The number of arguments of an operator. *)
+let shape_to_string = function
+  | Shape_expr -> ""
+  | Shape_op n -> "/" ^ string_of_int n
 
 
 (* The pragmas of the module TLAPS are all defined as TRUE. *)
@@ -308,14 +296,13 @@ let rec fp_expr counthyp countvar stack buf e =
           bprintf bu "%a" (fp_expr counthyp countvar stack) e;
           bprintf buf "$Lam(";
           let vars = List.rev (Stack.popn stack n) in
-            List.iter
-              (fun v -> bprintf buf "%d." (match v with Identvari i,_ -> i
-                                             | Identvar _,_ -> 0
-                                             | _ -> assert false))
-              vars;
+            List.iter2
+              (fun v (_, shp) ->
+                bprintf buf "%d%s." (bound_number v) (shape_to_string shp))
+              vars vs;
             bprintf buf "%s)" (Buffer.contents bu);
     | Sequent sq ->
-        fp_sequent counthyp countvar stack buf sq
+        fp_sequent ~nested:true counthyp countvar stack buf sq
     | Apply (o, es) ->
         begin
           match o.core with
@@ -445,8 +432,8 @@ let rec fp_expr counthyp countvar stack buf e =
         bprintf buf "%S" s
     | Num (m, n) ->
         bprintf buf "$Num(%s,%s)" m n
-    | At _ ->
-        Buffer.add_string buf "$At"
+    | At except ->
+        Buffer.add_string buf (if except then "$At" else "$AtStep")
     | Parens (e, _) ->
         fp_expr counthyp countvar stack buf e
     | Bang _ ->
@@ -458,42 +445,58 @@ let rec fp_expr counthyp countvar stack buf e =
     | FcnTuply _ -> assert false
 
 
-(* With `hidden`, the bodies of the hidden definitions of `sq` are not written.
-   Instead, for each of these definitions that is used, its number and its
-   position in the context are added to `hidden`. *)
-and fp_sequent ?hidden counthyp countvar stack buf sq =
+(* What the fingerprint tells about an obligation is the obligation itself, up
+   to the names of variables, of bound identifiers and of definitions: every
+   declaration and definition that it uses, directly or not, is written. So
+   two obligations with the same fingerprint are both valid, or none is,
+   whatever tlapm and the back-ends read of the obligation.
+
+   This includes the bodies of the hidden definitions. The back-ends do not
+   see them, but the obligation that they receive depends on them: on their
+   levels, on the parameters in which they are Leibniz, on the declarations to
+   which they can refer.
+
+   There are two exceptions. The declarations and definitions that are not
+   used are not written, except for the domains: they do not change the
+   meaning. The assumptions that are hidden in the context of the obligation
+   (not in a `nested` sequent) are not written: the obligation says more
+   without them, and they are removed before the front-ends (see
+   `Prep.without_hidden_assumptions`). *)
+and fp_sequent ~nested counthyp countvar stack buf sq =
   (* The counters are those of the enclosing sequent, if any: with counters of
      its own, a nested sequent would give to the identifiers that it uses first
      the numbers of other identifiers of the enclosing sequent. *)
-  let size = Deque.size sq.context in
   let rec spin stack cx = match Deque.front cx with
     | None ->
         bprintf buf "$Goal(%a)" (fp_expr counthyp countvar stack) sq.active
     | Some (h, cx) ->
          match h.core with
-          | Fresh (hint, _, kind, Unbounded)
-          ->
-              let kind_str = match kind with
-                | Constant -> "CONSTANT"
-                | State -> "STATE"
-                | Action -> "ACTION"
-                | Temporal -> "TEMPORAL"
-                | Unknown -> "Unknown" in
-              Stack.push stack (Identhyp (kind_str, hint.core), ref false);
+          | Fresh (hint, shp, kind, Unbounded) ->
+              let kind = kind_to_string kind in
+              Stack.push stack (Identhyp (kind, hint.core), ref false);
+              spin stack cx;
+              fp_decl buf (kind ^ hint.core ^ shape_to_string shp)
+                (Stack.pop stack)
+          | Fresh (hint, shp, kind, Bounded (e, vis)) ->
+              let kind = bounded_kind_to_string kind in
+              Stack.push stack (Identhyp (kind, hint.core), ref false);
               spin stack cx;
               let v = Stack.pop stack in
-              fp_decl buf (kind_str ^ hint.core) v
-          | Fresh (hint, _, kind, Bounded (_, Hidden)) ->
-              let kind_str = bounded_kind_to_string kind in
-              Stack.push stack (Identhyp (kind_str, hint.core), ref false);
+              fp_decl buf (kind ^ shape_to_string shp) v;
+              (* the assumption "x \in S" matters even if x is not used *)
+              if vis = Visible || nested then
+                bprintf buf "$%s(%s;%a)"
+                  (match vis with Visible -> "Dom" | Hidden -> "HiddenDom")
+                  (match v with
+                    | Identhypi i, _ -> string_of_int i
+                    | _ -> "_")
+                  (fp_expr counthyp countvar stack) e
+          | Defn ({core = Recursive (hint, shp)}, _, _, _) ->
+              Stack.push stack (Identhyp ("REC", hint.core), ref false);
               spin stack cx;
-              fp_decl buf kind_str (Stack.pop stack)
-          | Defn ({core = Recursive (hint, _)}, _, _, _)
-          ->  Stack.push stack (Identhyp ("CON", hint.core), ref false);
-              spin stack cx;
-              fp_decl buf "CON" (Stack.pop stack)
-          | Flex hint
-          ->  Stack.push stack (Identhyp ("VAR", hint.core), ref false);
+              fp_decl buf ("REC" ^ shape_to_string shp) (Stack.pop stack)
+          | Flex hint ->
+              Stack.push stack (Identhyp ("VAR", hint.core), ref false);
               spin stack cx;
               (* Where a variable is declared matters: an operator that
               is declared or defined after it may depend on it, one
@@ -507,78 +510,32 @@ and fp_sequent ?hidden counthyp countvar stack buf sq =
              bprintf buf "$BPragma(%s)" nm.core;
              let h = Defn (Operator (nm, e) @@ op, wd, Visible, ex) @@ h in
              spin stack (Deque.cons h cx)
-          | Defn ({core = Operator (hint, e)}, _, Hidden, _) ->
-             let position = size - Deque.size cx - 1 in
+          | Defn ({core = Bpragma (nm, _, _)}, _, _, _) ->
+             Stack.push stack (IdentBPragma nm.core, ref false);
+             spin stack cx;
+             ignore (Stack.pop stack)
+          | Defn ({core = Operator (hint, e)}, _, vis, _) ->
              Stack.push stack (Identhyp ("HYP", hint.core), ref false);
              spin stack cx;
-             let v,r = Stack.pop stack in
-             if !r then begin
-               let i = match v with Identhypi i -> i | _ -> assert false in
-               match hidden with
-               | Some used -> used := (i, position) :: !used
-               | None ->
-                   bprintf buf "$Hidden(%d;%a)" i
-                     (fp_expr counthyp countvar stack) e
+             (* The definitions before this one that its body uses are used,
+                too: they are still on the stack. *)
+             begin match Stack.pop stack with
+             | Identhypi i, _ ->
+                 bprintf buf "$%s(%d;%a)"
+                   (match vis with Visible -> "Def" | Hidden -> "HiddenDef") i
+                   (fp_expr counthyp countvar stack) e
+             | _ -> ()
              end
-          | Defn ({core = Bpragma (nm, _, _)}, _, Hidden, _) ->
-             Stack.push stack (IdentBPragma nm.core, ref false);
+          | Defn ({core = Instance _}, _, _, _) -> assert false
+          | Fact (e, vis, tm) ->
+             Stack.push stack (Identhyp ("FACT", ""), ref false);
              spin stack cx;
-             ignore (Stack.pop stack)
-          | Defn ({core = Instance _}, _, Hidden, _) -> assert false
-          | Fact (_, Hidden, _) ->
-              (* These include pragmas mentioned in the `BY` and made hidden
-              by the function `Backend.Prep.find_meth`. The function
-              `Backend.Prep.find_meth` has been changed to keep these facts
-              visible, so that proofs with identical assertions and different
-              `BY` statements would correspond to different fingerprints.
-              *)
-              (* Util.printf ~prefix:"[DEBUG]: " "Hidden `Fact`"; *)
-              Stack.push stack (No(*Identvar "HIDDENFACT"*), ref false);
-              spin stack cx ;
-              ignore (Stack.pop stack)
-
-          | Fresh (hint, _, kind, Bounded (e, Visible)) ->
-              let kind_str = bounded_kind_to_string kind in
-              Stack.push stack (Identhyp (kind_str, hint.core), ref false);
-              spin stack cx;
-              let v,r = Stack.pop stack in
-                if !r then bprintf buf "$Dom(%d;%a)"
-                  (match v with Identhypi i -> i | _ -> assert false)
-                  (fp_expr counthyp countvar stack) e
-                else
-                  bprintf buf "$Dom(_;%a)" (fp_expr counthyp countvar stack) e
-                    (* the assumption "x \in S" matters even if x is not
-                       used *)
-          | Defn ({core = Operator (hint, e)}, _, Visible, _) ->
-             Stack.push stack (Identhyp ("HYP", hint.core), ref false);
-              spin stack cx;
-              let v,r = Stack.pop stack in
-                if !r then
-                  bprintf buf "$Def(%d;%a)"
-                          (match v with Identhypi i -> i | _ -> assert false)
-                          (fp_expr counthyp countvar stack) e
-          | Defn ({core = Bpragma (nm, _, _)}, _, Visible, _) ->
-             Stack.push stack (IdentBPragma nm.core, ref false);
-             spin stack cx;
-             ignore (Stack.pop stack)
-          | Defn ({core = Instance _}, _, Visible, _) -> assert false
-          | Fact (e, Visible, tm) ->
-               Stack.push stack (Identhyp ("HYP", "None"), ref false);
-              spin stack cx;
-              ignore (Stack.pop stack);
-              (*
-              Util.printf ~prefix:"[DEBUG]: " "Visible `Fact` ";
-              let msg = "expr:\n" in
-              let pr_obl fmt = ignore (
-                  let print = Expr.Fmt.pp_print_expr in
-                  let cx = (Deque.empty, Ctx.dot) in
-                  let fmt = Format.std_formatter in
-                  print cx fmt e)
-              in Util.printf ~at:e ~prefix:"[DEBUG]: "
-                "%s@\n  @[<b0>%t@]@." msg pr_obl;
-              *)
-              bprintf buf "$Fact(%a,%s)" (fp_expr counthyp countvar stack) e
-                      (time_to_string tm)
+             fp_decl buf "FACT" (Stack.pop stack);
+             if vis = Visible || nested then
+               bprintf buf "$%s(%a,%s)"
+                 (match vis with Visible -> "Fact" | Hidden -> "HiddenFact")
+                 (fp_expr counthyp countvar stack) e
+                 (time_to_string tm)
           | FreshTuply _ ->
              assert false  (* unexpected case *)
   in
@@ -618,14 +575,15 @@ and fp_let counthyp countvar stack buf ds e =
    fingerprint. *)
 and fp_bounds counthyp countvar stack vars = function
   | [] -> ""
-  | (hint, _, bd) :: bs ->
-      let i = bound_number (List.hd vars) in
+  | (_, kind, bd) :: bs ->
+      let i = string_of_int (bound_number (List.hd vars))
+        ^ (if kind = Constant then "" else "/" ^ kind_to_string kind) in
       let res = begin match bd with
         | Domain d ->
-             Printf.sprintf "%d:%s," i
+             Printf.sprintf "%s:%s," i
                (let b = Buffer.create 17 in fp_expr counthyp countvar stack b d; Buffer.contents b)
-        | Ditto -> Printf.sprintf "%d:," i
-        | No_domain -> Printf.sprintf "%d," i
+        | Ditto -> Printf.sprintf "%s:," i
+        | No_domain -> Printf.sprintf "%s," i
       end in
       res^(fp_bounds counthyp countvar stack (List.tl vars) bs)
 
@@ -641,7 +599,7 @@ and fp_expoint counthyp countvar stack buf = function
   | Except_dot s ->
       bprintf buf ".%s" s
   | Except_apply e ->
-      bprintf buf ".%a" (fp_expr counthyp countvar stack) e
+      bprintf buf "[%a]" (fp_expr counthyp countvar stack) e
 
 and fp_arm counthyp countvar stack buf (p, e) =
   bprintf buf "(%a,%a)" (fp_expr counthyp countvar stack) p (fp_expr counthyp countvar stack) e
@@ -657,106 +615,6 @@ let print_fp sq buf =
     Buffer.output_buffer stdout buf;
     print_string "\nEnd of string used to create fingerprint\n\n"
 
-let fp_sequent ?hidden sq =
-  let buf = Buffer.create 17 in
-  fp_sequent ?hidden (ref 1) (ref 1) (Stack.create 5 (No, ref false)) buf sq ;
-  (* print_fp sq buf; *)
-  buf
-
-
-let sequent_of e = match e.core with
-  | Sequent sq -> sq
-  | _ -> assert false
-
-
-let is_hidden_operator h = match h.core with
-  | Defn ({core = Operator _}, _, Hidden, _) -> true
-  | _ -> false
-
-
-(* What tlapm and the back-ends can read of the hidden definitions of an
-   obligation.
-
-   The body of a hidden definition is not written, so that a proof remains
-   valid when the definition changes. But the obligation that a back-end
-   receives depends on the body: on its level, on which parameters influence
-   the level, on those in which the definition is Leibniz, and on where it
-   evaluates them (`Expr.Evaluation`). These are properties of the body as it
-   is when they are read, that is, after `normalize`, which expands the usable
-   definitions and the `LET`s in it: with
-
-     S(op(_), b) == op(b)
-     D == S(LAMBDA u : 0, y)
-
-   for a variable `y`, `D` has level 1, and level 0 where `S` is expanded. So
-   they are computed for the normalized body. The result is a list of summaries
-   for the definitions at the given positions of the context.
-
-   In an obligation with temporal formulas, `normalize` leaves the `EXCEPT`s
-   as they are, here it simplifies them. The summary can then say more than
-   what is read, for instance level 0 for `[[a |-> x] EXCEPT !.a = 0]`. This is
-   correct: what is said holds for the value of the definition, so another
-   definition with the same summary has at least the properties that were read
-   for the first one. *)
-let definition_summaries ~normalize (ob: obligation) positions =
-  let sq = ob.obl.core in
-  let hyps = Deque.to_list sq.context in
-  (* The normalized body and its properties depend only on the definition and
-     on those that it refers to, directly or not. *)
-  let needed = Array.make (List.length hyps) false in
-  List.iter (fun position -> needed.(position) <- true) positions;
-  List.iteri (fun k h ->
-    let position = Array.length needed - 1 - k in
-    match h.core with
-    | Defn ({core = Operator (_, e) | Bpragma (_, e, _)}, _, _, _)
-          when needed.(position) ->
-        Util.Coll.Is.iter (fun n -> needed.(position - n) <- true)
-          (Expr.Collect.fvs e)
-    | _ -> ()) (List.rev hyps);
-  let nothing = noprops (Internal Builtin.TRUE) in
-  let context = Deque.of_list (List.mapi (fun position h ->
-    match h.core with
-    | Fact (_, _, tm) -> Fact (nothing, Hidden, tm) @@ h
-    | Fresh (hint, shp, kind, Bounded _) ->
-        Fresh (hint, shp, kind, Unbounded) @@ h
-    | Defn ({core = Operator (hint, _)}, wd, vis, ex)
-          when not needed.(position) ->
-        Defn (noprops (Operator (hint, nothing)), wd, vis, ex) @@ h
-    | Fresh (_, _, _, Unbounded) | FreshTuply _ | Flex _ | Defn _ -> h)
-    hyps) in
-  let ob =
-    normalize {ob with obl = {context; active = nothing} @@ ob.obl} in
-  let e = noprops (Sequent ob.obl.core) in
-  let e = Expr.SubstOp.compute_subst Deque.empty e in
-  let e = Expr.Levels.compute_level Deque.empty e in
-  let cx = (sequent_of e).context in
-  let memo = Expr.Evaluation.new_memo () in
-  let summary position h = match h.core with
-    | Defn ({core = Operator (_, e)} as op, _, _, _) ->
-        let evaluation = match e.core with
-          | Lambda (params, _) ->
-              Expr.Evaluation.arguments memo cx (Deque.size cx - position)
-                (List.length params)
-          | _ -> [] in
-        let buf = Buffer.create 16 in
-        bprintf buf "%d,%a,%a,%a"
-          (Expr.Levels.get_level e)
-          fp_bools (Expr.Levels.get_level_weights e)
-          fp_leibniz_args (Expr.SubstOp.leibniz_args op)
-          fp_evaluation evaluation;
-        Buffer.contents buf
-    | _ -> assert false in
-  (* No declaration is added, removed or moved, except the definitions that
-     are expanded. *)
-  let hidden_operators hyps =
-    List.filter (fun (_, h) -> is_hidden_operator h)
-      (List.mapi (fun position h -> (position, h)) hyps) in
-  let summaries = List.map2
-    (fun (before, _) (after, h) -> (before, lazy (summary after h)))
-    (hidden_operators hyps) (hidden_operators (Deque.to_list cx)) in
-  List.map (fun position -> Lazy.force (List.assoc position summaries))
-    positions
-
 
 let verdicts ob =
     let enabledrules =
@@ -771,39 +629,87 @@ let verdicts ob =
     enabledrules ^ tquant
 
 
-let fingerprint ~normalize ob =
+let fingerprint ob =
     let sq = ob.obl.core in
-    let used = ref [] in
-    let buf = fp_sequent ~hidden:used sq in
-    let buf =
-        match definition_summaries ~normalize ob (List.map snd !used) with
-        | summaries ->
-            List.iter2 (fun (i, _) -> bprintf buf "$Def(%d,%s)" i)
-                !used summaries;
-            buf
-        (* A level error that only a normalized body has. The front-ends will
-           find it too; the bodies tell this obligation from others. *)
-        | exception Failure _ -> fp_sequent sq in
+    let buf = Buffer.create 1024 in
+    fp_sequent ~nested:false
+        (ref 1) (ref 1) (Stack.create 5 (No, ref false)) buf sq;
     Buffer.add_string buf (verdicts ob);
-    (* Buffer.output_buffer stdout buf; *)
-    to_string buf
-
-
-let fingerprint_ignoring_levels ob =
-    let sq = sequent_of (Expr.SubstOp.compute_subst Deque.empty
-        (noprops (Sequent ob.obl.core))) in
-    let used = ref [] in
-    let buf = fp_sequent ~hidden:used sq in
-    List.iter (fun (i, position) ->
-        match (Option.get (Deque.nth sq.context position)).core with
-        | Defn (df, _, _, _) ->
-            bprintf buf "$Def(%d,%a)" i
-                fp_leibniz_args (Expr.SubstOp.leibniz_args df)
-        | _ -> assert false) !used;
-    bprintf buf "%s;IgnoreLevels" (verdicts ob);
+    (* print_fp sq buf; *)
     to_string buf
 
 
 (* adds its fingerprint to an obligation *)
-let write_fingerprint ~normalize ob =
-{ob with fingerprint = Some (fingerprint ~normalize ob)}
+let write_fingerprint ob =
+    {ob with fingerprint = Some (fingerprint ob)}
+
+
+let%test_module "fingerprints" = (module struct
+  let ix n = noprops (Ix n)
+  let zero = noprops (Num ("0", ""))
+  let apply op es = noprops (Apply (op, es))
+  let hint = noprops "x"
+  let fact ?(vis = Visible) ?(tm = Now) e = noprops (Fact (e, vis, tm))
+  let fresh ?(shp = Shape_expr) dom = noprops (Fresh (hint, shp, Constant, dom))
+  let variable = noprops (Flex hint)
+  let define ?(vis = Visible) e =
+    noprops (Defn (noprops (Operator (hint, e)), User, vis, Local))
+  let sequent context active = { context = Deque.of_list context ; active }
+  let same (hs1, e1) (hs2, e2) =
+    let fingerprint (hs, e) = fingerprint {
+        id = None ; obl = noprops (sequent hs e) ; fingerprint = None ;
+        kind = Ob_main } in
+    fingerprint (hs1, e1) = fingerprint (hs2, e2)
+
+  let%test "what is not used does not matter" =
+    same ([define zero ; fresh Unbounded ; variable], ix 1)
+      ([variable], ix 1)
+
+  let%test "bodies of definitions, usable or hidden, used directly or not" =
+    List.for_all (fun vis ->
+      let obligation e =
+        ([variable ; variable ; define ~vis e ; define ~vis (ix 1)],
+         apply (ix 4) [ix 1]) in
+      same (obligation (ix 1)) (obligation (ix 1))
+      && not (same (obligation (ix 1)) (obligation (ix 2)))
+      && not (same (obligation (ix 1)) (obligation zero)))
+      [Visible ; Hidden]
+
+  let%test "usable or hidden" =
+    not (same ([define zero], ix 1) ([define ~vis:Hidden zero], ix 1))
+
+  let%test "the order of a definition and a variable" =
+    not (same
+      ([variable ; define ~vis:Hidden (ix 1) ; variable],
+       apply (ix 2) [ix 1])
+      ([variable ; define ~vis:Hidden (ix 1)],
+       apply (ix 1) [ix 2]))
+
+  let%test "hidden assumptions of the context" =
+    same ([fact ~vis:Hidden zero ; fresh (Bounded (zero, Hidden))], ix 1)
+      ([fact ~vis:Hidden (ix 1) ; fresh (Bounded (ix 1, Hidden))], ix 1)
+
+  (* they make a fact weaker *)
+  let%test "hidden assumptions of nested sequents" =
+    let differ h1 h2 =
+      let obligation h = ([fact (noprops (Sequent (sequent [h] zero)))], zero) in
+      not (same (obligation h1) (obligation h2)) in
+    let one = noprops (Num ("1", "")) in
+    let hidden e = fact ~vis:Hidden e in
+    let domain e = fresh (Bounded (e, Hidden)) in
+    differ (hidden zero) (hidden one)
+    && differ (hidden zero) (fact zero)
+    && differ (domain zero) (domain one)
+    && differ (domain zero) (fresh (Bounded (zero, Visible)))
+
+  let%test "times of facts" =
+    let obligation tm = ([fact ~tm zero], zero) in
+    not (same (obligation Now) (obligation Always))
+    && not (same (obligation Now) (obligation NotSet))
+
+  let%test "numbers of arguments" =
+    let parameter shp = ([], noprops (Lambda ([(hint, shp)], zero))) in
+    not (same (parameter Shape_expr) (parameter (Shape_op 1)))
+    && not (same ([fresh Unbounded], ix 1)
+      ([fresh ~shp:(Shape_op 1) Unbounded], ix 1))
+end)

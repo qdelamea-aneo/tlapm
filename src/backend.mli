@@ -25,14 +25,11 @@ end
 module Prep: sig
     val prepare_obligation: Proof.T.obligation -> Proof.T.obligation
     val normalize: Proof.T.obligation -> Proof.T.obligation
+    val without_hidden_assumptions: Proof.T.obligation -> Proof.T.obligation
 end
 
 module Fingerprints: sig
-    val fingerprint:
-        normalize:(Proof.T.obligation -> Proof.T.obligation) ->
-        Proof.T.obligation -> string
-    val fingerprint_ignoring_levels:
-        Proof.T.obligation -> string
+    val fingerprint: Proof.T.obligation -> string
 end
 
 module Fpfile: sig

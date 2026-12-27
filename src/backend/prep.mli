@@ -25,4 +25,8 @@ val normalize: obligation -> obligation
     form that the front-ends expect. No other hypothesis is removed, added or
     moved. *)
 
+val without_hidden_assumptions: obligation -> obligation
+(** Replaces the hidden assumptions of the context by [TRUE], which is what the
+    front-ends receive. The fingerprint does not contain these assumptions. *)
+
 val prepare_obligation: obligation -> obligation
