@@ -66,15 +66,16 @@ let print_shape ff shp =
 exception Unsupported of string
 
 (* Whether Isabelle reads the string between two pairs of single quotes as it
-is written here. A single quote can end the string, and a backslash starts an
-escape sequence or a symbol of Isabelle. *)
+is written here. A backslash starts an escape sequence or a symbol of Isabelle.
+A single quote belongs to the string if no other one follows it (`scan_chr` in
+Pure/Syntax/lexicon.ML); it is accepted between two other characters. *)
 let is_plain_string s =
-  let plain = ref true in
-  String.iter (function
-      | '\'' | '"' | '\\' | '`' -> plain := false
-      | ' ' .. '~' -> ()
-      | _ -> plain := false) s ;
-  !plain
+  let is_quote i = i < 0 || i >= String.length s || s.[i] = '\'' in
+  let is_plain i = function
+      | '\'' -> not (is_quote (i - 1) || is_quote (i + 1))
+      | '"' | '\\' | '`' -> false
+      | c -> ' ' <= c && c <= '~' in
+  Seq.for_all (fun (i, c) -> is_plain i c) (String.to_seqi s)
 
 let failwith_unsupp op = failwith ("Unsupported operator `" ^ op ^ "`.\n")
 

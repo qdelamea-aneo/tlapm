@@ -88,8 +88,12 @@ let bump cx =
 let lookup_id cx n =
   Ctx.string_of_ident (fst (Ctx.index cx n))
 
+(* Different names give different symbols: Z3 ignores the second of two
+assertions with the same name. *)
 let quoted_symbol s =
-  "|" ^ printable s ^ "|"
+  let p = printable s in
+  let p = if p = s then p else p ^ " " ^ Digest.to_hex (Digest.string s) in
+  "|" ^ p ^ "|"
 
 
 (* {3 Expression Formatting} *)
