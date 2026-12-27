@@ -38,8 +38,6 @@ module Units : Map.S with type key = id
 (** [submodule_id id name]: the submodule [name] of the module [id]. *)
 val submodule_id : string -> string -> string
 
-val is_submodule : string -> bool
-
 (** Property of the declarations, assumptions and theorems whose names are not
     exported: those of a `LOCAL INSTANCE`, and those whose name means something
     else in the module.  (A definition says itself that it is local.) *)
@@ -57,11 +55,22 @@ type meaning = { position : int; kind : kind }
 (** Property of an elaborated submodule: the submodule as other modules see
     it.  In the submodule itself, the units of the modules that it extends are
     those of its context if an enclosing module extends these modules too.
-    The value of this property has all of them as units of its own, as if the
-    context did not contain them.  `EXTENDS` finds them again by their
-    identity, and for `INSTANCE` they are declarations and definitions of the
-    submodule, as for SANY. *)
+    The value of this property begins with copies of these units, and the rest
+    refers to the copies.  The module is not elaborated again.  `EXTENDS` finds
+    the units again by their identity, and for `INSTANCE` they are declarations
+    and definitions of the submodule, as for SANY.
+
+    In this form a declaration occurs twice, because definitions of the context
+    refer to the one of the context.  Nothing can be computed from it before
+    the two are one again: `EXTENDS` and `M_elab.instantiated_body` do this
+    first. *)
 val closed_prop : M_t.mule Property.pfuncs
+
+(** Property of an elaborated submodule: the positions of the definitions of
+    its context whose names mean something else in the submodule.  No proof in
+    it can name them, so they are always expanded there.  A copy of the
+    submodule has no proofs, and does not have this property. *)
+val hidden_prop : int list Property.pfuncs
 
 (** The meanings of the names that are visible at a place of a module. *)
 type 'a t
@@ -91,3 +100,7 @@ val add : 'a t -> string -> 'a -> 'a t
     meaning [x].  It replaces an inherited meaning, but not the one that
     another extended module gives to the name, as for SANY. *)
 val extend : 'a t -> string -> 'a -> 'a t
+
+(** The meanings of [inherited], the scope of the place where the submodule is
+    written, that have no name in the submodule with the given scope. *)
+val hidden : inherited:'a t -> 'a t -> 'a list

@@ -18,8 +18,6 @@ end)
 (* `!` does not occur in the name of a module. *)
 let submodule_id id name = id ^ "!" ^ name
 
-let is_submodule id = String.contains id '!'
-
 let local_prop : unit Property.pfuncs =
   Property.make
     ~uuid:"8d6a2a0e-3c1b-4a53-9a7f-6f0f2f7f2b11" "Module.Scope.local"
@@ -36,6 +34,10 @@ type meaning = { position : int; kind : kind }
 let closed_prop : M_t.mule Property.pfuncs =
   Property.make
     ~uuid:"0c0e7d1e-6a53-4b0c-8d0b-0f9f3f1f6a27" "Module.Scope.closed"
+
+let hidden_prop : int list Property.pfuncs =
+  Property.make
+    ~uuid:"5f0b0c52-8a0e-4a35-9d0e-3b1d6f7c2e90" "Module.Scope.hidden"
 
 
 type 'a binding = {
@@ -62,6 +64,13 @@ let extend scope name x =
   if find_own scope name = None then add scope name x
   else scope
 
+let hidden ~inherited scope =
+  Sm.fold (fun name b hidden ->
+    match find_own scope name with
+    | Some x when x <> b.meaning -> b.meaning :: hidden
+    | _ -> hidden)
+    inherited []
+
 
 let%test_module _ = (module struct
   let outer = add empty "P" 1
@@ -78,6 +87,10 @@ let%test_module _ = (module struct
     find_own (extend inner "P" 4) "P" = Some 4
   let%test "the first extended module gives the meaning" =
     find_own (extend (extend inner "P" 4) "P" 5) "P" = Some 4
+  let%test "which meanings of the enclosing module have no name" =
+    hidden ~inherited:outer (extend inner "P" 4) = [1]
+    && hidden ~inherited:outer (extend inner "P" 1) = []
+    && hidden ~inherited:outer (extend inner "Q" 4) = []
   let%test "names of local units" =
     unsalted "I!H$3$12" = "I!H" && unsalted "H" = "H"
 end)
