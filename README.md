@@ -28,7 +28,7 @@ Check a module with SANY (or `tlapm --parser sany`) before relying on its proofs
 An ordinary run says that all obligations are proved also when a proof is missing or `OMITTED`; use `--strict` or `--summary`.
 
 Not supported, with an error or a failed obligation:
-- `RECURSIVE` definitions, and `TAKE` and `PICK` with a tuple of identifiers.
+- `RECURSIVE` definitions, `TAKE` and `PICK` with a tuple of identifiers, and `[]ASSUME ... []PROVE`.
 - `INSTANCE M` where `M` extends two modules that both declare a constant or variable with the same name. These are two declarations, and the instance could replace only one of them.
 - `EXTENDS N` or `INSTANCE N` where `N` is a submodule of a module that is extended, and there is also a file `N.tla`, or another extended module contains another submodule `N`.
 - A file such as `Naturals.tla` that replaces a standard module, next to `EXTENDS Integers`, which is built in. The option `--prefer-stdlib` ignores the file.
@@ -36,6 +36,7 @@ Not supported, with an error or a failed obligation:
 - `ENABLED` of an instantiated module with the SMT backend. Use `ExpandENABLED` or PTL.
 - `NEW x` in the scope of another `NEW x`. SANY only warns, and `x` means the first one.
 - With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a name which cannot be used there, like a `LOCAL` definition of another module or one that another definition hides ("... is not visible here", "... cannot be named here", "Another meaning of ... hides the one needed here").
+- With `--parser sany`, also a file that contains one of these legal forms: `INSTANCE` in a `DEFINE` step; an instance with an operator as parameter, like `I(F(_)) == INSTANCE M`; in a `LET`, `J == INSTANCE M WITH ...` where `M` contains `ENABLED`, `\cdot`, `WF` or `SF` or another `INSTANCE` with a substitution, and the name `J!T` of a theorem of `M` that is an `ASSUME`/`PROVE`; the name of a part with `ENABLED`, `\cdot`, `WF` or `SF` of a definition of an instance, like `I!C!1`. The default parser accepts these.
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
 
