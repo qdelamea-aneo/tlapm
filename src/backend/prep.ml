@@ -255,7 +255,8 @@ let%test_module "expand_defs" = (module struct
     ] (tuple [b; ix 4; ix 1; ix 3; ix 4])
 
   (* CONSTANT x; A == x; F(y) == <<A, y, x>>; goal \A z \in A: F(z),
-     which becomes \A z \in x: <<x, z, x>>. *)
+     which becomes \A z \in x: <<x, z, x>>.  The tuple is marked as a call
+     whose first part is not the argument z. *)
   let%test_unit "indices: LAMBDA and quantifier -> substitution bumped" =
     let x = fresh "x" in
     let forall domain body =
@@ -267,7 +268,8 @@ let%test_module "expand_defs" = (module struct
       operator "F" (lambda "y" (tuple [ix 2; ix 1; ix 3]));
     ] (forall (ix 2) (apply (ix 2) [ix 1])) in
     check_sequent (expand_defs ob) [x]
-      (forall (ix 1) (tuple [ix 2; ix 1; ix 2]))
+      (forall (ix 1) (
+        assign (tuple [ix 2; ix 1; ix 2]) Expr.Subst.expanded_call []))
 
   (* A == "a"; fact A; goal A, with properties on the sequent, fact,
      and goal. *)
