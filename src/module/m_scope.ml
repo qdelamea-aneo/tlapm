@@ -39,6 +39,10 @@ let hidden_prop : int list Property.pfuncs =
   Property.make
     ~uuid:"5f0b0c52-8a0e-4a35-9d0e-3b1d6f7c2e90" "Module.Scope.hidden"
 
+let assumptions_prop : id list Property.pfuncs =
+  Property.make
+    ~uuid:"b7c1d9e2-4f3a-4d86-8e55-2a90c6f1d37b" "Module.Scope.assumptions"
+
 
 type 'a binding = {
   meaning : 'a;

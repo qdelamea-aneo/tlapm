@@ -56,17 +56,16 @@ let assumption_name mu nm e =
 
 (* The assumptions of an instantiated module are not assumptions of the
 module that contains the instance: each becomes an assumption of the theorems
-that follow it.  [holds mu e n] says that the assumption `mu` with the
-statement `e`, which is in the context of the instance and of `n` hypotheses
-more, is an assumption of this module too: the theorems need not assume it. *)
+that follow it.  [holds units e] says that `e`, which is in the context of the
+instance and of the units before it, the last one first, is an assumption of
+this module too: the theorems need not assume it. *)
 let localize_axioms ~holds nparams body =
   let rec spin prefix = function
     | [] -> List.rev prefix
     | mu :: mus ->
         begin match mu.core with
         | Axiom (nm, e) ->
-            let assumed = nparams > 0 || not (holds mu e
-                (List.fold_left (fun n mu -> n + hyp_size mu) 0 prefix)) in
+            let assumed = nparams > 0 || not (holds prefix e) in
             let (prefix, e) =
                 (* [NOTE] e is shifted by 1 and moved into mus, then
                  * mus is shifted by -1 before spinning *)
@@ -151,6 +150,79 @@ type scope = {
   assumptions : (M_scope.id * int) list;
     (* the assumptions in the context, each with the position of its fact *)
 }
+
+
+(* Whether two expressions in the context `cx` are equal up to the names of
+definitions: a definition of a module and its copy by an instance that changes
+nothing in it are equal.  If they are equal, the result contains the
+definitions to expand to see it. *)
+let same_meaning cx e f =
+    let expanded = ref IntSet.empty in
+    let rec expand e =
+        match e.core with
+        | Ix n ->
+            begin match Deque.nth ~backwards:true cx (n - 1) with
+            | Some {core = Defn ({core = Operator (_, e)}, _, _, _)} ->
+                expanded := IntSet.add n !expanded ;
+                expand (app_expr (shift n) e)
+            | _ -> e
+            end
+        | _ -> e in
+    let known = Hashtbl.create 16 in
+    let rec same e f =
+        let e = expand e in
+        let f = expand f in
+        match e.core, f.core with
+        | Ix i, Ix j -> i = j
+        | _ ->
+            Expr.Eq.expr_with (fun ~depth i j ->
+                i = j || same_names (i - depth, j - depth)) e f
+    and same_names (i, j) =
+        Hashtbl.mem known (i, j)
+        || same (noprops (Ix i)) (noprops (Ix j))
+            && (Hashtbl.add known (i, j) () ; true) in
+    if same e f then Some (IntSet.elements !expanded) else None
+
+
+(* The assumption of the module that says the same as `e`, which is in the
+context `cx`: as a proof can cite it, and the definitions to expand to see that
+it is the same. *)
+let known_assumption (scope: scope) cx e =
+    Stdlib.List.find_map (fun (_, position) ->
+        match Deque.nth cx position with
+        | Some {core = Fact (f, _, _)} ->
+            let f = app_expr (shift (Deque.size cx - position)) f in
+            Option.map (fun defs -> (f, defs)) (same_meaning cx e f)
+        | _ -> None) scope.assumptions
+
+
+(* What `BY us` uses: `us`, and the assumptions of the module among the
+hypotheses of the theorems that `us` cites.  A theorem of an instance has the
+assumptions of the instantiated module as hypotheses, except those that were
+known where the instance is written.  A module that extends that module can
+know more of them. *)
+let with_known_hypotheses scope cx (us : usable) =
+    let rec hypotheses sq =
+        match Deque.front sq.context with
+        | Some ({core = Fact (e, _, _)}, context) ->
+            e :: hypotheses (app_sequent (shift (-1)) { sq with context })
+        | _ -> [] in
+    let of_fact fact =
+        match fact.core with
+        | Ix n when n > 1 ->
+            begin match Deque.nth ~backwards:true cx (n - 2) with
+            | Some {core = Fact ({core = Sequent sq}, _, _)} ->
+                hypotheses (app_sequent (shift (n - 1)) sq)
+            | _ -> []
+            end
+        | _ -> [] in
+    List.fold_left (fun (us : usable) e ->
+        match known_assumption scope cx e with
+        | Some (f, defs) ->
+            { facts = if List.exists (Expr.Eq.expr f) us.facts then us.facts
+                else us.facts @ [f] ;
+              defs = us.defs @ List.map (fun n -> Dx n @@ e) defs }
+        | None -> us) us (Stdlib.List.concat_map of_fact us.facts)
 
 
 let find_instantiated_module
@@ -270,14 +342,19 @@ let instantiated_body
             | _ -> Some (position, mu)
             end
         | _ -> None) body in
-    (* the positions of the context to which the hypotheses refer *)
+    (* the positions of the context `scx` to which the hypotheses refer,
+    without the bound identifiers *)
     let references scx hyps =
+        let outside = Deque.size (snd scx) in
         let found = ref IntSet.empty in
         let visitor = object
             inherit [unit] Expr.Visit.iter as super
             method expr scx e =
                 match e.core with
-                | Ix n -> found := IntSet.add (Deque.size (snd scx) - n) !found
+                | Ix n ->
+                    let position = Deque.size (snd scx) - n in
+                    if position < outside then
+                        found := IntSet.add position !found
                 | _ -> super#expr scx e
         end in
         let scx = List.fold_left visitor#hyp scx hyps in
@@ -289,14 +366,13 @@ let instantiated_body
         ignore (Deque.fold_left (fun scx hyp ->
             let position = Deque.size (snd scx) in
             let (scx, found) = references scx [hyp] in
-            (* without the bound identifiers *)
-            let found = IntSet.filter (fun p -> p < position) found in
             refers.(position) <- found ;
             depends.(position) <- List.mem_assoc position replaced
                 || IntSet.exists (Array.get depends) found ;
             scx) ((), Deque.empty) context) ;
     let assumptions = List.filter_map (fun (id, position) ->
         if position < depth && depends.(position)
+            && List.mem id (get tla_module M_scope.assumptions_prop)
             && not (List.exists (fun mu -> match mu.core with
                 | Axiom _ -> query mu M_scope.unit_prop = Some id
                 | _ -> false) body)
@@ -956,24 +1032,9 @@ let instantiate
     let not_complained = ref true in
     let body = localize [] 0 iname niargs iargs not_complained inst local body
     in
-    (* An assumption of the instantiated module that both modules have from a
-    module that they extend, and that the substitution does not change. *)
-    let holds mu e n =
-        let same position =
-            let known = match Deque.nth cx position with
-                | Some {core = Defn ({core = Operator (_, f)}, _, _, _)
-                              | Fact (f, _, _)} -> Some f
-                | _ -> None in
-            match known with
-            | Some f ->
-                Expr.Eq.expr e
-                    (app_expr (shift (Deque.size cx - position + n)) f)
-            | None -> false in
-        match query mu M_scope.unit_prop with
-        | Some id ->
-            Option.default false (Option.map same (scope.find_unit id))
-        | None -> false
-    in
+    let holds units e =
+        let hyps = Stdlib.List.concat_map hyps_of_modunit (List.rev units) in
+        known_assumption scope (Deque.append_list cx hyps) e <> None in
     localize_axioms ~holds niargs body
 
 
@@ -998,6 +1059,13 @@ let anon = object (self : 'self)
   method scope = scope
 
   method find_name cx name = scope.find_name cx name
+
+  method proof scx pf =
+    let pf = super#proof scx pf in
+    match pf.core with
+    | By (us, only) ->
+        By (with_known_hypotheses scope (snd scx) us, only) @@ pf
+    | _ -> pf
 
   method defns scx dfs =
     match dfs with
@@ -1458,6 +1526,7 @@ and normalize_in mcx known id cx m =
   let gencx = cx in
   let outside = Deque.size gencx in
   let enclosing = known.names in
+  let assumed = List.map fst known.assumptions in
   let known = { known with
     names = M_scope.inherit_all known.names ;
     modules = M_scope.inherit_all known.modules ;
@@ -1759,6 +1828,7 @@ and normalize_in mcx known id cx m =
   in
   let m = { m.core with defdepth = outside } @@ m in
   let m = assign m M_scope.unit_prop (id, 0) in
+  let m = assign m M_scope.assumptions_prop assumed in
   let m = if known.imports = [] then m
     else assign m M_scope.closed_prop (closed_module known m) in
   (m, summ)
