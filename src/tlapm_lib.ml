@@ -602,6 +602,7 @@ let main fs =
     if Sys.signal Sys.sighup Sys.Signal_ignore <> Sys.Signal_ignore then
       Sys.set_signal Sys.sighup (Sys.Signal_handle handle_abort) in
   let () = Format.pp_set_max_indent Format.std_formatter 2_000_000 in
+  List.iter Params.add_dir_of_file fs;
   begin match !Params.parser_backend, fs with
   | Sany, [root_module_path] -> (
     (* Parses root module & dependencies with SANY *)
@@ -609,7 +610,6 @@ let main fs =
     match Sany.parse root_module_path with
     | Ok (mcx, root_module) ->
         Params.input_files := map_paths_to_filenames [root_module_path];
-        Params.set_search_path [Filename.dirname root_module_path];
         let mcx = Sm.map Intermediate.expand mcx in
         Module.Save.check_standard_modules mcx;
         (* Order the modules by their dependencies *)
@@ -760,9 +760,8 @@ let modctx_of_string ~(content : string) ~(filename : string) ~loader_paths ~pre
       Params.set_search_path [Filename.dirname filename];
       Ok (normalize_modules (Sm.map Intermediate.expand ctx) mule.core.name.core)
       in
-      (* Parse [content] rather than the file on disk. SANY looks up modules
-         in the directory of the temporary file first, then in the search
-         path, so other modules are still found next to [filename]. *)
+      (* Parse [content] rather than the file on disk. The other modules are
+         found next to [filename], which the search path contains. *)
       Params.set_search_path [Filename.dirname filename];
       let basename = append_ext_if_not_tla (Filename.basename filename) in
       Result.bind (with_temp_module_file basename content Sany.parse) transform

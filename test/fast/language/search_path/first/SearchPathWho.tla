@@ -1,0 +1,3 @@
+---- MODULE SearchPathWho ----
+Who == "first"
+====

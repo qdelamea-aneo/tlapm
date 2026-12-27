@@ -97,6 +97,8 @@ val note_strict_failure: int -> unit
 val has_explicit_target: unit -> bool
 val stats: bool ref
 val add_search_dir: string -> unit
+val add_dir_of_file: string -> unit
+val search_path: unit -> string list
 val set_search_path: string list -> unit
 val keep_going: bool ref  (* FIXME check still used ? *)
 val suppress_all: bool ref
