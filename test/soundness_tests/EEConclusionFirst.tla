@@ -1,0 +1,3 @@
+---- MODULE EEConclusionFirst ----
+CONSTANT c
+====
