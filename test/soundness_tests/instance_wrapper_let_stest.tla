@@ -10,4 +10,4 @@ VARIABLES x, v
 THEOREM NotEn == ~(LET K == INSTANCE WrapMidT IN K!I(v)!En)
 OBVIOUS
 ====
-sany-rejects: Substitution not yet implemented: instantiated ENABLED
+sany-rejects: Substitution not yet implemented
