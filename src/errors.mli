@@ -19,6 +19,9 @@ store for printing with the obligation
 in the toolbox message, but do not pop up a window.
 *)
 
+val quietly: (unit -> 'a) -> 'a
+(* The function without its warnings. *)
+
 val get_warnings: unit -> string
 (* Get the stored warnings so far and empty the store. *)
 

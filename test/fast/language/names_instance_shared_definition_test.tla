@@ -1,20 +1,18 @@
 ---- MODULE names_instance_shared_definition_test ----
-(* J!A is the c of NamesConstantToo for SANY, and Q is the c of
-   NamesConstant.  Q depends on the constant that the instance replaces,
-   which is not supported. *)
+(* J!A is the c of NamesConstantToo, and Q is the c of NamesConstant. *)
 EXTENDS NamesConstant, TLAPS
 Q == c
 ---- MODULE T ----
 EXTENDS NamesConstant
 A == c
+THEOREM A = Q
+  BY DEF A, Q
 ====
 ---- MODULE U ----
 EXTENDS NamesConstantToo
 J == INSTANCE T
-THEOREM J!A = Q
-  BY DEF J!A, Q
+THEOREM J!A = c
+  BY DEF J!A
 ====
 ====
-result: 3
-stderr: in common with the module that contains it
-nostderr: status:proved
+nostderr: status:failed

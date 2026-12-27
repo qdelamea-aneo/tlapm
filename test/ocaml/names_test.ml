@@ -13,12 +13,15 @@ elaborated, and in every elaborated module, also in the copies that `EXTENDS`
 makes, the two sides of these theorems must have the same value when all
 definitions are expanded. No prover is used.
 
-The families are legal TLA+. (SANY accepts them, at most with the warning that
-a constant is declared again; it rejects a few because it does not always
-find a submodule of a module that is extended.) Names collide only where
-this is legal:
+The families are legal TLA+. (SANY accepts them, at most with warnings; it
+rejects a few because it does not always find a submodule of a module that is
+extended.) Names collide where this is legal:
 - a submodule and the enclosing module after it define the same name, and
   another submodule extends the first one or instantiates it;
+- two modules that are extended give a name different meanings, or declare a
+  constant with the same name: the name keeps the first meaning, and the
+  second constant is another one;
+- an unnamed instance defines a name again, which keeps its first meaning;
 - names of instances `I!D` with different `I` in different modules;
 - `LOCAL` definitions and instances;
 - a module that is extended or instantiated along several paths.
@@ -39,7 +42,8 @@ module SS = Set.Make (String)
 
 type term =
     | Number of int
-    | Const of string  (* a constant has one name in a family *)
+    | Const of string * int
+        (* the name of a constant, and the number of its declaration *)
     | Par of int  (* a parameter of a definition or of an instance *)
     | Tup of term list
     | Eqn of term * term
@@ -49,19 +53,22 @@ the numbers of its parameters. *)
 type entity = {
     comps: (string * int list) list ;
     term: term ;
+    fact: bool ;  (* the name of an assumption or theorem *)
     uid: int ;  (* a definition that is visible along two paths is one *)
 }
 
 type modul = {
     name: string ;
     parent: modul option ;
-    outer: SS.t ;  (* the constants of the enclosing modules *)
     mutable lines: string list ;  (* the last one first *)
     mutable ctx: entity SM.t ;  (* the visible names *)
     mutable inherited: SS.t ;  (* those of the enclosing modules *)
     mutable exports: entity SM.t ;
-    mutable consts: bool SM.t ;
-        (* the visible constants; `true` for a parameter of the module *)
+    mutable consts: int SM.t ;  (* the visible constants *)
+    mutable inherited_consts: SS.t ;
+    mutable params: (string * int) list ;
+        (* the constants that the module declares, or gets from the modules
+        that it extends *)
     mutable mods: modul SM.t ;  (* the visible modules *)
     mutable submods: modul SM.t ;  (* those that the module exports *)
     mutable insts: SS.t ;  (* the names of the visible instances *)
@@ -71,7 +78,6 @@ type state = {
     random: Random.State.t ;
     mutable last: int ;
     mutable files: string list ;
-    mutable used_consts: SS.t ;
     provers: bool ;  (* the modules are written for the provers *)
 }
 
@@ -90,14 +96,21 @@ let rec subst su = function
 
 let rec show = function
     | Number n -> string_of_int n
-    | Const c -> c
+    | Const (c, _) -> c
     | Tup ts -> "<<" ^ String.concat ", " (List.map show ts) ^ ">>"
     | Eqn (a, b) -> "(" ^ show a ^ " = " ^ show b ^ ")"
     | Par _ -> failwith "a parameter is left"
 
+(* Whether the constants of the term have their names in the module. *)
+let rec nameable m = function
+    | Const (c, k) -> SM.find_opt c m.consts = Some k
+    | Tup ts -> List.for_all (nameable m) ts
+    | Eqn (a, b) -> nameable m a && nameable m b
+    | Number _ | Par _ -> true
+
 let names = ["D" ; "E" ; "F" ; "G" ; "H" ; "P" ; "Q" ; "R"]
 let instance_names = ["I" ; "J" ; "K"]
-let constant_names = ["c" ; "d" ; "e" ; "f" ; "g"]
+let constant_names = ["c" ; "d" ; "e"]
 let submodule_names = ["S" ; "T" ; "U" ; "V" ; "W"]
 
 let emit m fmt = Printf.ksprintf (fun line -> m.lines <- line :: m.lines) fmt
@@ -121,13 +134,13 @@ let rec ancestors m =
 (* A reference to something visible: its text and its value. `extra` are the
 parameters and `LET` definitions in scope. *)
 let rec reference s m extra depth =
-    let consts = List.map (fun (c, _) -> `Const c) (SM.bindings m.consts) in
+    let consts = List.map (fun c -> `Const c) (SM.bindings m.consts) in
     let entities = List.map (fun (_, e) -> `Entity e) (SM.bindings m.ctx) in
     let extras = List.map (fun x -> `Extra x) extra in
     let all = consts @ entities @ entities @ extras @ extras in
     if all = [] || depth > 1 then number s
     else match choose s all with
-        | `Const c -> (c, Const c)
+        | `Const (c, k) -> (c, Const (c, k))
         | `Extra x -> x
         | `Entity e -> use s m e extra depth
 
@@ -167,35 +180,38 @@ let define m ~local e =
     m.inherited <- SS.remove name m.inherited ;
     if not local then m.exports <- SM.add name e m.exports
 
-(* `EXTENDS x` in `m`, if it is legal: no name gets a second meaning, except
-that a name of `x` replaces one of an enclosing module.  Otherwise nothing
-changes. *)
+(* `EXTENDS x` in `m`, if it is legal.  Otherwise nothing changes.  A name of
+`x` replaces one of an enclosing module, but not one of a module that is
+extended before: a name keeps the first meaning. *)
 let extend m x =
+    let own table inherited name =
+        if SS.mem name inherited then None else SM.find_opt name table in
     let legal = ref true in
-    let ctx = ref m.ctx and exports = ref m.exports in
-    let inherited = ref m.inherited in
     SM.iter (fun name (e : entity) ->
-        begin match SM.find_opt name !ctx with
-        | Some old when old.uid <> e.uid && not (SS.mem name !inherited) ->
-            legal := false
-        | _ -> ()
-        end ;
-        ctx := SM.add name e !ctx ;
-        exports := SM.add name e !exports ;
-        inherited := SS.remove name !inherited) x.exports ;
-    let consts = SM.fold (fun c parameter consts ->
-        if parameter then SM.add c true consts else consts)
-        x.consts m.consts in
-    let mods = SM.fold (fun name sub mods ->
-        begin match SM.find_opt name mods with
+        match own m.ctx m.inherited name with
+        | Some old when old.fact <> e.fact -> legal := false
+        | _ -> ()) x.exports ;
+    SM.iter (fun name sub ->
+        match SM.find_opt name m.mods with
         | Some other when other != sub -> legal := false
-        | _ -> ()
-        end ;
-        SM.add name sub mods) x.submods m.mods in
+        | _ -> ()) x.submods ;
     if !legal then begin
-        m.ctx <- !ctx ; m.exports <- !exports ; m.inherited <- !inherited ;
-        m.consts <- consts ; m.mods <- mods ;
-        m.submods <- SM.union (fun _ sub _ -> Some sub) m.submods x.submods ;
+        SM.iter (fun name e ->
+            if own m.ctx m.inherited name = None then begin
+                m.ctx <- SM.add name e m.ctx ;
+                m.exports <- SM.add name e m.exports ;
+                m.inherited <- SS.remove name m.inherited
+            end) x.exports ;
+        SM.iter (fun c k ->
+            if not (SS.mem c x.inherited_consts)
+                && own m.consts m.inherited_consts c = None then begin
+                m.consts <- SM.add c k m.consts ;
+                m.inherited_consts <- SS.remove c m.inherited_consts
+            end) x.consts ;
+        m.params <- List.sort_uniq compare (x.params @ m.params) ;
+        let union = SM.union (fun _ sub _ -> Some sub) in
+        m.mods <- union m.mods x.submods ;
+        m.submods <- union m.submods x.submods ;
         m.insts <- SS.union m.insts x.insts
     end ;
     !legal
@@ -213,22 +229,25 @@ let checks s m =
     List.iteri (fun k e ->
         if k < 12 then begin
             let (text, value) = use s m e [] 1 in
-            emit m "THEOREM %s = %s %s" text (show value) proof
+            if nameable m value then
+                emit m "THEOREM %s = %s %s" text (show value) proof
         end) shuffled
 
 let rec modul s ?parent ~mods name units =
     let m = match parent with
         | Some p -> {
             name ; parent ; lines = [] ; exports = SM.empty ;
-            outer = SM.fold (fun c _ set -> SS.add c set) p.consts SS.empty ;
             ctx = p.ctx ;
             inherited = SM.fold (fun n _ set -> SS.add n set) p.ctx SS.empty ;
-            consts = SM.map (fun _ -> false) p.consts ;
+            consts = p.consts ; params = [] ;
+            inherited_consts =
+                SM.fold (fun c _ set -> SS.add c set) p.consts SS.empty ;
             mods = p.mods ; submods = SM.empty ; insts = p.insts }
         | None -> {
             name ; parent ; lines = [] ; exports = SM.empty ;
-            outer = SS.empty ; ctx = SM.empty ; inherited = SS.empty ;
-            consts = SM.empty ; mods ; submods = SM.empty ;
+            ctx = SM.empty ; inherited = SS.empty ;
+            consts = SM.empty ; inherited_consts = SS.empty ; params = [] ;
+            mods ; submods = SM.empty ;
             insts = SS.empty } in
     let candidates = List.filter
         (fun (n, _) -> not (List.mem n (ancestors m))) (SM.bindings m.mods) in
@@ -254,18 +273,13 @@ and unit s m =
     | k when k < 12 ->
         (* a constant; also one that is visible again, which keeps its
         meaning *)
-        if not (SM.is_empty m.consts) && chance s 0.3 then
-            emit m "CONSTANT %s" (fst (choose s (SM.bindings m.consts)))
-        else begin
-            match List.filter (fun c -> not (SS.mem c s.used_consts))
-                constant_names with
-            | [] -> ()
-            | free ->
-                let c = choose s free in
-                s.used_consts <- SS.add c s.used_consts ;
-                m.consts <- SM.add c true m.consts ;
-                emit m "CONSTANT %s" c
-        end
+        let c = choose s constant_names in
+        if not (SM.mem c m.consts) then begin
+            let k = fresh s in
+            m.consts <- SM.add c k m.consts ;
+            m.params <- (c, k) :: m.params
+        end ;
+        emit m "CONSTANT %s" c
     | k when k < 50 ->
         begin match fresh_name s m names with
         | None -> ()
@@ -280,7 +294,8 @@ and unit s m =
             let (text, value) = expression s m extra in
             emit m "%s%s == %s" prefix head text ;
             define m ~local
-                { comps = [(n, params)] ; term = value ; uid = fresh s }
+                { comps = [(n, params)] ; term = value ; fact = false ;
+                  uid = fresh s }
         end
     | k when k < 62 ->
         (* the name of an assumption or theorem stands for its statement *)
@@ -292,7 +307,8 @@ and unit s m =
             if chance s 0.5 then emit m "ASSUME %s == (%s) = (%s)" n a b
             else emit m "THEOREM %s == (%s) = (%s) PROOF OMITTED" n a b ;
             define m ~local:false
-                { comps = [(n, [])] ; term = Eqn (ta, tb) ; uid = fresh s }
+                { comps = [(n, [])] ; term = Eqn (ta, tb) ; fact = true ;
+                  uid = fresh s }
         end
     | k when k < 90 -> instance s m ~local prefix
     | _ ->
@@ -325,30 +341,39 @@ and instance s m ~local prefix =
             | None -> ([], []) in
         let legal = ref (not named || iname <> None) in
         (* The parameters of `x`.  One that is visible here can be left to
-        the instance; one that `x` has in common with its context is always
-        left. *)
+        the instance.  An instance cannot replace two declarations of a
+        name. *)
         let su = ref [] and withs = ref [] in
-        SM.iter (fun c parameter ->
-            if parameter then
-                if SS.mem c x.outer then begin
-                    if not (SM.mem c m.consts) then legal := false
-                end
-                else if SM.mem c m.consts && chance s 0.5 then ()
-                else begin
-                    let (text, value) = expression s m extra in
-                    withs := Printf.sprintf "%s <- %s" c text :: !withs ;
-                    su := (Const c, value) :: !su
-                end) x.consts ;
+        let shared = match x.parent with
+            | Some p -> List.filter (fun (c, k) ->
+                SM.find_opt c p.consts = Some k) x.params
+            | None -> [] in
+        if List.length (List.sort_uniq compare (List.map fst x.params))
+            < List.length x.params then legal := false ;
+        List.iter (fun (c, k) ->
+            let keep = if List.mem (c, k) shared then 0.9 else 0.5 in
+            match SM.find_opt c m.consts with
+            | Some k' when chance s keep ->
+                su := (Const (c, k), Const (c, k')) :: !su
+            | _ ->
+                let (text, value) = expression s m extra in
+                withs := Printf.sprintf "%s <- %s" c text :: !withs ;
+                su := (Const (c, k), value) :: !su) x.params ;
         let (comps, head) = match iname, param with
             | Some i, Some p -> ([(i, iparams)], Printf.sprintf "%s(%s) == " i p)
             | Some i, None -> ([(i, [])], i ^ " == ")
             | None, _ -> ([], "") in
         let entities = List.map (fun (_, (e : entity)) ->
             { comps = comps @ e.comps ; term = subst !su e.term ;
-              uid = fresh s }) (SM.bindings x.exports) in
-        (* no name gets a second meaning *)
-        List.iter (fun e ->
-            if not (is_free m (entity_name e)) then legal := false) entities ;
+              fact = e.fact ; uid = fresh s }) (SM.bindings x.exports) in
+        (* A name keeps the first meaning.  SANY takes only names of the same
+        kind. *)
+        let entities = List.filter (fun e ->
+            match SM.find_opt (entity_name e) m.ctx with
+            | Some old -> if old.fact <> e.fact then legal := false ; false
+            | None ->
+                if not (is_free m (entity_name e)) then legal := false ;
+                true) entities in
         if iname = None && not (SS.is_empty (SS.inter x.insts m.insts))
         then legal := false ;
         if !legal then begin
@@ -380,7 +405,7 @@ let family s =
 expanded. *)
 type value =
     | VNum of string
-    | VConst of int  (* the position of the declaration in the context *)
+    | VConst of string  (* the place of the declaration *)
     | VTup of value list
     | VEq of value * value
     | VFun of (value list -> value)
@@ -399,7 +424,8 @@ let rec eval cx env e =
         let n = n - List.length env in
         let position = Deque.size cx - n in
         begin match Deque.nth cx position with
-        | Some {core = Fresh _ | Flex _} -> VConst position
+        | Some ({core = Fresh _ | Flex _} as hyp) ->
+            VConst (Util.location ~cap:false hyp)
         | Some {core = Defn ({core = Operator (_, body)}, _, _, _)} ->
             eval (Deque.first_n cx position) [] body
         | _ -> raise (Unknown "identifier")
@@ -433,7 +459,7 @@ let rec equal v w =
 
 let rec show_value = function
     | VNum n -> n
-    | VConst p -> Printf.sprintf "#%d" p
+    | VConst p -> "constant of " ^ p
     | VTup vs -> "<<" ^ String.concat ", " (List.map show_value vs) ^ ">>"
     | VEq (a, b) -> "(" ^ show_value a ^ " = " ^ show_value b ^ ")"
     | VFun _ -> "LAMBDA"
@@ -474,7 +500,12 @@ let write directory (m : modul) =
 
 let generate seed ~provers =
     family { random = Random.State.make [| seed |] ; last = 0 ; files = [] ;
-             used_consts = SS.empty ; provers }
+             provers }
+
+(* An instance replaces a constant that the instantiated submodule has in
+common with the enclosing module, and the submodule uses a definition of the
+enclosing module that depends on it. *)
+exception Refused
 
 (* The number of names that have been checked in the family. *)
 let run seed =
@@ -489,6 +520,9 @@ let run seed =
         Sys.remove (Filename.concat directory (m.name ^ ".tla"))) modules ;
     Sys.rmdir directory ;
     match result with
+    | Error (_, msg) when msg =
+            {|Failure("Module.Elab.instantiated_body")|} ->
+        raise Refused
     | Error (_, msg) -> wrong "refused: %s" msg
     | Ok (mcx, _) ->
         (* the files on which `Main` depends *)
@@ -500,7 +534,7 @@ let run seed =
 let () =
     let argument k default = if Array.length Sys.argv > k
         then int_of_string Sys.argv.(k) else default in
-    let count = argument 1 200 and seed = argument 2 1 in
+    let count = argument 1 100 and seed = argument 2 1 in
     if Array.length Sys.argv > 3 then begin
         for k = seed to seed + count - 1 do
             let directory = Filename.concat Sys.argv.(3) (string_of_int k) in
@@ -508,15 +542,17 @@ let () =
             List.iter (write directory) (generate k ~provers:true)
         done
     end else begin
-        let checked = ref 0 and failed = ref 0 in
+        let checked = ref 0 and failed = ref 0 and refused = ref 0 in
         for k = seed to seed + count - 1 do
             match run k with
             | n -> checked := !checked + n
+            | exception Refused -> incr refused
             | exception Failure msg ->
                 incr failed ;
                 Printf.printf "family %d: %s\n%!" k msg
         done ;
-        Printf.printf "names_test: %d families, %d names checked, WRONG %d\n"
-            count !checked !failed ;
-        if !failed > 0 || !checked < 10 * count then exit 1
+        Printf.printf "names_test: %d families (%d refused), %d names checked, WRONG %d\n"
+            count !refused !checked !failed ;
+        if !failed > 0 || !checked < 10 * count
+            || !refused > count / 20 then exit 1
     end

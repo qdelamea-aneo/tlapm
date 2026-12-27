@@ -232,6 +232,52 @@ let is_own_unit (mule : Xml.module_node) (node : Xml.node) : bool =
     && compare (snd n.line, snd n.column) (snd m.line, snd m.column) <= 0
   | _ -> false
 
+(** The file from which SANY read a module, if it can be found. *)
+let source_file : (string -> string option) ref = ref (fun _ -> None)
+
+(** The modules that a module extends, in the order in which its EXTENDS
+    statement names them.  The XML gives them in another order, but the order
+    decides what a name means that several of them define.  So the statement is
+    read from the file.  Only modules that are part of SANY itself have none. *)
+let extendees (mule : Xml.module_node) : string list =
+  match mule.extends, mule.node.location with
+  | _ :: _ :: _, Some loc when !source_file loc.filename <> None ->
+    let path = Option.get (!source_file loc.filename) in
+    let text = In_channel.with_open_bin path In_channel.input_all in
+    (* The text from the given place on, with a space for each comment *)
+    let code = Buffer.create 1000 in
+    let rec copy i ~depth =
+      if i < String.length text then
+        let two = if i + 1 < String.length text then String.sub text i 2 else "" in
+        if two = "(*" then copy (i + 2) ~depth:(depth + 1)
+        else if two = "*)" && depth > 0 then begin
+          Buffer.add_char code ' ';
+          copy (i + 2) ~depth:(depth - 1)
+        end
+        else if two = "\\*" && depth = 0 then
+          Option.iter (copy ~depth) (String.index_from_opt text i '\n')
+        else begin
+          if depth = 0 then Buffer.add_char code text.[i];
+          copy (i + 1) ~depth
+        end
+    in
+    let rec start_of_line line i =
+      if line <= 1 then i else start_of_line (line - 1) (String.index_from text i '\n' + 1) in
+    copy (start_of_line (fst loc.line) 0) ~depth:0;
+    let statement = Str.regexp
+      ("MODULE[ \t\r\n]+" ^ mule.name ^ "[ \t\r\n]*----+[ \t\r\n]*EXTENDS[ \t\r\n]+"
+       ^ "\\(\\([A-Za-z0-9_]+[ \t\r\n]*,[ \t\r\n]*\\)*[A-Za-z0-9_]+\\)") in
+    let code = Buffer.contents code in
+    let written =
+      match Str.search_forward statement code 0 with
+      | _ -> Str.split (Str.regexp "[ \t\r\n,]+") (Str.matched_group 1 code)
+      | exception Not_found -> [] in
+    if List.sort_uniq compare written <> List.sort_uniq compare mule.extends then
+      conversion_failure ("Cannot find the EXTENDS statement of the module " ^ mule.name
+        ^ " in the file " ^ path) mule.node.location;
+    written
+  | _ -> mule.extends
+
 (** Wrap the given object in location data.
     TODO: also wrap with level data.
 *)
@@ -621,7 +667,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
     )
   in {
     name = noprops mule.name;
-    extendees = List.map (fun name -> noprops name) mule.extends;
+    extendees = List.map (fun name -> noprops name) (extendees mule);
     instancees = []; (* TODO: collate list of instancees from units *)
     (* Filter map to skip all operators which were inlined during import. *)
     body = with_ref module_scopes (scope_of_module mule :: !module_scopes) (fun () ->
@@ -1932,11 +1978,12 @@ let parse (module_path : string) : (Module.T.modctx * Module.T.mule, (string opt
     Filename.current_dir_name
     :: Filename.dirname module_path
     :: !Params.rev_search_path in
-  let local_module name =
-    not !Params.prefer_stdlib
-    && List.exists
-         (fun dir -> Sys.file_exists (Filename.concat dir (name ^ ".tla")))
-         search_path in
+  let file name =
+    if name = Filename.remove_extension (Filename.basename module_path) then Some module_path
+    else List.map (fun dir -> Filename.concat dir (name ^ ".tla")) search_path
+      |> List.find_opt Sys.file_exists in
+  source_file := file;
+  let local_module name = not !Params.prefer_stdlib && file name <> None in
   Option.to_result ~none:(None, "TLAPS standard library cannot be found") Params.stdlib_path
   >>= (Xml.get_module_ast_xml module_path)
   >>= convert_ast ~local_module

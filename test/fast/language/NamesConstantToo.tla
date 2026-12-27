@@ -1,4 +1,5 @@
 ---- MODULE NamesConstantToo ----
-(* For names_instance_shared_constant_test: another constant c. *)
+(* For the tests names_*: another constant c. *)
 CONSTANT c
+PToo == <<c, 1>>
 ====

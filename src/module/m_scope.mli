@@ -11,6 +11,9 @@
       of the units after it are redirected to the one that is there.  This
       happens when two extended modules extend a third one, and when a
       submodule extends a module that an enclosing module extends too.
+      Units with the same identity have the same meaning, because a unit is
+      never identified with one that means something else: two declarations
+      of a name in two modules are two constants or variables, as for SANY.
 
     - the scope: a persistent map from names to meanings.  A submodule starts
       with the scope of the enclosing module at the place where it is written
@@ -18,15 +21,9 @@
       whatever the positions in the context are.
 
     A module exports the names of the units of its elaborated body that are
-    not local, each with the meaning that this unit has, and a submodule also
-    the names `outer_prop`.  `M_elab` keeps this true: a unit whose name means
-    something else in the module (SANY keeps the first meaning) becomes local
-    and gets another name.
-
-    Two units with different identities are one if they are the same
-    declaration of a name in two modules that are extended, or definitions
-    with the same text and the same name; this is decided when the second
-    one is added, and the context then has one hypothesis for both. *)
+    not local, each with the meaning that this unit has.  `M_elab` keeps this
+    true: a unit whose name means something else in the module (SANY keeps the
+    first meaning) becomes local. *)
 
 (** The identity of a unit of an elaborated module: the module where the unit
     was written or made by an `INSTANCE`, and a number.  The module is [M] for
@@ -41,9 +38,11 @@ module Units : Map.S with type key = id
 (** [submodule_id id name]: the submodule [name] of the module [id]. *)
 val submodule_id : string -> string -> string
 
-(** Property of the assumptions and theorems whose names are not exported:
-    those of a `LOCAL INSTANCE`.  (A definition says itself that it is
-    local.) *)
+val is_submodule : string -> bool
+
+(** Property of the declarations, assumptions and theorems whose names are not
+    exported: those of a `LOCAL INSTANCE`, and those whose name means something
+    else in the module.  (A definition says itself that it is local.) *)
 val local_prop : unit Property.pfuncs
 
 (** The name of a local unit is not visible in other modules; `INSTANCE` and
@@ -55,20 +54,20 @@ val unsalted : string -> string
 type kind = Declaration | Definition | Fact_name
 type meaning = { position : int; kind : kind }
 
-(** Property of an elaborated submodule: the names that it exports and that
-    are not units of its body but hypotheses of its context, because it
-    extends a module whose units the context contains already. *)
-val outer_prop : (string * meaning) list Property.pfuncs
+(** Property of an elaborated submodule: the submodule as other modules see
+    it.  In the submodule itself, the units of the modules that it extends are
+    those of its context if an enclosing module extends these modules too.
+    The value of this property has all of them as units of its own, as if the
+    context did not contain them.  `EXTENDS` finds them again by their
+    identity, and for `INSTANCE` they are declarations and definitions of the
+    submodule, as for SANY. *)
+val closed_prop : M_t.mule Property.pfuncs
 
 (** The meanings of the names that are visible at a place of a module. *)
 type 'a t
 
 type 'a binding = {
   meaning : 'a;
-  others : 'a list;
-    (** not empty if the name is ambiguous: modules that are extended give it
-        several meanings *)
-  exported : bool;
   inherited : bool;
     (** from an enclosing module: visible, but not a name of this module *)
 }
@@ -81,15 +80,14 @@ val inherit_all : 'a t -> 'a t
 
 val find : 'a t -> string -> 'a binding option
 
-(** [add scope ~exported name x]: the module itself gives [name] the meaning
+(** The meaning of a name that is not inherited. *)
+val find_own : 'a t -> string -> 'a option
+
+(** [add scope name x]: the module itself gives [name] the meaning
     [x], whatever it meant before. *)
-val add : 'a t -> exported:bool -> string -> 'a -> 'a t
+val add : 'a t -> string -> 'a -> 'a t
 
-(** [extend ~same scope name x]: a module that is extended exports [name] with
-    the meaning [x].  It replaces an inherited meaning, as for SANY.  If the
-    name has another meaning from a module that is extended, then the name
-    becomes ambiguous. *)
-val extend : same:('a -> 'a -> bool) -> 'a t -> string -> 'a -> 'a t
-
-(** The names that the module exports, with all their meanings. *)
-val exported : 'a t -> (string * 'a) list
+(** [extend scope name x]: a module that is extended exports [name] with the
+    meaning [x].  It replaces an inherited meaning, but not the one that
+    another extended module gives to the name, as for SANY. *)
+val extend : 'a t -> string -> 'a -> 'a t

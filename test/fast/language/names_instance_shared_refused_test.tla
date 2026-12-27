@@ -1,15 +1,15 @@
 ---- MODULE names_instance_shared_refused_test ----
-(* U and this module extend NamesAssume, so its c is one constant, and U uses
-   the assumption about it.  An instance that replaces c is not supported. *)
-EXTENDS NamesAssume, TLAPS
+(* U and this module extend NamesConstant.  The instance replaces the constant
+   in G, but the F of this module depends on it too. *)
+EXTENDS NamesConstant, TLAPS
+F == <<c, c>>
 ---- MODULE U ----
-EXTENDS NamesAssume
-THEOREM T == c > 0
-  BY Positive
+EXTENDS NamesConstant
+G == <<c, F>>
 ====
-I == INSTANCE U WITH c <- 0
-THEOREM 0 > 0
-  BY I!T
+I == INSTANCE U WITH c <- 5
+THEOREM I!P = <<5>>
+  BY DEF I!P
 ====
 result: 3
 stderr: in common with the module that contains it

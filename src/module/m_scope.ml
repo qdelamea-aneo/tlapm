@@ -18,6 +18,8 @@ end)
 (* `!` does not occur in the name of a module. *)
 let submodule_id id name = id ^ "!" ^ name
 
+let is_submodule id = String.contains id '!'
+
 let local_prop : unit Property.pfuncs =
   Property.make
     ~uuid:"8d6a2a0e-3c1b-4a53-9a7f-6f0f2f7f2b11" "Module.Scope.local"
@@ -31,15 +33,13 @@ let unsalted name =
 type kind = Declaration | Definition | Fact_name
 type meaning = { position : int; kind : kind }
 
-let outer_prop : (string * meaning) list Property.pfuncs =
+let closed_prop : M_t.mule Property.pfuncs =
   Property.make
-    ~uuid:"0c0e7d1e-6a53-4b0c-8d0b-0f9f3f1f6a27" "Module.Scope.outer"
+    ~uuid:"0c0e7d1e-6a53-4b0c-8d0b-0f9f3f1f6a27" "Module.Scope.closed"
 
 
 type 'a binding = {
   meaning : 'a;
-  others : 'a list;
-  exported : bool;
   inherited : bool;
 }
 
@@ -51,49 +51,33 @@ let inherit_all scope = Sm.map (fun b -> { b with inherited = true }) scope
 
 let find scope name = Sm.find_opt name scope
 
-let add scope ~exported name x =
-  Sm.add name { meaning = x ; others = [] ; exported ; inherited = false } scope
-
-let extend ~same scope name x =
+let find_own scope name =
   match find scope name with
-  | Some b when not b.inherited ->
-      if List.exists (same x) (b.meaning :: b.others) then scope
-      else Sm.add name { b with others = b.others @ [x] } scope
-  | _ -> add scope ~exported:true name x
+  | Some { meaning ; inherited = false ; _ } -> Some meaning
+  | _ -> None
 
-let exported scope =
-  Sm.fold (fun name b found ->
-      if b.exported && not b.inherited
-      then List.map (fun x -> (name, x)) (b.meaning :: b.others) @ found
-      else found) scope []
+let add scope name x = Sm.add name { meaning = x ; inherited = false } scope
+
+let extend scope name x =
+  if find_own scope name = None then add scope name x
+  else scope
 
 
 let%test_module _ = (module struct
-  let same = Int.equal
-  let outer =
-    add (add empty ~exported:true "P" 1) ~exported:false "L" 2
+  let outer = add empty "P" 1
   let inner = inherit_all outer
-  let meanings scope name =
-    match find scope name with
-    | Some b -> b.meaning :: b.others
-    | None -> []
+  let meaning scope name =
+    Option.map (fun b -> b.meaning) (find scope name)
 
   let%test "a submodule sees the enclosing module" =
-    meanings inner "P" = [1] && meanings inner "L" = [2]
+    meaning inner "P" = Some 1 && find_own inner "P" = None
   let%test "but not what comes after it" =
-    meanings (inherit_all outer) "Q" = []
-    && meanings (add outer ~exported:true "Q" 3) "Q" = [3]
-  let%test "and exports nothing of it" = exported inner = []
+    meaning (inherit_all outer) "Q" = None
+    && meaning (add outer "Q" 3) "Q" = Some 3
   let%test "what it extends hides the enclosing module" =
-    let scope = extend ~same inner "P" 4 in
-    meanings scope "P" = [4] && exported scope = ["P", 4]
-  let%test "the same meaning twice is one meaning" =
-    meanings (extend ~same (extend ~same inner "P" 4) "P" 4) "P" = [4]
-  let%test "two extended modules with different meanings" =
-    let scope = extend ~same (extend ~same empty "P" 4) "P" 5 in
-    meanings scope "P" = [4 ; 5] && exported scope = ["P", 4 ; "P", 5]
-  let%test "a local name is not exported" =
-    exported outer = ["P", 1]
+    find_own (extend inner "P" 4) "P" = Some 4
+  let%test "the first extended module gives the meaning" =
+    find_own (extend (extend inner "P" 4) "P" 5) "P" = Some 4
   let%test "names of local units" =
     unsalted "I!H$3$12" = "I!H" && unsalted "H" = "H"
 end)
