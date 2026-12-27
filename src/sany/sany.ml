@@ -1769,10 +1769,30 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
   in expression expr
 
 (** Whether what has the given UID is declared or defined by a unit of the
-    current module or of those it is nested in.
+    current module or of those it is nested in. A part of a definition written
+    elsewhere can mention what only a later INSTANCE adds here: this is not
+    visible yet.
 *)
 and is_visible (uid : int) : bool =
-  List.exists (fun s -> Hashtbl.mem s.visible uid) !module_scopes
+  List.exists (fun s ->
+    Hashtbl.mem s.visible uid && not (is_moved () && is_added_later s.mule uid)) !module_scopes
+
+(** Whether the definition is only added to the module by an INSTANCE without
+    name that comes after the unit being converted. *)
+and is_added_later (mule : Xml.module_node) (uid : int) : bool =
+  let adds (m : Xml.module_node option) = Option.fold ~none:false ~some:(has_unit uid) m in
+  let instances = List.filter_map (fun (unit : Xml.unit_kind) ->
+    match unit with
+    | Instance instance -> Some instance
+    | Ref uid ->
+      (match Coll.Im.find_opt uid !entries with
+       | Some (ModuleInstanceKind instance) -> Some instance
+       | _ -> None)
+    | UseOrHide _ -> None) mule.units
+    |> List.filter (fun (i : Xml.instance_node) -> i.name = None && adds (module_named mule i.module_name)) in
+  instances <> []
+  && List.for_all (fun (i : Xml.instance_node) -> is_later i.node.location) instances
+  && not (List.exists (fun name -> adds (extended_module mule name)) mule.extends)
 
 (** Whether the definition, theorem or declaration can depend on what the
     instance whose expression is being converted substitutes.
