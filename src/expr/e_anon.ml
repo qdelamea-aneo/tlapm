@@ -91,6 +91,24 @@ let check_declaration e hyp =
     | _ -> ()
 
 
+(* On the name in a declaration made by `NEW`. *)
+let declared_by_new : unit pfuncs = Property.make "Expr.Anon.declared_by_new"
+
+
+(* SANY accepts the declaration `NEW x` in the scope of another `NEW x`, with a
+warning, and `x` continues to mean the first one.  Here it would mean the
+second one, which is another theorem. *)
+let check_new nm = function
+    | (_, {core = Fresh (earlier, _, _, _) | Flex earlier})
+      when has earlier declared_by_new ->
+        Errors.err ~at:nm
+            "The identifier `%s' is declared by NEW in the scope of another \
+             NEW with the same name.  Please rename one of them."
+            nm.core ;
+        failwith "Expr.Anon: NEW in the scope of the same name"
+    | _ -> ()
+
+
 class anon_sg = object (self: 'self)
   inherit [string list] Visit.map
         as super
@@ -300,6 +318,13 @@ class anon_sg = object (self: 'self)
         let e = self#expr scx e in
         let h = Fact (e, vis, ts) @@ h in
         (adj scx h, h)
+    | Fresh (nm, _, _, _) | Flex nm ->
+        Option.iter (check_new (nm.core @@ h)) (self#find_name (snd scx) nm.core) ;
+        let nm = assign nm declared_by_new () in
+        let h = match h.core with
+          | Fresh (_, shp, kind, dom) -> Fresh (nm, shp, kind, dom) @@ h
+          | _ -> Flex nm @@ h in
+        super#hyp scx h
     | _ -> super#hyp scx h
 
   method pform scx pf = match pf.core with

@@ -23,7 +23,7 @@ Documentation is hosted at http://proofs.tlapl.us, or can be viewed locally from
 
 Known Limitations
 -----------------
-The default parser accepts some modules that are not legal TLA⁺, for instance ones where a bound of a quantifier uses a variable of the same quantifier, and it lets `NEW x` hide an earlier `x`, which SANY does not.
+The default parser accepts some modules that are not legal TLA⁺, for instance ones where a bound of a quantifier uses a variable of the same quantifier, or where `NEW x` hides a constant, a variable or a definition `x`.
 Check a module with SANY (or `tlapm --parser sany`) before relying on its proofs.
 An ordinary run says that all obligations are proved also when a proof is missing or `OMITTED`; use `--strict` or `--summary`.
 
@@ -34,7 +34,8 @@ Not supported, with an error or a failed obligation:
 - A file such as `Naturals.tla` that replaces a standard module, next to `EXTENDS Integers`, which is built in. The option `--prefer-stdlib` ignores the file.
 - Modules that instantiate each other in a circle.
 - `ENABLED` of an instantiated module with the SMT backend. Use `ExpandENABLED` or PTL.
-- With `--parser sany`: names of the parts of a definition made by an `INSTANCE` in a `LET`, and names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here").
+- `NEW x` in the scope of another `NEW x`. SANY only warns, and `x` means the first one.
+- With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a definition, constant or theorem which cannot be named there ("... is not visible here").
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
 

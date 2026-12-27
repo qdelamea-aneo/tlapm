@@ -8,8 +8,10 @@
 
 EXTENDS TLAPS
 
-THEOREM ASSUME NEW VARIABLE x, [](x = 1), NEW VARIABLE x PROVE [](x = 1)
+VARIABLE x
+
+THEOREM ASSUME [](x = 1), NEW VARIABLE x PROVE [](x = 1)
 BY PTL
 
 ====
-sany-rejects: hidden identifier
+sany-rejects: Multiply-defined symbol
