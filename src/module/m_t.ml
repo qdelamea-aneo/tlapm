@@ -52,7 +52,7 @@ and summary = {
     sum_suppressed: int * Loc.locus list}
 and stage =
     | Special
-    | Parsed | Flat
+    | Parsed
     | Final of final
 and final = {
     final_named: modunit list;

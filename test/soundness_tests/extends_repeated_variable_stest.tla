@@ -1,6 +1,6 @@
 ---- MODULE extends_repeated_variable_stest ----
-(* ScopeBase and ScopeVariable declare the variable x, which is one variable
-   here.  So DA = DB, and <1>1 is false. *)
+(* ScopeBase and ScopeVariable declare the variable x.  If this were one
+   variable in one place and two in another, FALSE could be proved. *)
 EXTENDS ScopeDefinition, ScopeVariable, ScopeDefinitionUser, TLAPS
 THEOREM FALSE
 <1>1. ENABLED (DA' = 1 /\ DB' = 2)

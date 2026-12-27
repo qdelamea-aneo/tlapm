@@ -1,7 +1,7 @@
 ---- MODULE extends_scope_test ----
-(* The names of a module that extends two modules, which declare the same
-   constant and the same variable, and contain LOCAL definitions of a name
-   that is used here for a theorem. *)
+(* The names of a module that extends two modules.  Both declare c and x: the
+   names stand for the declarations of the first module.  Both contain LOCAL
+   definitions of a name that is used here for a theorem. *)
 EXTENDS ExtendsScopeA, ExtendsScopeB, TLAPS
 
 P == TRUE
@@ -10,8 +10,8 @@ BY DEF P
 THEOREM P
 BY T
 
-THEOREM A = B
-BY DEF A, B
+THEOREM A = x
+BY DEF A
 
 THEOREM ASSUME x = 1 PROVE Same = 2
 BY DEF Same
@@ -27,8 +27,8 @@ BY I!Positive
 EXTENDS ExtendsScopeA, TLAPS
 CONSTANT f
 Q(u) == u = x /\ u = f
-THEOREM A = B
-BY DEF A, B
+THEOREM A = x
+BY DEF A
 THEOREM P
 BY T
 ====
@@ -38,7 +38,7 @@ THEOREM ASSUME Q(0) PROVE x = 0 /\ f = 0
 BY DEF Q
 ====
 J == INSTANCE Inner1 WITH f <- c
-THEOREM ASSUME J!Q(0) PROVE B = 0 /\ c = 0
-BY DEF J!Q, B
+THEOREM ASSUME J!Q(0) PROVE A = 0 /\ c = 0
+BY DEF J!Q, A
 
 ====

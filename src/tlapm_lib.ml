@@ -305,7 +305,7 @@ let process_module
     (* cases of module (stage: Module.T.stage) =
         | Special
         | Final _
-        | Parsed | Flat
+        | Parsed
     *)
     let (mcx, t) = match t.core.stage with
     | Special -> (mcx, t)
@@ -612,7 +612,7 @@ let main fs =
         Params.set_search_path [Filename.dirname root_module_path];
         Module.Save.check_standard_modules mcx;
         let mcx = Sm.map Intermediate.expand mcx in
-        (* Flatten but do not normalize the modules *)
+        (* Order the modules by their dependencies *)
         let (mcx, mule_order) = Module.Dep.schedule mcx in
         (* Normalize modules then check proofs in root module *)
         List.fold_left (fun mcx m ->
@@ -642,7 +642,7 @@ let main fs =
     (* TODO: load also modules that occur in `INSTANCE` statements from extended modules. *)
     let mcx = Module.Save.complete_load ~clock:Clocks.parsing ~expand:Intermediate.expand mcx in
     Module.Save.check_standard_modules mcx;
-    (* flatten the modules *)
+    (* order the modules by their dependencies *)
     let (mcx, mods) = Module.Dep.schedule mcx in
       let f mcx m =
         (* processing the proofs in the commandline modules *)

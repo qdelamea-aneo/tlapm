@@ -176,15 +176,15 @@ let module_scopes : module_scope list ref = ref []
 (** While converting an expression of an instance with substitutions, like
     the subexpression S!Def!1 of S == INSTANCE M WITH c <- 2: the location
     of the instance, the module M, the names given to the declarations of M it
-    substitutes, by UID, the names in M of those that it substitutes by
-    something else than themselves, and the LET definitions that what contains
-    the expression refers to.
+    substitutes, by UID, those that it substitutes by something else than
+    themselves, and the LET definitions that what contains the expression
+    refers to.
 *)
 type substitution_scope = {
   instance_location : Xml.location option;
   instantiated : Xml.module_node;
   fresh_names : (int * string) list;
-  changed : string list;
+  changed : int list;
   outer_let_refs : int list ref option;
 }
 
@@ -297,6 +297,52 @@ let is_own_unit (mule : Xml.module_node) (node : Xml.node) : bool =
     && compare (fst n.line, fst n.column) (fst m.line, fst m.column) >= 0
     && compare (snd n.line, snd n.column) (snd m.line, snd m.column) <= 0
   | _ -> false
+
+(** The file from which SANY read a module, if it can be found. *)
+let source_file : (string -> string option) ref = ref (fun _ -> None)
+
+(** The modules that a module extends, in the order in which its EXTENDS
+    statement names them.  The XML gives them in another order, but the order
+    decides what a name means that several of them define.  So the statement is
+    read from the file.  Only modules that are part of SANY itself have none. *)
+let extendees (mule : Xml.module_node) : string list =
+  match mule.extends, mule.node.location with
+  | _ :: _ :: _, Some loc when !source_file loc.filename <> None ->
+    let path = Option.get (!source_file loc.filename) in
+    let text = In_channel.with_open_bin path In_channel.input_all in
+    (* The text from the given place on, with a space for each comment *)
+    let code = Buffer.create 1000 in
+    let rec copy i ~depth =
+      if i < String.length text then
+        let two = if i + 1 < String.length text then String.sub text i 2 else "" in
+        if two = "(*" then copy (i + 2) ~depth:(depth + 1)
+        else if two = "*)" && depth > 0 then begin
+          Buffer.add_char code ' ';
+          copy (i + 2) ~depth:(depth - 1)
+        end
+        else if two = "\\*" && depth = 0 then
+          Option.iter (copy ~depth) (String.index_from_opt text i '\n')
+        else begin
+          if depth = 0 then Buffer.add_char code text.[i];
+          copy (i + 1) ~depth
+        end
+    in
+    let rec start_of_line line i =
+      if line <= 1 then i else start_of_line (line - 1) (String.index_from text i '\n' + 1) in
+    copy (start_of_line (fst loc.line) 0) ~depth:0;
+    let statement = Str.regexp
+      ("MODULE[ \t\r\n]+" ^ mule.name ^ "[ \t\r\n]*----+[ \t\r\n]*EXTENDS[ \t\r\n]+"
+       ^ "\\(\\([A-Za-z0-9_]+[ \t\r\n]*,[ \t\r\n]*\\)*[A-Za-z0-9_]+\\)") in
+    let code = Buffer.contents code in
+    let written =
+      match Str.search_forward statement code 0 with
+      | _ -> Str.split (Str.regexp "[ \t\r\n,]+") (Str.matched_group 1 code)
+      | exception Not_found -> [] in
+    if List.sort_uniq compare written <> List.sort_uniq compare mule.extends then
+      conversion_failure ("Cannot find the EXTENDS statement of the module " ^ mule.name
+        ^ " in the file " ^ path) mule.node.location;
+    written
+  | _ -> mule.extends
 
 (** Wrap the given object in location data.
     TODO: also wrap with level data.
@@ -570,15 +616,14 @@ let scope_of_module (mule : Xml.module_node) : module_scope =
     | _ -> ()) mule.units;
   { mule; visible; names; facts = lazy (facts_of_module mule) }
 
-(** The names of the declarations that a substitution replaces by something
-    else than themselves. *)
-let changed_by (substitutions : Xml.substitution list) : string list =
+(** The declarations that a substitution replaces by something else than
+    themselves. *)
+let changed_by (substitutions : Xml.substitution list) : int list =
   List.filter_map (fun (s : Xml.substitution) ->
-    match s.substitute, Coll.Im.find_opt s.target_uid !entries with
-    | (Expression (OpApplNode {operator; operands = []; _}) | OpArg operator), _
+    match s.substitute with
+    | Expression (OpApplNode {operator; operands = []; _}) | OpArg operator
       when operator = s.target_uid -> None
-    | _, Some (OpDeclNode {name; _}) -> Some name
-    | _ -> None) substitutions
+    | _ -> Some s.target_uid) substitutions
 
 (** Conversion of application of all traditional built-in operators like = or
     \cup but also things like CHOOSE and \A which one would ordinarily not
@@ -697,6 +742,9 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
       let m = convert_module_node submod in
       m.core.important <- true;
       [Submod m |> attach_props submod.node]
+    (* The assumptions of the modules that are extended are listed too:
+       TLAPM copies them itself. *)
+    | AssumeNode assume when not (is_own_unit mule assume.node) -> []
     | AssumeNode assume -> [convert_assume_node assume]
     | OpDeclNode op_decl_node -> Option.to_list (convert_op_decl_node uid op_decl_node mule)
     (* The copies that an INSTANCE makes: TLAPM makes them itself. *)
@@ -762,7 +810,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
     )
   in {
     name = noprops mule.name;
-    extendees = List.map (fun name -> noprops name) mule.extends;
+    extendees = List.map (fun name -> noprops name) (extendees mule);
     instancees = []; (* TODO: collate list of instancees from units *)
     (* Filter map to skip all operators which were inlined during import. *)
     body = with_ref module_scopes (scope_of_module mule :: !module_scopes) (fun () ->
@@ -1272,12 +1320,11 @@ and convert_subexpression (apply : Xml.op_appl_node) : Expr.T.expr =
     in the convert_subexpression method.
     TODO: How are things like M!N(a)!op represented?
 *)
-and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr list = []) (uid : int option) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
+and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr list = []) (uid : int) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
   let convert_selector (component : string) : Expr.T.sel =
     if String.contains component '('
     then todo "Definition reference" "Function application in selector" node.location
     else Sel_lab (component, [])
-  in let with_uid value = Option.fold ~none:value ~some:(fun uid -> with_uid uid value) uid
   in let args = instance_args @ match op_or_apply with
     | `Op when instance_args <> [] -> todo "Definition reference" "operator of an instance with parameters as argument" node.location
     | `Op -> []
@@ -1288,7 +1335,7 @@ and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr
   | [] -> conversion_failure "Unexpected empty definition reference" node.location
   | [component] -> (
     let name = tlapm_name component in
-    let op = Opaque name |> attach_props node |> with_uid in
+    let op = Opaque name |> attach_props node |> with_uid uid in
     match args with
     | [] -> op
     | _ -> Apply (op, args) |> attach_props node
@@ -1296,7 +1343,7 @@ and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr
   | head :: tail ->
     let prefix, last = split_last_ls node tail in
     Bang (
-      Opaque head |> noprops |> with_uid,
+      Opaque head |> noprops |> with_uid uid,
       List.map convert_selector prefix @ [Sel_lab (last, args)]
     ) |> attach_props node
 
@@ -1313,7 +1360,7 @@ and convert_user_defined_op_appl (apply : Xml.op_appl_node) (op : Xml.user_defin
   (check_call apply.node apply.operator op apply.operands;
   match instantiated_name apply.node apply.operator op with
   | Named (name, uid, instance_args) ->
-    convert_definition_reference apply.node ~instance_args (Some uid) name (`Apply apply.operands)
+    convert_definition_reference apply.node ~instance_args uid name (`Apply apply.operands)
   | Expanded when op.params = [] ->
     with_let_definitions apply.node (fun () -> convert_expression op.body)
   | Expanded ->
@@ -1345,8 +1392,8 @@ and convert_formal_param_node_op_appl (apply : Xml.op_appl_node) (param : Xml.fo
     Bruijn index later on.
 *)
 and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_node) : Expr.T.expr =
-  let uid, name = substituted_name apply.node apply.operator decl in
-  convert_definition_reference apply.node uid name (`Apply apply.operands)
+  convert_definition_reference apply.node apply.operator
+    (substituted_name apply.node apply.operator decl) (`Apply apply.operands)
 
 (** Conversion of the name of a theorem, assumption or proof step. A part of a
     definition written elsewhere, like I!Def!1, can mention a theorem T of the
@@ -1361,7 +1408,7 @@ and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_
 and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
   let uid = apply.operator in
   let convert instance_args name =
-    convert_definition_reference apply.node ~instance_args (Some uid) name (`Apply apply.operands) in
+    convert_definition_reference apply.node ~instance_args uid name (`Apply apply.operands) in
   if not (is_moved ()) || String.starts_with ~prefix:"<" name then convert [] name else
   let is_mentioned fact = match fact.path with
     | [] -> fact.original = uid
@@ -1443,14 +1490,13 @@ and convert_expression_or_operator_argument (node : Xml.node) (op_expr : Xml.exp
       convert_definition_reference_in_scope node uid (fun () ->
         match instantiated_name node uid userdef with
         | Named (name, uid, instance_args) ->
-          convert_definition_reference userdef.node ~instance_args (Some uid) name `Op
+          convert_definition_reference userdef.node ~instance_args uid name `Op
         | Expanded -> convert_lambda userdef)
     | BuiltInKind builtin ->
       let op = sany_to_tlapm_builtin builtin.node builtin.operator in
       Internal op |> attach_props builtin.node
     | OpDeclNode decl ->
-      let uid, name = substituted_name node uid decl in
-      convert_definition_reference decl.node uid name `Op
+      convert_definition_reference decl.node uid (substituted_name node uid decl) `Op
     | ModuleInstanceKind instance -> conversion_failure ("Invalid operator argument reference to module instance: " ^ Option.get instance.name) instance.node.location
     | AssumeNode assume -> conversion_failure "Invalid operator argument reference to ASSUME" assume.node.location
     | AssumeDefNode assume -> conversion_failure ("Invalid operator argument reference to ASSUME: " ^ assume.name) assume.node.location
@@ -1690,7 +1736,7 @@ and depends_on_substitution (uid : int) : bool =
       not (Hashtbl.mem visited uid) && begin
         Hashtbl.add visited uid ();
         match Coll.Im.find uid !entries with
-        | OpDeclNode {name; _} -> List.mem name changed
+        | OpDeclNode _ -> List.mem uid changed
         | UserDefinedOpKind {body; _}
         | TheoremDefNode {body = Expression body; _}
         | AssumeDefNode {body = Expression body; _} -> exists_subexpression mentions body
@@ -1731,44 +1777,39 @@ and is_meaning (name : string) (uid : int) (location : Xml.location option) : bo
             | [] -> false) facts in
   is_meaning !module_scopes
 
-(** The declaration to refer to for the given one of a module: itself, or,
-    if two modules that the current one extends declare the same name, the
-    first one, which SANY keeps.
+(** Fails if the name of the declaration does not mean this declaration here.
+    If two modules that a module extends declare the same name, these are two
+    declarations, and the name stands for the first one.
 *)
-and visible_declaration (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : int =
-  let kept =
-    if is_visible uid then Some uid else
-    Option.bind (List.find_opt (fun s -> has_unit uid s.mule) !module_scopes)
-      (fun s -> Hashtbl.find_opt s.names decl.name) in
-  match kept with
-  | Some uid ->
-    if is_moved () then check_not_hidden node decl.name uid None;
-    uid
-  | None -> conversion_failure ("The declaration of " ^ decl.name ^ " is not visible here") node.location
+and check_declaration (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : unit =
+  if is_visible uid then begin
+    if is_moved () then check_not_hidden node decl.name uid None
+  end
+  else if List.exists (fun s -> has_unit uid s.mule) !module_scopes then
+    check_not_hidden node decl.name uid None
+  else
+    conversion_failure ("The declaration of " ^ decl.name ^ " is not visible here") node.location
 
-(** The declaration to refer to, and its name: a fresh one if it is
-    substituted by the instance whose expression is being converted. This
-    substitutes the first one of the declarations with one name in the modules
-    that its module extends.
+(** The name to refer to a declaration by: a fresh one if it is substituted by
+    the instance whose expression is being converted. If the module of the
+    instance has two declarations with this name, SANY substitutes only the
+    first one: this is an error, as in `Module.Elab`.
 *)
-and substituted_name (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : int option * string =
-  let fresh = match !substitution_scope with
-    | Some {fresh_names; instantiated; _} ->
-      let is_target (target, _) = (resolve_op_decl_node node target).name = decl.name in
-      (match List.assoc_opt uid fresh_names, List.find_opt is_target fresh_names with
-       | Some name, _ -> Some (uid, name)
-       | None, Some target when has_unit uid instantiated -> Some target
-       | None, Some _ ->
-         conversion_failure ("The declaration of " ^ decl.name ^ " is ambiguous here") node.location
-       | None, None -> None)
-    | None -> None in
-  match fresh, decl.kind with
-  | Some (uid, name), _ -> Some uid, name
-  | None, (Constant | Variable) ->
-    let uid = visible_declaration node uid decl in
-    (* Elsewhere it has the meaning that the name has in its module *)
-    (if is_moved () then Some uid else None), decl.name
-  | None, _ -> Some uid, decl.name
+and substituted_name (node : Xml.node) (uid : int) (decl : Xml.op_decl_node) : string =
+  let is_substituted fresh_names = List.exists (fun (target, _) ->
+    (resolve_op_decl_node node target).name = decl.name) fresh_names in
+  match !substitution_scope with
+  | Some {fresh_names; _} when List.mem_assoc uid fresh_names ->
+    List.assoc uid fresh_names
+  | Some {fresh_names; instantiated; _}
+    when is_substituted fresh_names && has_unit uid instantiated ->
+    conversion_failure ("The module " ^ instantiated.name ^ " extends two modules that declare "
+      ^ decl.name ^ ", and an instance would replace only one of them") node.location
+  | _ ->
+    (match decl.kind with
+     | Constant | Variable -> check_declaration node uid decl
+     | _ -> ());
+    decl.name
 
 (** A parameter of an instance, as the argument of what the instance defines. *)
 and instance_argument (node : Xml.node) (uid : int) : Expr.T.expr =
@@ -2439,11 +2480,12 @@ let parse (module_path : string) : (Module.T.modctx * Module.T.mule, (string opt
     Filename.current_dir_name
     :: Filename.dirname module_path
     :: !Params.rev_search_path in
-  let local_module name =
-    not !Params.prefer_stdlib
-    && List.exists
-         (fun dir -> Sys.file_exists (Filename.concat dir (name ^ ".tla")))
-         search_path in
+  let file name =
+    if name = Filename.remove_extension (Filename.basename module_path) then Some module_path
+    else List.map (fun dir -> Filename.concat dir (name ^ ".tla")) search_path
+      |> List.find_opt Sys.file_exists in
+  source_file := file;
+  let local_module name = not !Params.prefer_stdlib && file name <> None in
   Option.to_result ~none:(None, "TLAPS standard library cannot be found") Params.stdlib_path
   >>= (Xml.get_module_ast_xml module_path)
   >>= convert_ast ~local_module

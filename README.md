@@ -29,8 +29,8 @@ An ordinary run says that all obligations are proved also when a proof is missin
 
 Not supported, with an error or a failed obligation:
 - `RECURSIVE` definitions, and `TAKE` and `PICK` with a tuple of identifiers.
-- A name with different meanings in two of the extended modules, where it is used. Two definitions with the same text are one meaning.
-- `INSTANCE M WITH c <- e` where `M` is a submodule that extends the module that declares `c`, and the enclosing module extends it too. Such a `c` is the one of the enclosing module.
+- `INSTANCE M` where `M` extends two modules that both declare a constant or variable with the same name. These are two declarations, and the instance could replace only one of them.
+- `EXTENDS N` or `INSTANCE N` where `N` is a submodule of a module that is extended, and there is also a file `N.tla`, or another extended module contains another submodule `N`.
 - A file such as `Naturals.tla` that replaces a standard module, next to `EXTENDS Integers`, which is built in. The option `--prefer-stdlib` ignores the file.
 - Modules that instantiate each other in a circle.
 - `ENABLED` of an instantiated module with the SMT backend. Use `ExpandENABLED` or PTL.
@@ -39,7 +39,9 @@ Not supported, with an error or a failed obligation:
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
 
-A name that is defined already keeps its meaning if an `INSTANCE`, an `ASSUME` or a `THEOREM` gives it another one, with a warning, as in SANY.
+A name that is defined already keeps its meaning if an `INSTANCE` gives it another one, with a warning, as in SANY. The same holds for the name of an assumption or theorem that an `ASSUME` or a `THEOREM` uses again, and for a constant or variable that is declared again in the same way, also in a submodule. If two extended modules give a name different meanings, then it has the meaning from the module that `EXTENDS` names first, also if both declare a constant or variable: these are two constants or variables.
+
+Let `M` be a submodule that extends the module that declares `c`, where the enclosing module extends it too. An instance `INSTANCE M WITH c <- e` replaces `c` also in the definitions of the enclosing module that `M` uses. Its theorems assume for `e` what the enclosing modules assume about `c`, with a warning.
 
 The limitations of the PTL backend and of the rules for `\EE` and `\AA` are in the comments of the module [`TLAPS`](library/TLAPS.tla).
 

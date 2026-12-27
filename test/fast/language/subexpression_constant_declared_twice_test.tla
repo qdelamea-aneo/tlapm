@@ -1,6 +1,7 @@
 ---- MODULE subexpression_constant_declared_twice_test ----
-(* SANY prints a warning for a constant that two extended modules declare: it is
-   one constant. *)
+(* The constants of Left and Right are two constants, and the name stands for the
+   one of Left.  Parts of definitions that mention the other one have no name
+   for it, see subexpression_constant_declared_twice_stest. *)
 EXTENDS TLAPS
 ---- MODULE Left ----
 CONSTANT c
@@ -12,7 +13,7 @@ Q == <<c, 2>>
 ====
 ---- MODULE Both ----
 EXTENDS Left, Right
-THEOREM P!1 = c /\ Q!1 = c
+THEOREM P!1 = c /\ Q!2 = 2
   OBVIOUS
 ====
 ====

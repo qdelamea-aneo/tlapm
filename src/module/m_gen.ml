@@ -16,6 +16,12 @@ open M_t
 
 
 let rec generate cx m =
+  (* No proof of this module can name these definitions. *)
+  let cx = List.fold_left (fun cx position ->
+    Deque.alter cx position (fun hyp -> match hyp.core with
+      | Defn (df, User, _, ex) -> Defn (df, Builtin, Visible, ex) @@ hyp
+      | _ -> hyp))
+    cx (Option.default [] (query m M_scope.hidden_prop)) in
   let obs : obligation list ref = ref [] in
   let emit ob = obs := ob :: !obs in
   let rsumm : summary ref = ref empty_summary in
