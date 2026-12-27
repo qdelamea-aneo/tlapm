@@ -51,7 +51,7 @@ let paren_clean =
   let cleaner = object (self : 'self)
     inherit [unit] Visit.map as super
     method expr scx e = match e.core with
-      | Let (ds, e) -> Let (ds, self#expr scx e) @@ e
+      | Let (ds, body) -> Let (ds, self#expr scx body) @@ e
       | Parens (e, _) -> self#expr scx e
       | _ -> super#expr scx e
   end in
@@ -301,7 +301,8 @@ and deref_letop ~whole cx (dslen, e) l args = match e.core with
                   | _ ->
                       Parens (op, Xlabel (l, []) @@ nm) @@ op
                 in
-                Let (List.rev prefix, op) @@ op
+                (* `expanded_call` is about the definition, not about the `LET`. *)
+                Let (List.rev prefix, op) @@ remove op expanded_call
               end
             | _ ->
                 find_def (ld :: prefix) lds
