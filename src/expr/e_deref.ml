@@ -98,14 +98,13 @@ let is_whole = function
   | _ -> false
 
 (* TLAPM has replaced a call `Op(e1, ..., en)` by the body of `Op`, because `Op`
-is a `LAMBDA` or a `LOCAL` definition, or because the call is in a module that
-is instantiated and `Op` contains `ENABLED` or `\cdot`.  A subexpression name
-that leads into the call must name the arguments, which are not known anymore.
-*)
+is a `LAMBDA`, or because the call is in a module that is instantiated and `Op`
+contains `ENABLED` or `\cdot`.  A subexpression name that leads into the call
+must name the arguments, which are not known anymore. *)
 let expanded_call_error e what =
   let msg = Printf.sprintf
       "%s leads into a call of an operator that TLAPM has replaced by its \
-       definition: the operator is a LAMBDA, it is LOCAL, or it contains \
+       definition: the operator is a LAMBDA, or it contains \
        ENABLED or \\cdot and its module is instantiated. TLAPM does not \
        support this subexpression name." what in
   Errors.warning := true ;
