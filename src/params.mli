@@ -73,9 +73,6 @@ val configuration: Format.formatter -> bool -> bool -> string list
 (* module/save.ml *)
 val stdlib_search_paths : string list
 val rev_search_path: string list ref
-val self_sum: Digest.t
-val use_xtla: bool ref
-val xtla: bool ref
 
 (* tlapm.ml *)
 val cachedir: string ref

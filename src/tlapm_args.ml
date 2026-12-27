@@ -267,6 +267,17 @@ let init ?(out=Format.std_formatter) ?(err=Format.err_formatter) ?(terminate=exi
     terminate 0
   end ;
   parse_args executable_name args opts mods usage_fmt err terminate;
+  (* Compiled modules (.xtla) do not exist any more: they could not be written,
+     and did not notice changes in the modules that they use. *)
+  begin match Sys.getenv_opt "TLAPM_CACHE" with
+  | Some ("gen" | "use" as value) ->
+      Format.fprintf err
+        "TLAPM_CACHE=%s: compiled modules (.xtla) are not supported.@.\
+         Unset this variable. TLAPM_CACHE_DIR sets the cache directory.@."
+        value ;
+      terminate 2
+  | _ -> ()
+  end ;
   if !show_config || !verbose then begin
     Format.fprintf out "%s\n" (printconfig err true);
   end ;

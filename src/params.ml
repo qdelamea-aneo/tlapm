@@ -7,8 +7,6 @@ open Ext
 open Printf
 
 
-let self_sum = Digest.file Sys.executable_name
-
 (* must be a function because it must not be computed before all the
    modules are loaded. *)
 let rawversion () =
@@ -431,20 +429,6 @@ let () =
   with Not_found -> ()
 
 let notl     = ref false
-let xtla     = ref false
-let use_xtla = ref false
-let () =
-  try match Sys.getenv "TLAPM_CACHE" with
-    | "gen" ->
-        xtla := true ;
-        use_xtla := false
-    | "use" ->
-         xtla := true ;
-        use_xtla:= true
-    | _ ->
-        xtla := false ;
-        use_xtla := false
-  with Not_found -> ()
 
 (* The `cachedir` is where `tlapm`
 stores fingerprint and auxiliary
