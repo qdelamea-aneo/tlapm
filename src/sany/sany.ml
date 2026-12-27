@@ -1451,11 +1451,12 @@ and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_
     What is mentioned can itself be K!T, where K is an instance in this module.
     SANY gives such a copy only if the source mentions it, without T.
 
-    If the theorem has no name here, or if J is an INSTANCE in a LET that has
-    no theorems here, its statement replaces the name.
+    If the theorem has no name here, or if J is an INSTANCE in a LET, which has
+    no theorems in TLAPM, its statement replaces the name.
 *)
 and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
   let uid = apply.operator in
+  if Hashtbl.mem let_definitions uid then convert_let_fact_reference apply def name else
   let convert instance_args name =
     convert_definition_reference apply.node ~instance_args uid name (`Apply apply.operands) in
   if not (is_moved ()) || String.starts_with ~prefix:"<" name then convert [] name else
@@ -1497,6 +1498,44 @@ and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : s
       with_let_definitions apply.node (fun () -> convert_expression body)
     | _ ->
       conversion_failure ("The theorem or assumption " ^ name ^ " cannot be named here") apply.node.location
+
+(** Conversion of the name of a theorem or assumption that an INSTANCE in a LET
+    adds, like L!T or L(3)!T: its statement replaces the name. SANY does not give
+    the parameters of L with it, so they are taken from a definition that the
+    same INSTANCE adds.
+*)
+and convert_let_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
+  let statement : Xml.expression = match (resolve_ref apply.node apply.operator).kind with
+    | TheoremDefNode {body; _} | AssumeDefNode {body; _} ->
+      (match body with
+       | Expression body -> body
+       | AssumeProveLike (AssumeProveSubstitution
+           {node; substitutions; body = Expression body; instance_from_mule_ref; instance_to_mule_ref}) ->
+         SubstInNode {node; substitutions; body; instance_from_mule_ref; instance_to_mule_ref}
+       | _ -> conversion_failure ("The ASSUME/PROVE " ^ name ^ " cannot be named here") apply.node.location)
+    | _ -> conversion_failure ("Expected a theorem or an assumption: " ^ name) apply.node.location in
+  if !substitution_scope <> None && mentions_enabled statement then
+    todo "Substitution" "instantiated ENABLED, \\cdot, WF or SF" apply.node.location;
+  let moved convert = with_ref instance_copy (Some def) convert in
+  match List.length apply.operands with
+  | 0 ->
+    with_let_definitions apply.node (fun () -> moved (fun () -> convert_expression statement))
+  | n ->
+    let instances name = fst (split_last_ls apply.node (split_name name)) in
+    let same_instance uid = match Coll.Im.find uid !entries with
+      | Xml.UserDefinedOpKind op when op.originalOp <> uid && op.node.location = def.location
+                                      && instances op.name = instances name -> Some op
+      | _ -> None in
+    match Seq.find_map same_instance (Hashtbl.to_seq_keys let_definitions) with
+    | None ->
+      conversion_failure ("The theorem or assumption " ^ name ^ " of an INSTANCE with "
+        ^ "parameters in a LET cannot be named here") apply.node.location
+    | Some op ->
+      let params = List.filteri (fun i _ -> i < n) op.params in
+      Apply (
+        moved (fun () -> convert_lambda { op with params; body = statement }),
+        List.map (convert_expression_or_operator_argument apply.node) apply.operands
+      ) |> attach_props apply.node
 
 (** OpApplNode is a very general node used by SANY to represent essentially
     all expression types. Things like \A x \in S : P are represented as an
