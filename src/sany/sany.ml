@@ -132,6 +132,15 @@ let is_moved () : bool = in_subexpression () || !instance_copy <> None
 (** Where the unit being converted is written. *)
 let current_unit : Xml.location option ref = ref None
 
+(** Whether what is written at the given place comes after the unit being
+    converted, which then cannot name it. *)
+let is_later (location : Xml.location option) : bool =
+  match location, !current_unit with
+  | Some l, Some unit ->
+    l.filename = unit.filename
+    && compare (fst l.line, fst l.column) (fst unit.line, fst unit.column) > 0
+  | _ -> false
+
 (** Whether the given user-defined operator is a LET definition referred to
     outside of its scope.
 *)
@@ -366,6 +375,12 @@ let resolve_module_node (node : Xml.node) (uid : int) : Xml.module_node =
   | ModuleNode mule -> mule
   | _ -> conversion_failure ("Expected module node for UID: " ^ string_of_int uid) node.location
 
+(** Whether the definition is written in this module. Another module can have
+    the same name: a submodule of a module that this one extends.
+*)
+let is_defined_in (mule : Xml.module_node) (op : Xml.user_defined_op_kind) : bool =
+  resolve_module_node op.node op.originalModule == mule
+
 (** A typed version of resolve_ref for operator declaration nodes.
 *)
 let resolve_op_decl_node (node : Xml.node) (uid : int) : Xml.op_decl_node =
@@ -534,21 +549,54 @@ let sany_to_tlapm_builtin (node : Xml.node) (builtin : Xml.built_in_operator) : 
   | PlusArrow -> Builtin.Actplus
   | _ -> conversion_failure ("SANY built-in operator cannot be translated to TLAPM built-in operator: " ^ Xml.show_built_in_operator builtin) node.location
 
-(** The modules with this name, except the given ones; submodules of different
-    modules can have the same name. *)
-let modules_named ?(except : Xml.module_node list = []) (name : string) : Xml.module_node list =
-  Coll.Im.fold (fun _ entry found -> match entry with
-    | Xml.ModuleNode m when m.name = name && not (List.memq m except) -> m :: found
-    | _ -> found) !entries []
+(** The modules that are files, by name. *)
+let files : Xml.module_node Coll.Sm.t ref = ref Coll.Sm.empty
+
+(** The submodules of a module, among its units. *)
+let submodules (mule : Xml.module_node) : Xml.module_node list =
+  List.filter_map (function
+    | Xml.Ref uid ->
+      (match Coll.Im.find_opt uid !entries with
+       | Some (ModuleNode m) -> Some m
+       | _ -> None)
+    | _ -> None) mule.units
+
+(** The submodules, each with the module that contains it. *)
+let enclosing_modules : (Xml.module_node * Xml.module_node) list ref = ref []
+
+(** The module that the name means in the given module, in an INSTANCE or in its
+    EXTENDS: submodules of different modules can have the same name.  It is a
+    submodule of the module, of a module that this one extends, or of an
+    enclosing module, or else a file.  A module that contains the place is not
+    complete there, so the name means another one. *)
+let rec module_named ?(within : Xml.module_node list = []) (mule : Xml.module_node) (name : string) : Xml.module_node option =
+  let within = mule :: within in
+  match submodule_named ~within mule name with
+  | Some m -> Some m
+  | None -> extended_module ~within mule name
+
+and submodule_named ~(within : Xml.module_node list) (mule : Xml.module_node) (name : string) : Xml.module_node option =
+  let is_named (m : Xml.module_node) = m.name = name && not (List.memq m within) in
+  match List.find_opt is_named (submodules mule) with
+  | Some m -> Some m
+  | None ->
+    List.find_map (fun extendee ->
+      Option.bind (extended_module mule extendee) (fun m ->
+        submodule_named ~within m name)) mule.extends
+
+(** The module that the name means in the EXTENDS of the given module. *)
+and extended_module ?(within : Xml.module_node list = []) (mule : Xml.module_node) (name : string) : Xml.module_node option =
+  match List.assq_opt mule !enclosing_modules with
+  | Some outer -> module_named ~within:(mule :: within) outer name
+  | None -> Coll.Sm.find_opt name !files
 
 (** Whether the module, or one that it extends, has this unit. EXTENDS adds
     the units of a module to those of the other one, except the declarations
     and definitions of a name that this one has already. *)
-let rec has_unit ?(seen : Xml.module_node list = []) (uid : int) (mule : Xml.module_node) : bool =
-  let seen = mule :: seen in
+let rec has_unit (uid : int) (mule : Xml.module_node) : bool =
   List.mem (Xml.Ref uid) mule.units
   || List.exists (fun name ->
-       List.exists (has_unit ~seen uid) (modules_named ~except:seen name)) mule.extends
+       Option.fold ~none:false ~some:(has_unit uid) (extended_module mule name)) mule.extends
 
 (** What a unit of a module defines or declares: its name and its UID. *)
 let name_of_unit (uid : int) : (string * int) option =
@@ -590,11 +638,9 @@ let fact_name (fact : fact) : string =
     | None -> name) fact.path name
 
 (** See [module_scope]. *)
-let rec facts_of_module ?(seen : Xml.module_node list = []) (mule : Xml.module_node) : fact list =
-  let seen = mule :: seen in
+let rec facts_of_module (mule : Xml.module_node) : fact list =
   let of_instance (instance : Xml.instance_node) =
-    modules_named ~except:seen instance.module_name
-    |> List.concat_map (facts_of_module ~seen)
+    Option.fold ~none:[] ~some:facts_of_module (module_named mule instance.module_name)
     |> List.map (fun fact -> { fact with path = instance :: fact.path }) in
   List.concat_map (function
     | Xml.Instance instance -> of_instance instance
@@ -749,7 +795,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
     | OpDeclNode op_decl_node -> Option.to_list (convert_op_decl_node uid op_decl_node mule)
     (* The copies that an INSTANCE makes: TLAPM makes them itself. *)
     | UserDefinedOpKind op when op.originalOp <> uid -> []
-    | UserDefinedOpKind op -> convert_unit_user_defined_op_kind op mule.name
+    | UserDefinedOpKind op -> convert_unit_user_defined_op_kind op mule
     | TheoremNode theorem_node -> Option.to_list (convert_theorem_node entry.uid 0 theorem_node mule)
     | ModuleInstanceKind instance -> Option.to_list (convert_unit_instance instance mule)
     | BuiltInKind _ -> conversion_failure "BuiltInKind not expected at module top-level" None
@@ -785,7 +831,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
         | UserDefinedOpKind op
           when op.recursive
             && Option.is_some op.recursive_section
-            && (resolve_module_node op.node op.originalModule).name = mule.name
+            && is_defined_in mule op
             && (op.name = "!!" || not (String.contains op.name '!'))
           -> Some op
         | _ -> None
@@ -1424,7 +1470,11 @@ and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : s
       |> Option.map (fun parameters -> instance.parameters @ parameters)
     | _ -> None in
   let depends = depends_on_substitution uid in
+  let is_known fact = match fact.path with
+    | [] -> true
+    | instance :: _ -> not (is_later instance.node.location) in
   let names = List.concat_map (fun s -> Lazy.force s.facts) !module_scopes
+    |> List.filter is_known
     |> List.filter_map (fun fact ->
          match parameters ~depends fact with
          | Some params when List.for_all (fun p -> List.mem p !params_in_scope) params ->
@@ -1834,13 +1884,6 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
   else if not (is_instantiated node uid op) && has_name uid op.name then Named (op.name, uid, [])
   else
     let depends = depends_on_substitution uid in
-    (* An instance that is written later is not known yet *)
-    let is_later (copy : Xml.user_defined_op_kind) =
-      match copy.node.location, !current_unit with
-      | Some copy, Some unit ->
-        copy.filename = unit.filename
-        && compare (fst copy.line, fst copy.column) (fst unit.line, fst unit.column) > 0
-      | _ -> false in
     let candidate copy_uid =
       let copy = resolve_user_defined_op_kind node copy_uid in
       let same_instance = (not depends && copy.body = op.body)
@@ -1854,7 +1897,8 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
       let is_here = if is_let copy_uid
         then List.mem copy_uid !let_scope || in_subexpression ()
         else is_in_scope node copy_uid copy && has_name copy_uid copy.name
-             && not (is_later copy) in
+             (* An instance that is written later is not known yet *)
+             && not (is_later copy.node.location) in
       if same_instance && is_here
          && List.for_all (fun p -> List.mem p !params_in_scope) instance_params
       then
@@ -2092,9 +2136,9 @@ and convert_recursive_decl (xml : Xml.user_defined_op_kind) : hint * Expr.T.shap
     gets its own singleton Recursives modunit, immediately preceding its
     definition.
 *)
-and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing_module_name : string) : Module.T.modunit list =
+and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing_module : Xml.module_node) : Module.T.modunit list =
   (* Skip operators inlined into this module by EXTENDS or INSTANCE *)
-  if (resolve_module_node xml.node xml.originalModule).name <> enclosing_module_name then [] else
+  if not (is_defined_in enclosing_module xml) then [] else
   if xml.name <> "!!" && String.contains xml.name '!' then [] else
   let definition = Definition (
       convert_user_defined_op_kind xml,
@@ -2435,6 +2479,14 @@ let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T
       (fun m (e : Xml.entry) -> Coll.Im.add e.uid e.kind m)
       Coll.Im.empty
       ast.context;
+  let toplevel_node : Xml.node = {location = None; level = None} in
+  files := List.fold_left (fun files uid ->
+    let mule = resolve_module_node toplevel_node uid in
+    Coll.Sm.add mule.name mule files) Coll.Sm.empty ast.module_refs;
+  let rec contents mule =
+    List.concat_map (fun m -> (m, mule) :: contents m) (submodules mule) in
+  enclosing_modules := List.concat_map (fun (_, mule) -> contents mule)
+    (Coll.Sm.bindings !files);
   List.iter (fun (e : Xml.entry) -> match e.kind with
     | UserDefinedOpKind op when op.originalOp = e.uid ->
       Option.iter (fun (_, name) -> Hashtbl.replace recursive_definitions name e.uid)
@@ -2454,7 +2506,6 @@ let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T
     | _ -> ()) (List.sort_uniq compare units);
   let mcx : Module.T.modctx = List.fold_left
     (fun (map : Module.T.modctx) (mule_ref : int) ->
-      let toplevel_node : Xml.node = {location = None; level = None} in
       let mule : Xml.module_node = resolve_module_node toplevel_node mule_ref in
       match Coll.Sm.find_opt mule.name Module.Standard.initctx with
       | Some std_mule when not (local_module mule.name) ->
