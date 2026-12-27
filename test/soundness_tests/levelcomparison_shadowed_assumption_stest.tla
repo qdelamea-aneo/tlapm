@@ -5,12 +5,13 @@
 
 EXTENDS TLAPS
 
-THEOREM ASSUME NEW CONSTANT c,
-               c = 0,
+CONSTANT c
+
+THEOREM ASSUME c = 0,
                ASSUME NEW CONSTANT d PROVE c = 0,
                NEW CONSTANT c
         PROVE  c = 0
 BY LevelComparison
 
 ============================================================
-sany-rejects: hidden identifier
+sany-rejects: Multiply-defined symbol

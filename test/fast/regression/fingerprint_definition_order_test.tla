@@ -3,7 +3,7 @@
 \* The first theorem is valid: Z is defined before the variable w is
 \* declared, so that w' can differ from Z'.  The second theorem is
 \* false.  In its proof, step <1>1 is valid for the variable w that it
-\* declares, and PTL must not use it for the variable w of the theorem,
+\* declares, and PTL must not use it for the variable w of the module,
 \* which is W.
 \*
 \* The obligations of the first theorem and of step <1>2 differ only by
@@ -24,7 +24,9 @@ OMITTED
 THEOREM ASSUME NEW VARIABLE w PROVE ENABLED (w' # Z')
 BY L, PTL
 
-THEOREM ASSUME NEW VARIABLE w PROVE FALSE
+VARIABLE w
+
+THEOREM FALSE
 <1> DEFINE W == w
 <1> HIDE DEF W
 <1>1. ASSUME NEW VARIABLE w PROVE ENABLED (w' # W')
@@ -42,4 +44,4 @@ command: ${TLAPM} --toolbox 0 0 ${FILE}
 stderr: obligations failed
 nostderr: obligations proved
 nostderr: ending abnormally
-sany-rejects: hidden identifier
+sany-rejects: Multiply-defined symbol

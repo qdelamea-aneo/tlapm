@@ -12,13 +12,15 @@
 
 EXTENDS TLAPS
 
+VARIABLE x
+
 Ap(Op(_)) == Op(0)
 
-THEOREM ASSUME NEW STATE x, Ap(LAMBDA y : y = x),
+THEOREM ASSUME Ap(LAMBDA y : y = x),
                NEW STATE x, ~Ap(LAMBDA y : y = x)
         PROVE  FALSE
 <1> HIDE DEF Ap
 <1> QED BY SMT
 
 ====
-sany-rejects: hidden identifier
+sany-rejects: Multiply-defined symbol

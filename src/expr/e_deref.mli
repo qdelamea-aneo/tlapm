@@ -13,3 +13,8 @@ of which the number is given. *)
 val mentions_last: int -> expr -> bool
 val is_badexp: expr -> bool
 val badexp: expr
+
+(** On the arguments that an operator of an instance `I(x) == INSTANCE M` gets
+    in the instantiated definitions, before those that are written in `M`:
+    they have no number. *)
+val instance_argument: unit Property.pfuncs

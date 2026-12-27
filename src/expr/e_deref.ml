@@ -14,6 +14,9 @@ module Visit = E_visit
 
 let atomic : unit pfuncs = Property.make "Expr.Deref.atom"
 
+let instance_argument : unit pfuncs =
+  Property.make "Expr.Deref.instance_argument"
+
 let clean =
   let cleaner = object (self : 'self)
     inherit [unit] Visit.map as super
@@ -280,6 +283,8 @@ and deref_num cx (ds, e) n =
     | Apply (op, args) ->
         begin match E_tla_norm.expanded_fairness e with
         | None ->
+            let args = List.filter
+                (fun arg -> not (has arg instance_argument)) args in
             check_lteq (List.length args) ;
             (ds, List.nth args (n - 1))
         | Some (Some (v, a)) ->

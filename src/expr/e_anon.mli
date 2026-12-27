@@ -18,8 +18,9 @@ val declaration : int Property.pfuncs
     references, removes `@`, and computes the times of the facts that have
     none. The state is the list of the names of the steps that do not
     introduce an assumption.
-    @raise Failure if a name is not declared, or if it stands for another
-    declaration than the one that has this name in the context *)
+    @raise Failure if a name is not declared, if it stands for another
+    declaration than the one that has this name in the context, or if `NEW`
+    declares it in the scope of another `NEW` with this name *)
 class anon : object
   inherit [string list] E_visit.map
 
