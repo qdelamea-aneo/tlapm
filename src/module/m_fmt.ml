@@ -107,7 +107,6 @@ and pp_print_module ?(force=false) cx ff m =
     | Parsed when m.core.extendees <> [] ->
         fprintf ff "EXTENDS @[<b0>%a@]@,"
           (pp_print_delimited Util.pp_print_hint) m.core.extendees
-    | Flat -> fprintf ff "@[Flat@]@,"
     | Special -> fprintf ff "@[Special@]@,"
     | Parsed -> fprintf ff "@[Parsed with no extendees@]@,"
     | _ -> ()

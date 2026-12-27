@@ -1,101 +1,99 @@
-(* What a unit of a module can refer to. *)
-open Property
+(* What the names of a module mean. *)
 open Util.Coll
 
 
-type origin = {
-  id : string;
-  extends : string list;
-  parent : origin option;
-}
+type id = string * int
 
-(* The identifier of the property is fixed because modules can be written to
-files and read again (`M_save.store_module`). *)
-let origin_prop : origin pfuncs =
+(* The identifiers of the properties are fixed because modules can be written
+to files and read again (`M_save.store_module`). *)
+let unit_prop : id Property.pfuncs =
   Property.make
-    ~uuid:"5b1c7a52-6a0e-4f6b-9d5e-2f0f6f1a9c34" "Module.Scope.origin"
+    ~uuid:"3a9d2f64-1c7b-4e0a-b1d5-7e2c9a4f8b16" "Module.Scope.unit"
 
-let local_prop : unit pfuncs =
-  Property.make
-    ~uuid:"8d6a2a0e-3c1b-4a53-9a7f-6f0f2f7f2b11" "Module.Scope.local"
-
-let root id = { id ; extends = [] ; parent = None }
+module Units = Map.Make (struct
+  type t = id
+  let compare = compare
+end)
 
 (* `!` does not occur in the name of a module. *)
 let submodule_id id name = id ^ "!" ^ name
 
+let local_prop : unit Property.pfuncs =
+  Property.make
+    ~uuid:"8d6a2a0e-3c1b-4a53-9a7f-6f0f2f7f2b11" "Module.Scope.local"
 
-(* By name, then by module; the flag says whether the name is exported. *)
-type 'a names = ('a * bool) Sm.t Sm.t
+(* `$` does not occur in an identifier. *)
+let unsalted name =
+  match String.index_opt name '$' with
+  | Some i -> String.sub name 0 i
+  | None -> name
+
+type kind = Declaration | Definition | Fact_name
+type meaning = { position : int; kind : kind }
+
+let outer_prop : (string * meaning) list Property.pfuncs =
+  Property.make
+    ~uuid:"0c0e7d1e-6a53-4b0c-8d0b-0f9f3f1f6a27" "Module.Scope.outer"
+
+
+type 'a binding = {
+  meaning : 'a;
+  others : 'a list;
+  exported : bool;
+  inherited : bool;
+}
+
+type 'a t = 'a binding Sm.t
 
 let empty = Sm.empty
 
-let modules names name =
-  Option.value ~default:Sm.empty (Sm.find_opt name names)
+let inherit_all scope = Sm.map (fun b -> { b with inherited = true }) scope
 
-let add names origin ~exported name x =
-  Sm.add name (Sm.add origin.id (x, exported) (modules names name)) names
+let find scope name = Sm.find_opt name scope
 
-let own names origin name =
-  Option.map fst (Sm.find_opt origin.id (modules names name))
+let add scope ~exported name x =
+  Sm.add name { meaning = x ; others = [] ; exported ; inherited = false } scope
 
-let exported names id =
-  Sm.fold (fun name modules found ->
-      match Sm.find_opt id modules with
-      | Some (x, true) -> (name, x) :: found
-      | _ -> found) names []
+let extend ~same scope name x =
+  match find scope name with
+  | Some b when not b.inherited ->
+      if List.exists (same x) (b.meaning :: b.others) then scope
+      else Sm.add name { b with others = b.others @ [x] } scope
+  | _ -> add scope ~exported:true name x
 
-let all names name =
-  List.map (fun (_, (x, _)) -> x) (Sm.bindings (modules names name))
-
-let visible ?(accessible = fun ~inside:_ _ _ -> true) names origin name =
-  let modules = modules names name in
-  let rec scope inside origin =
-    let find id =
-      match Sm.find_opt id modules with
-      | Some (x, _) as found when accessible ~inside id x -> found
-      | _ -> None in
-    match find origin.id with
-    | Some (x, _) -> [x]
-    | None ->
-        let extended = List.filter_map (fun id ->
-            match find id with
-            | Some (x, true) -> Some x
-            | _ -> None) origin.extends in
-        match extended, origin.parent with
-        | [], Some parent -> scope (origin.id :: inside) parent
-        | xs, _ -> List.sort_uniq compare xs
-  in
-  if Sm.is_empty modules then [] else scope [] origin
+let exported scope =
+  Sm.fold (fun name b found ->
+      if b.exported && not b.inherited
+      then List.map (fun x -> (name, x)) (b.meaning :: b.others) @ found
+      else found) scope []
 
 
 let%test_module _ = (module struct
-  let base = root "Base"
-  let m1 = { (root "M1") with extends = ["Base"] }
-  let m2 = { (root "M2") with extends = ["Base"] }
-  let main = { (root "Main") with extends = ["Base" ; "M1" ; "M2"] }
-  let inner = { (root "Main!Inner") with parent = Some main }
-  let names =
-    let add origin exported name x names = add names origin ~exported name x in
-    empty
-    |> add base true "P" 1
-    |> add m1 false "P" 2
-    |> add m1 true "Q" 3
-    |> add m2 true "Q" 4
-    |> add main false "R" 5
+  let same = Int.equal
+  let outer =
+    add (add empty ~exported:true "P" 1) ~exported:false "L" 2
+  let inner = inherit_all outer
+  let meanings scope name =
+    match find scope name with
+    | Some b -> b.meaning :: b.others
+    | None -> []
 
-  let%test "a local name is that of its module" = visible names m1 "P" = [2]
-  let%test "and of no other" = visible names m2 "P" = [1]
-  let%test "not of one that extends it" = visible names main "P" = [1]
-  let%test "a module does not see what it does not extend" =
-    visible names m2 "Q" = [4]
-  let%test "two modules export the name" = visible names main "Q" = [3 ; 4]
   let%test "a submodule sees the enclosing module" =
-    visible names inner "R" = [5] && visible names inner "P" = [1]
+    meanings inner "P" = [1] && meanings inner "L" = [2]
   let%test "but not what comes after it" =
-    visible names inner "R"
-      ~accessible:(fun ~inside _ x -> inside <> ["Main!Inner"] || x < 5) = []
-  let%test "what a submodule extends hides the enclosing module" =
-    visible names { inner with extends = ["M2"] } "Q" = [4]
-  let%test "unknown name" = visible names main "S" = []
+    meanings (inherit_all outer) "Q" = []
+    && meanings (add outer ~exported:true "Q" 3) "Q" = [3]
+  let%test "and exports nothing of it" = exported inner = []
+  let%test "what it extends hides the enclosing module" =
+    let scope = extend ~same inner "P" 4 in
+    meanings scope "P" = [4] && exported scope = ["P", 4]
+  let%test "the same meaning twice is one meaning" =
+    meanings (extend ~same (extend ~same inner "P" 4) "P" 4) "P" = [4]
+  let%test "two extended modules with different meanings" =
+    let scope = extend ~same (extend ~same empty "P" 4) "P" 5 in
+    meanings scope "P" = [4 ; 5] && exported scope = ["P", 4 ; "P", 5]
+  let%test "a local name is not exported" =
+    exported outer = ["P", 1]
+  let%test "names of local units" =
+    unsalted "I!H$3$12" = "I!H" && unsalted "H" = "H"
 end)

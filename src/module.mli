@@ -38,7 +38,7 @@ module T : sig
   }
   and stage =
     | Special
-    | Parsed | Flat
+    | Parsed
     | Final of final
   and final = { final_named  : modunit list
               ; final_obs    : obligation array
@@ -85,12 +85,6 @@ module Gen : sig
   open T
   val generate : Expr.T.hyp Deque.dq -> mule -> mule * obligation list * summary
   val collect_usables : mule -> usable option
-end
-
-module Flatten : sig
-  type modules
-  val modules : T.modctx -> modules
-  val flatten : modules -> T.mule -> T.mule
 end
 
 module Elab : sig

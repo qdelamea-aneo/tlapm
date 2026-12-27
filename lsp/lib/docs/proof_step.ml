@@ -578,7 +578,6 @@ end = struct
             (match mule.core.stage with
               | TL.Module.T.Special -> []
               | TL.Module.T.Parsed -> []
-              | TL.Module.T.Flat -> []
               | TL.Module.T.Final final -> Array.to_list final.final_obs)
             |> List.filter_map mule_obl |> RangeMap.of_list;
           ignore (self#tla_module_root mule);

@@ -50,13 +50,17 @@ let assume ~at nparams e sq =
 
 (* The assumptions of an instantiated module are not assumptions of the
 module that contains the instance: each becomes an assumption of the theorems
-that follow it. *)
-let localize_axioms nparams body =
+that follow it.  [holds mu e n] says that the assumption `mu` with the
+statement `e`, which is in the context of the instance and of `n` hypotheses
+more, is an assumption of this module too: the theorems need not assume it. *)
+let localize_axioms ~holds nparams body =
   let rec spin prefix = function
     | [] -> List.rev prefix
     | mu :: mus ->
         begin match mu.core with
         | Axiom (nm, e) ->
+            let assumed = nparams > 0 || not (holds mu e
+                (List.fold_left (fun n mu -> n + hyp_size mu) 0 prefix)) in
             let (prefix, e) =
                 (* [NOTE] e is shifted by 1 and moved into mus, then
                  * mus is shifted by -1 before spinning *)
@@ -76,7 +80,7 @@ let localize_axioms nparams body =
               | [] -> List.rev rinits
               | mu :: mus ->
                   begin match mu.core with
-                  | Theorem (nm, sq, naxs, prf,prf_orig, summ) ->
+                  | Theorem (nm, sq, naxs, prf,prf_orig, summ) when assumed ->
                       let sq = assume ~at:mu nparams (app_expr (shift n) e) sq in
                       let naxs = naxs + 1 in
                       let mu =
@@ -142,6 +146,8 @@ let module_parameters (tla_module: M_t.mule):
 type scope = {
   find_module : string -> M_t.mule option;
   find_name : Expr.T.ctx -> string -> (int * Expr.T.hyp) option;
+  find_unit : M_scope.id -> int option;
+    (* the position in the context of the unit with this identity *)
 }
 
 
@@ -191,26 +197,119 @@ let assert_instance_substitutes_declared_identifiers
 
 
 (* A submodule can extend a module that an enclosing module extends too.  Then
-the constants and variables of this module are not parameters of the submodule,
-but declarations of its context, and they stay what they are.  SANY writes
-`x <- x` for them.  The instance without these substitutions; `cx` is its
-context. *)
-let without_enclosing_declarations
-        anon cx (tla_module: M_t.mule) parameters
-        (instance: Expr.T.instance wrapped) =
-    let is_enclosing (nm, e) =
-        not (StringSet.mem nm.core parameters) &&
-        match (anon#expr ([], cx) e).core with
-        | Ix n when Deque.size cx - n < tla_module.core.defdepth ->
-            begin match Deque.nth ~backwards:true cx (n - 1) with
-            | Some ({core = Flex _ | Fresh _} as h) -> hyp_name h = nm.core
-            | _ -> false
-            end
-        | _ -> false
+it has the units of this module in common with its context: it exports their
+names (`M_scope.outer_prop`), but they are not units of its body.  An instance
+has them nevertheless, as for SANY: the declarations are parameters of the
+submodule, and the definitions and the names of the facts are defined by the
+instance too.  The submodule with units for these names in front of its body,
+to which the units refer instead of the context `cx`. *)
+let outer_names (tla_module: M_t.mule) =
+    Option.default [] (query tla_module M_scope.outer_prop)
+
+
+let with_shared_units cx (tla_module: M_t.mule) =
+    let depth = tla_module.core.defdepth in
+    let position (_, (meaning : M_scope.meaning)) = meaning.position in
+    let outer = List.sort ~cmp:(fun x y -> compare (position x) (position y))
+        (outer_names tla_module) in
+    (* the number of the unit that is made for a position *)
+    let numbers = Hashtbl.create 17 in
+    (* For an expression in the first `from` hypotheses of `cx`, to put it
+    after these `depth` hypotheses and the first `k` units: a reference to
+    the position of one of these units becomes a reference to the unit. *)
+    let moved from k =
+        let entry n =
+            match Hashtbl.find_opt numbers (from - n) with
+            | Some i when i < k -> noprops (Ix (k - i))
+            | _ -> noprops (Ix (n + depth + k - from)) in
+        let lowest = Hashtbl.fold (fun p _ lowest -> min p lowest) numbers from in
+        List.fold_right scons
+            (List.init (from - lowest) (fun n -> entry (n + 1)))
+            (shift (depth + k - lowest))
     in
-    let inst_sub = List.filter
-        (fun sub -> not (is_enclosing sub)) instance.core.inst_sub in
-    { instance.core with inst_sub } @@ instance
+    let unit units (name, { M_scope.position ; kind }) =
+        let k = List.length units in
+        let added unit =
+            if not (Hashtbl.mem numbers position) then
+                Hashtbl.add numbers position k ;
+            unit :: units in
+        match Deque.nth cx position with
+        | Some ({core = Fresh (nm, shp, Constant, Unbounded)} as hyp) ->
+            added (Constants [name @@ nm, shp] @@ hyp)
+        | Some ({core = Flex nm} as hyp) ->
+            added (Variables [name @@ nm] @@ hyp)
+        | Some ({core = Defn ({core = Operator (nm, e)} as df, wd, vis, _)}
+                as hyp) ->
+            let wd = if kind = M_scope.Fact_name then Proof Always else wd in
+            let df = Operator (name @@ nm, app_expr (moved position k) e) @@ df in
+            added (Definition (df, wd, vis, Export) @@ hyp)
+        | _ -> units
+    in
+    match List.fold_left unit [] outer with
+    | [] -> tla_module
+    | units ->
+        let (_, body) = M_subst.app_modunits
+            (moved depth (List.length units)) tla_module.core.body in
+        { tla_module.core with body = List.rev_append units body }
+            @@ tla_module
+
+
+(* An instance can replace a declaration that the instantiated submodule has
+in common with its context, where the theorems of the submodule have been
+proved: by an expression, or because its name means something else where the
+instance is written.  Then what the context says about the declaration is not
+true of the instance.  This is refused, unless only definitions that the
+instance defines too depend on the declaration.  `subst` is the substitution
+of the instance, in the context `cx`. *)
+let check_shared_substitution
+        (instance: Expr.T.instance wrapped) cx (tla_module: M_t.mule) subst =
+    let depth = tla_module.core.defdepth in
+    let replaced (name, { M_scope.position ; kind }) =
+        kind = M_scope.Declaration &&
+        match (HintMap.find (name @@ instance) subst).core with
+        | Ix n -> Deque.size cx - n <> position
+        | _ -> true in
+    let outer = outer_names tla_module in
+    match List.filter replaced outer with
+    | [] -> ()
+    | (name, _) :: _ as replaced ->
+        let depends = Array.make depth false in
+        List.iter (fun (_, { M_scope.position ; _ }) ->
+            depends.(position) <- true) replaced ;
+        let defined position =
+            List.exists (fun (_, (meaning : M_scope.meaning)) ->
+                meaning.position = position && meaning.kind = M_scope.Definition)
+                outer in
+        let found = ref false in
+        let visitor = object
+            inherit [unit] Expr.Visit.iter as super
+            method expr scx e =
+                match e.core with
+                | Ix n ->
+                    let position = Deque.size (snd scx) - n in
+                    if position < depth && depends.(position) then found := true
+                | _ -> super#expr scx e
+        end in
+        let check scx (position, hyp) =
+            found := false ;
+            let scx = visitor#hyp scx hyp in
+            if !found && not (defined position) then begin
+                Errors.err ~at:instance
+                    "The instance replaces %s, which the module %s has in \
+                     common with the module that contains it, because both \
+                     extend the module that declares it.  This is not \
+                     supported if something else than a definition of the \
+                     modules that %s extends depends on %s, as here: %s"
+                    name instance.core.inst_mod instance.core.inst_mod name
+                    (Util.location ~cap:false hyp) ;
+                failwith "Module.Elab.check_shared_substitution"
+            end ;
+            if !found then depends.(position) <- true ;
+            scx
+        in
+        let hyps = List.mapi (fun position hyp -> (position, hyp))
+            (Deque.to_list (Deque.first_n cx depth)) in
+        ignore (List.fold_left check ((), Deque.empty) hyps)
 
 
 let extend_context
@@ -752,14 +851,20 @@ let instantiate
         (instance: Expr.T.instance wrapped)
         ~local
         ~iname =
-    let tla_module = find_instantiated_module instance scope in
+    let original_module = find_instantiated_module instance scope in
         let module_name = instance.core.inst_mod in
         (* let mule = tla_module in *)
+    (* Proofs and submodules are not instantiated. *)
+    let original_module =
+        let body = List.filter_map (fun mu ->
+            match mu.core with
+            | Submod _ -> None
+            | _ -> Some (remove_pf mu)) original_module.core.body in
+        { original_module.core with body } @@ original_module in
+    let cx = extend_context cx instance.core.inst_args in
+    let tla_module = with_shared_units cx original_module in
     (* compute the substitution *)
     let module_parameters = module_parameters tla_module in
-    let cx = extend_context cx instance.core.inst_args in
-    let instance = without_enclosing_declarations
-        anon cx tla_module module_parameters instance in
     let inst = instance in
         (* let mule_params = module_parameters in *)
     let substitution_map = instance_substitution_to_map instance in
@@ -772,13 +877,11 @@ let instantiate
                     instance substitution_map
                     module_parameters (scope.find_name cx) in
     let subst = anonymize_substitution anon cx subst in
+    check_shared_substitution instance cx original_module subst ;
     (* bring mule body to here *)
     let cx_shift = Deque.size cx - tla_module.core.defdepth in
     assert (cx_shift >= 0);
     let body = tla_module.core.body in
-
-
-    let body = List.map remove_pf body in
     let (_, body) = M_subst.app_modunits (shift cx_shift) body in
     check_substitution_levels instance cx body subst;
     (* lambdify `ENABLED` and `\cdot` *)
@@ -803,7 +906,24 @@ let instantiate
     let not_complained = ref true in
     let body = localize [] 0 iname niargs iargs not_complained inst local body
     in
-    localize_axioms niargs body
+    (* An assumption of the instantiated module that both modules have from a
+    module that they extend, and that the substitution does not change. *)
+    let holds mu e n =
+        let same position =
+            let known = match Deque.nth cx position with
+                | Some {core = Defn ({core = Operator (_, f)}, _, _, _)
+                              | Fact (f, _, _)} -> Some f
+                | _ -> None in
+            match known with
+            | Some f ->
+                Expr.Eq.expr e
+                    (app_expr (shift (Deque.size cx - position + n)) f)
+            | None -> false in
+        match Stdlib.Option.bind (query mu M_scope.unit_prop) scope.find_unit with
+        | Some position -> same position
+        | None -> false
+    in
+    localize_axioms ~holds niargs body
 
 
 (******************************************************************************)
@@ -816,7 +936,8 @@ let anon = object (self : 'self)
 
   val mutable scope : scope = {
     find_module = (fun _ -> None) ;
-    find_name = Expr.Anon.anon#find_name
+    find_name = Expr.Anon.anon#find_name ;
+    find_unit = (fun _ -> None)
   }
 
   (* To be called before the methods below are applied to a unit. *)
@@ -887,33 +1008,18 @@ end
 
 (******************************************************************************)
 
-(* What has been declared and defined so far, in the module that is elaborated
-and in the modules that contain it: the positions in the context, and the
-submodules. *)
+(* What is known at a place of the module that is elaborated, see `M_scope`. *)
 type known = {
-  names : int M_scope.names;
-  submodules : mule M_scope.names;
-  places : int StringMap.t;
-    (* for each submodule, the size of the context where it is written: what
-    comes later in the enclosing modules is not visible in it *)
-  copies : int StringMap.t;
-    (* for each module of which a submodule contains a copy, because it extends
-    it: the size of the context where this copy starts *)
+  names : M_scope.meaning M_scope.t;
+  modules : mule M_scope.t;
+    (* the submodules that are visible *)
+  units : int M_scope.Units.t;
+    (* the units that the context contains, each with the position of its
+    first hypothesis *)
+  locals : int list StringMap.t;
+    (* the positions of the local definitions among the units of the module,
+    by their names without suffix *)
 }
-
-
-(* The positions of the declarations or definitions that a name can stand for
-in the module `origin`. *)
-let positions known origin name =
-    let accessible ~inside id position =
-        List.for_all (fun submodule ->
-            match StringMap.find_opt submodule known.places with
-            | Some place -> position < place
-            | None -> true) inside
-        && match StringMap.find_opt id known.copies with
-            | Some start -> position >= start
-            | None -> true in
-    M_scope.visible ~accessible known.names origin name
 
 
 let ambiguous ~at what name =
@@ -929,30 +1035,6 @@ let already_defined ~at what name =
     failwith "Module.Elab: name defined twice"
 
 
-(* A submodule can extend a module that an enclosing module extends too.  The
-submodule does not contain the units of this module, because they are in its
-context.  An instance `I` of the submodule has them nevertheless: `I!Q` is `Q`,
-because the instance substitutes nothing for the declarations of the context
-(see `without_enclosing_declarations`). *)
-let with_enclosing_extensions known origin ~exported iname (inst: instance)
-        (tla_module: M_t.mule) =
-    let extends =
-        match List.filter_map (fun mu -> query mu M_scope.origin_prop)
-            tla_module.core.body with
-        | origin :: _ -> origin.M_scope.extends
-        | [] -> [] in
-    let add names (name, position) =
-        let name = iname ^ "!" ^ name in
-        if position < tla_module.core.defdepth
-            && M_scope.own names origin name = None
-        then M_scope.add names origin ~exported name position
-        else names in
-    if inst.inst_args <> [] || iname = "" then known
-    else { known with names = List.fold_left (fun names id ->
-        List.fold_left add names (M_scope.exported known.names id))
-        known.names extends }
-
-
 (* The hypothesis at a position of the context, as it is at the end. *)
 let hyp_at cx position =
     let index = Deque.size cx - position in
@@ -960,22 +1042,58 @@ let hyp_at cx position =
     app_hyp (shift index) hyp
 
 
-(* Whether two positions of the context have the same meaning. *)
-let same_meaning cx p q =
-    p = q ||
-    match (hyp_at cx p).core, (hyp_at cx q).core with
+(* Whether two meanings of a name in the context `cx` are one meaning. *)
+let same_meaning cx (m : M_scope.meaning) (m' : M_scope.meaning) =
+    m.position = m'.position ||
+    match (hyp_at cx m.position).core, (hyp_at cx m'.position).core with
     | Defn (d, _, _, _), Defn (e, _, _, _) -> Expr.Eq.same_text d e
     | _ -> false
 
 
-(* The scope of the unit `mu`, which is written in the module `origin` and
-elaborated in the context `cx` of the module. *)
-let scope_of mcx known (origin: M_scope.origin) cx mu =
+let same_module (m : mule) (m' : mule) =
+    query m M_scope.unit_prop = query m' M_scope.unit_prop
+
+
+let same_declaration earlier later =
+    match earlier.core, later.core with
+    | Flex _, Flex _ -> true
+    | Fresh (_, shp, Constant, Unbounded),
+      Fresh (_, shp', Constant, Unbounded) -> shp = shp'
+    | _ -> false
+
+
+(* The scope of a unit of the module `id` that is elaborated in the context
+`cx`. *)
+let scope_of ~at mcx known id cx =
+    (* a submodule of the module or of an enclosing one, and not one of a
+    module that is extended *)
+    let written_here (m : mule) =
+        match query m M_scope.unit_prop with
+        | Some (inner, _) ->
+            let parent = String.sub inner 0 (String.rindex inner '!') in
+            id = parent || String.starts_with ~prefix:(parent ^ "!") id
+        | None -> false in
     let find_module name =
-        match M_scope.visible known.submodules origin name with
-        | [] -> StringMap.find_opt name mcx
-        | [m] -> Some m
-        | _ -> ambiguous ~at:mu "submodules" name
+        match M_scope.find known.modules name with
+        | Some { others = _ :: _ ; _ } -> ambiguous ~at "submodules" name
+        | Some { meaning ; _ }
+          when StringMap.mem name mcx && not (written_here meaning) ->
+            (* SANY does not always find such a submodule, and then reads
+            the file. *)
+            Errors.err ~at
+                "The name %s stands for a submodule of a module that is \
+                 extended, and there is a file with this name too." name;
+            failwith "Module.Elab: ambiguous module"
+        | Some { meaning ; _ } -> Some meaning
+        | None ->
+            match StringMap.find_opt name mcx with
+            | Some {core = {stage = Parsed}} ->
+                Errors.err ~at
+                    "The module %s is used here before it is known: modules \
+                     cannot extend or instantiate each other in a circle."
+                    name;
+                failwith "Module.Elab: circular dependency"
+            | found -> found
     in
     let base = Deque.size cx in
     let find_name scx name =
@@ -989,93 +1107,283 @@ let scope_of mcx known (origin: M_scope.origin) cx mu =
         match found with
         | Some (depth, _) when depth < size - base -> found
         | _ ->
-            let positions = positions known origin name in
-            match List.rev positions with
-            | [] -> None
-            | p :: others ->
-                if not (List.for_all (same_meaning cx p) others) then
-                    ambiguous ~at:mu "declarations or definitions" name ;
-                let depth = size - 1 - p in
+            match M_scope.find known.names name with
+            | None -> None
+            | Some { others = _ :: _ ; _ } ->
+                ambiguous ~at "declarations or definitions" name
+            | Some { meaning = { position ; _ } ; _ } ->
+                let depth = size - 1 - position in
                 Some (depth,
                       Option.get (Deque.nth ~backwards:true scx depth))
     in
-    { find_module ; find_name }
+    let find_unit id = M_scope.Units.find_opt id known.units in
+    { find_module ; find_name ; find_unit }
 
 
-(* `known` with what the hypotheses `hyps` declare, which are added to a
-context of size `size`. *)
-let declare known origin ~exported size hyps =
-    let add (names, position) h =
-        let names = match h.core with
-            | Fresh (nm, _, _, _) | Flex nm
-            | Defn ({core = Operator (nm, _) | Instance (nm, _)
+(* The names that an elaborated unit gives to its hypotheses, each with the
+number of the hypothesis. *)
+let unit_names mu =
+    match mu.core with
+    | Constants cs ->
+        List.mapi (fun k (nm, _) -> (nm, M_scope.Declaration, k)) cs
+    | Variables vs ->
+        List.mapi (fun k nm -> (nm, M_scope.Declaration, k)) vs
+    | Recursives cs ->
+        List.mapi (fun k (nm, _) -> (nm, M_scope.Definition, k)) cs
+    (* the name of an assumption of an instance, see `localize_axioms` *)
+    | Definition ({core = Operator (nm, _)}, Proof _, _, _)
+    | Axiom (Some nm, _)
+    | Theorem (Some nm, _, _, _, _, _) -> [nm, M_scope.Fact_name, 0]
+    | Definition ({core = Operator (nm, _) | Instance (nm, _)
                           | Bpragma (nm, _, _) | Recursive (nm, _)}, _, _, _) ->
-                M_scope.add names origin ~exported nm.core position
-            | Fact _ | FreshTuply _ -> names
-        in
-        (names, position + 1)
+        [nm, M_scope.Definition, 0]
+    | Axiom (None, _) | Theorem (None, _, _, _, _, _)
+    | Submod _ | Mutate _ | Anoninst _ -> []
+
+
+(* Whether the names of the unit are not visible outside of its module. *)
+let is_local mu =
+    match mu.core with
+    | Definition (_, _, _, Local) -> true
+    | _ -> has mu M_scope.local_prop
+
+
+(* `known` with the unit `mu`, whose hypotheses are at `position`. *)
+let with_unit known position mu =
+    match query mu M_scope.unit_prop with
+    | Some id ->
+        { known with units = M_scope.Units.add id position known.units }
+    | None -> known
+
+
+let with_local known position mu =
+    match mu.core with
+    | Definition ({core = Operator (nm, _) | Bpragma (nm, _, _)},
+                  _, _, Local) ->
+        let name = M_scope.unsalted nm.core in
+        let others =
+            Option.default [] (StringMap.find_opt name known.locals) in
+        { known with
+          locals = StringMap.add name (position :: others) known.locals }
+    | _ -> known
+
+
+(* The position of a definition that has the same text as `df`, which is in
+the context `cx`: the one that the name `nm` means, or for a local definition
+one of the local definitions of this module with the same name and the same
+status.  [inherited] says whether this can be a definition of an enclosing
+module. *)
+let same_definition ~inherited known cx (nm : hint) (df, wd, vis, ex) =
+    let same status position =
+        match (hyp_at cx position).core with
+        | Defn ({core = Operator _ | Bpragma _} as earlier, wd', vis', _) ->
+            (not status || (wd = wd' && vis = vis'))
+            && Expr.Eq.same_text earlier df
+        | _ -> false in
+    let meant = match M_scope.find known.names nm.core with
+        | Some { meaning ; others = [] ; inherited = outside ; _ }
+          when inherited || not outside -> [meaning.position]
+        | _ -> [] in
+    let locals = if ex <> Local then []
+        else Option.default []
+            (StringMap.find_opt (M_scope.unsalted nm.core) known.locals) in
+    match List.find_opt (same false) meant with
+    | None -> List.find_opt (same true) locals
+    | found -> found
+
+
+(* The position in a context of size `into` that the substitution `sub` gives
+to the position `p` of a context of size `from`. *)
+let moved sub ~from ~into p =
+    match (app_expr sub (noprops (Ix (from - p)))).core with
+    | Ix n -> into - n
+    | _ -> Errors.bug "Module.Elab.moved"
+
+
+(* The substitution `sub` after `n` hypotheses to which nothing refers. *)
+let dropped n sub =
+    List.fold_left (fun sub _ -> scons (noprops (Ix 0)) sub)
+        sub (List.init n Fun.id)
+
+
+(* What a unit of an extended module is in the module that extends it: its
+theorems are proved elsewhere, and `USE` and `HIDE` are not exported.  The
+name of a local definition cannot be used there, so the definition is always
+expanded.  `sub` moves the unit from a context of size `from` into one of size
+`into`. *)
+let rec extended_unit sub ~from ~into mu =
+    match mu.core with
+    | Definition (df, _, _, Local) ->
+        M_subst.app_modunit sub
+            (Definition (df, Builtin, Visible, Local) @@ mu)
+    | Theorem (nm, sq, naxs, _, prf_orig, summ) ->
+        let prf = Omitted (Elsewhere (Util.get_locus mu)) @@ mu in
+        M_subst.app_modunit sub
+            (Theorem (nm, sq, naxs, prf, prf_orig, summ) @@ mu)
+    | Submod m -> (sub, Submod (extended_module sub ~from ~into m) @@ mu)
+    | _ -> M_subst.app_modunit sub mu
+
+and extended_module sub ~from ~into m =
+    let outer = List.map (fun (name, (meaning : M_scope.meaning)) ->
+        (name, { meaning with
+                 position = moved sub ~from ~into meaning.position }))
+        (outer_names m) in
+    let rec units sub from into = function
+        | [] -> []
+        | mu :: mus ->
+            let n = hyp_size mu in
+            match mu.core with
+            | Mutate _ -> units (dropped n sub) (from + n) into mus
+            | _ ->
+                let (sub', mu) = extended_unit sub ~from ~into mu in
+                mu :: units sub' (from + n) (into + n) mus
     in
-    let (names, _) = List.fold_left add (known.names, size) hyps in
-    { known with names }
+    let body = units sub from into m.core.body in
+    assign ({ m.core with body ; defdepth = into } @@ m)
+        M_scope.outer_prop outer
 
 
-let same_declaration earlier later =
-    match earlier.core, later.core with
-    | Flex _, Flex _ -> true
-    | Fresh (_, shp, Constant, Unbounded),
-      Fresh (_, shp', Constant, Unbounded) -> shp = shp'
-    | _ -> false
+(* The units of a module, each with its identity. *)
+let identified (m : mule) =
+    List.mapi (fun k mu ->
+        if has mu M_scope.unit_prop then mu
+        else assign mu M_scope.unit_prop (m.core.name.core, k)) m.core.body
 
 
-(* Several modules that are extended, or a module and one that it extends, can
-declare the same constant or variable.  This is one declaration.  The position
-of the first one, if there is one in the context `cx` of a module whose
-enclosing modules have the context `outer`. *)
-let earlier_declaration known ~outer cx decl =
-    let nm = hyp_name decl in
-    let same position =
-        position >= Deque.size outer &&
-        let earlier = hyp_at cx position in
-        same_declaration earlier decl ||
-        match earlier.core with
-        | Flex _ | Fresh _ ->
-            Errors.err ~at:decl
-                "%s is declared twice, and the two declarations are \
-                 different." nm;
-            failwith "Module.Elab: different declarations"
-        | _ -> false
+(* `EXTENDS ex` in a module with the context `cx`: the context gets the units
+of `ex` that it does not contain yet, and `emit` is called with these units;
+the names that `ex` exports get the meanings that they have in `ex`.  Nothing
+is looked up by name.  The context of `ex` is a prefix of `cx`. *)
+let extend ~at ~emit known cx (ex : mule) =
+    let rec copy known cx sub from = function
+        | [] -> (known, cx)
+        | mu :: mus ->
+            let n = hyp_size mu in
+            let into = Deque.size cx in
+            let named known cx position mu =
+                if is_local mu then known
+                else List.fold_left (fun known (nm, kind, k) ->
+                    let meaning = { M_scope.position = position + k ; kind } in
+                    { known with names = M_scope.extend
+                        ~same:(same_meaning cx) known.names nm.core meaning })
+                    known (unit_names mu) in
+            (* The hypotheses of `mu` are at `position` already. *)
+            let present known position mu =
+                let sub = List.fold_left (fun sub k ->
+                    scons (Ix (into - position - k) @@ mu) sub)
+                    sub (List.init n Fun.id) in
+                copy (named known cx position mu) cx sub (from + n) mus in
+            (* Several modules that are extended can declare the same constant
+            or variable: this is one declaration.  A definition with the text
+            of the one that its name means already is this one, but the
+            module needs its own units instead of those of an enclosing
+            module, with their identities. *)
+            let earlier mu =
+                match mu.core with
+                | Constants [nm, _] | Variables [nm] ->
+                    begin match M_scope.find known.names nm.core with
+                    | Some { meaning = { position ; kind = Declaration } ;
+                             inherited = false ; _ } ->
+                        if same_declaration (hyp_at cx position)
+                            (List.hd (hyps_of_modunit mu))
+                        then Some position
+                        else begin
+                            Errors.err ~at
+                                "%s is declared twice, and the two \
+                                 declarations are different." nm.core;
+                            failwith "Module.Elab: different declarations"
+                        end
+                    | _ -> None
+                    end
+                | Constants _ | Variables _ ->
+                    Errors.bug ~at:mu "Module.Elab.extend: declarations"
+                | Definition ({core = Operator (nm, _) | Bpragma (nm, _, _)}
+                              as df, wd, vis, ex) ->
+                    same_definition ~inherited:false known cx nm
+                        (df, wd, vis, ex)
+                | _ -> None
+            in
+            let found = Stdlib.Option.bind (query mu M_scope.unit_prop)
+                (fun id -> M_scope.Units.find_opt id known.units) in
+            match mu.core, found with
+            | Mutate _, _ -> copy known cx (dropped n sub) (from + n) mus
+            | Submod m, _ ->
+                let m = extended_module sub ~from ~into m in
+                let modules = M_scope.extend ~same:same_module
+                    known.modules m.core.name.core m in
+                let known = { known with modules } in
+                if found = None then emit (Submod m @@ mu) ;
+                copy (with_unit known into mu) cx sub from mus
+            | _, Some position -> present known position mu
+            | _, None ->
+                let (sub', mu) = extended_unit sub ~from ~into mu in
+                match earlier mu with
+                | Some position ->
+                    present (with_unit known position mu) position mu
+                | None ->
+                    emit mu ;
+                    let cx = Deque.append_list cx (hyps_of_modunit mu) in
+                    let known = with_local (with_unit known into mu) into mu in
+                    copy (named known cx into mu) cx sub' (from + n) mus
     in
-    List.find_opt same (M_scope.all known.names nm)
+    let depth = ex.core.defdepth in
+    if depth > Deque.size cx then Errors.bug ~at "Module.Elab.extend" ;
+    let names = List.fold_left (fun names (name, meaning) ->
+        M_scope.extend ~same:(same_meaning cx) names name meaning)
+        known.names (outer_names ex) in
+    copy { known with names } cx (shift (Deque.size cx - depth)) depth
+        (identified ex)
 
 
-(* The units that a module contains, and those that come from an instance.
-What an instance adds has been anonymized; the flag says whether the instance
-exports it. *)
-type source = Written | Instantiated of bool
+(* The units that a module contains, and those that come from an instance,
+which have been anonymized. *)
+type source = Written | Instantiated
 
 
 let rec normalize mcx cx m =
-    let origin = M_scope.root m.core.name.core in
-    let known = { names = M_scope.empty ; submodules = M_scope.empty ;
-                  places = StringMap.empty ; copies = StringMap.empty } in
-    let (m, summ) = normalize_in mcx known origin cx m in
+    let known = { names = M_scope.empty ; modules = M_scope.empty ;
+                  units = M_scope.Units.empty ; locals = StringMap.empty } in
+    let (m, summ) = normalize_in mcx known m.core.name.core cx m in
     (StringMap.add m.core.name.core m mcx, m, summ)
 
 
-(* `origin` is that of the units that do not say it, see `M_scope`. *)
-and normalize_in mcx known origin cx m =
+(* `known` is what the enclosing modules know at the place of `m`, where their
+context is `cx`; `id` is the module of the `M_scope.id` of the units of `m`. *)
+and normalize_in mcx known id cx m =
   let origbody = m.core.body in
   let prefix = ref Deque.empty in
   let emit mu = prefix := Deque.snoc !prefix mu in
+  let serial = ref 0 in
   let gencx = cx in
-  let self = origin.M_scope.id in
+  let known = {
+    names = M_scope.inherit_all known.names ;
+    modules = M_scope.inherit_all known.modules ;
+    units = known.units ;
+    locals = StringMap.empty } in
+  let (known, cx) = List.fold_left (fun (known, cx) (name : hint) ->
+    match (scope_of ~at:name mcx known id cx).find_module name.core with
+    | Some ex -> extend ~at:name ~emit known cx ex
+    | None ->
+        Errors.err ~at:name "Unknown module %S" name.core ;
+        failwith "Module.Elab: unknown module") (known, cx) m.core.extendees in
+  (* The unit `mu` of this module, with what it declares. *)
+  let add known cx mu =
+    incr serial ;
+    let mu = assign mu M_scope.unit_prop (id, !serial) in
+    emit mu ;
+    let size = Deque.size cx in
+    let names = List.fold_left (fun names (nm, kind, k) ->
+        M_scope.add names ~exported:(not (is_local mu)) nm.core
+            { M_scope.position = size + k ; kind })
+        known.names (unit_names mu) in
+    let known = with_local (with_unit { known with names } size mu) size mu in
+    (known, Deque.append_list cx (hyps_of_modunit mu))
+  in
   let rec spin known cx = function
-    | [] -> cx
+    | [] -> (known, cx)
     | (mu, source) :: mus ->
       begin
-        let origin =
-            Option.default origin (query mu M_scope.origin_prop) in
-        let scope = scope_of mcx known origin cx mu in
+        let scope = scope_of ~at:mu mcx known id cx in
         anon#enter scope ;
         let print cx mu s =
             let hs = hyps_of_modunit mu in
@@ -1089,45 +1397,30 @@ and normalize_in mcx known origin cx m =
                          "((%s)) modunit = %thyps = %t@." s
                          pr_mu pr_seq
             in
-        let exported = match mu.core, source with
-            | Definition (_, _, _, ex), _ -> ex <> Local
-            | _, Written -> true
-            | _, Instantiated exported -> exported
-        in
-        let continue ?(redundant = false) known cx mu s =
-            emit mu;
+        let continue known cx mu s =
             print cx mu s;
-            let hyps = hyps_of_modunit mu in
-            let known = if redundant then known
-                else declare known origin ~exported (Deque.size cx) hyps in
-            spin known (Deque.append_list cx hyps) mus
+            let (known, cx) = add known cx mu in
+            spin known cx mus
         in
         let const_visitor =
             object inherit Expr.Constness.const_visitor end in
         (* Whether the name has a meaning already.  As for SANY, it keeps this
-        meaning if the new one is that of a named assumption or theorem, or
-        comes from an instance.  Everything else needs a new name. *)
-        let redundant ~fact nm =
-            let has_meaning position =
-                match (hyp_at cx position).core with
-                | Defn ({core = Recursive _}, _, _, _) -> false
-                | Defn _ ->
-                    let named_fact =
-                        position + 1 < Deque.size cx &&
-                        match (hyp_at cx (position + 1)).core with
-                        | Fact _ -> true
-                        | _ -> false in
-                    if source = Written && not (fact && named_fact) then
+        meaning if the new one comes from an instance, or if both are names
+        of assumptions or theorems.  The unit then becomes local and gets
+        another name, which nothing refers to.  Everything else is an
+        error. *)
+        let redundant ~fact (nm : hint) =
+            match M_scope.find known.names nm.core with
+            | None -> false
+            | Some { meaning = { kind ; _ } ; _ } ->
+                if source = Written then begin
+                    if not (fact && kind = M_scope.Fact_name) then
                         already_defined ~at:nm "name" nm.core ;
-                    true
-                | _ -> already_defined ~at:nm "name" nm.core in
-            List.fold_left (fun found position ->
-                has_meaning position || found) false
-                (positions known origin nm.core) in
-        let warn_redundant nm =
-            Errors.warn ~at:nm
-                "The name %s has a meaning already, which it keeps."
-                nm.core in
+                    Errors.warn ~at:nm
+                        "The name %s has a meaning already, which it keeps."
+                        nm.core
+                end ;
+                true in
         let map_proof cx nm sq naxs pf mu m = begin
         (* add a definition for the theorem if it is named,
         to the context `cx` within the theorem's proof
@@ -1184,14 +1477,7 @@ and normalize_in mcx known origin cx m =
             (* iterate over the list of statements introduced by `INSTANCE`,
             concatenated with the remaining module units (the list `mus`).
             *)
-            let from_instance x =
-                (assign x M_scope.origin_prop origin,
-                 Instantiated (local <> Local)) in
-            let submus = List.map from_instance submus in
-            let known = with_enclosing_extensions known origin
-                ~exported:(local <> Local) iname.core inst
-                (find_instantiated_module (inst @@ mu) scope) in
-            spin known cx (submus @ mus)
+            spin known cx (List.map (fun x -> (x, Instantiated)) submus @ mus)
             in
         match mu.core with
         | Anoninst (inst, loc) ->
@@ -1203,41 +1489,57 @@ and normalize_in mcx known origin cx m =
         | Definition ({core = Bpragma (nm, _, _)} as df, wd, vis, ex) ->
           begin
             let df = match source with
-                | Instantiated _ -> df
+                | Instantiated -> df
                 | Written -> anon#defn ([], cx) df in
             let df = const_visitor#defn ((), cx) df in
-            let mu = Definition (df, wd, vis, ex) @@ mu in
-            let redundant = redundant ~fact:false nm in
-            (* Merge identical operator definitions.  A submodule needs its
-            own ones, because its instances have them. *)
             let size = Deque.size cx in
-            let same_text position = match (hyp_at cx position).core with
-                | Defn (earlier, _, _, _) -> Expr.Eq.same_text earlier df
-                | _ -> false in
-            let same position = match (hyp_at cx position).core with
-                | Defn ({core = Recursive _}, _, _, _) ->
-                    M_scope.own known.names origin nm.core = Some position
-                | Defn (_, _, _, ex') ->
-                    position >= Deque.size gencx && ex = ex'
-                    && same_text position
-                | _ -> false
-            in
-            match List.find_opt same (M_scope.all known.names nm.core) with
-            | Some position ->
-                let names = if redundant then known.names
-                    else M_scope.add known.names origin ~exported
-                        nm.core position in
-                let known = { known with names } in
+            (* The definition is the hypothesis at `position`: the units that
+            follow refer to this one. *)
+            let merge known position =
                 let mus, sources = List.split mus in
                 let ix = Ix (size - position) @@ mu in
                 let (_, mus) =
                     M_subst.app_modunits (scons ix (shift 0)) mus in
-                spin known cx (List.combine mus sources)
-            | None ->
-                if redundant && not (List.exists same_text
-                        (positions known origin nm.core))
-                    then warn_redundant nm ;
-                continue ~redundant known cx mu "Definition"
+                spin known cx (List.combine mus sources) in
+            let recursive = match M_scope.find known.names nm.core with
+                | Some { meaning = { position ; _ } ; inherited = false ; _ } ->
+                    begin match (hyp_at cx position).core with
+                    | Defn ({core = Recursive _}, _, _, _) -> Some position
+                    | _ -> None
+                    end
+                | _ -> None in
+            match recursive, source with
+            | Some position, _ -> merge known position
+            | None, Written ->
+                ignore (redundant ~fact:false nm) ;
+                continue known cx (Definition (df, wd, vis, ex) @@ mu)
+                    "Definition"
+            | None, Instantiated ->
+                let known_name = M_scope.find known.names nm.core <> None in
+                (* Identical definitions are one definition. *)
+                match same_definition ~inherited:true known cx nm
+                    (df, wd, vis, ex) with
+                | Some position ->
+                    let kind = match wd with
+                        | Proof _ -> M_scope.Fact_name
+                        | _ -> M_scope.Definition in
+                    let names = if known_name then known.names
+                        else M_scope.add known.names ~exported:(ex <> Local)
+                            nm.core { M_scope.position ; kind } in
+                    merge { known with names } position
+                | None when known_name ->
+                    Errors.warn ~at:nm
+                        "The name %s has a meaning already, which it keeps."
+                        nm.core ;
+                    let df = match df.core with
+                        | Operator (nm, e) -> Operator (salt nm, e) @@ df
+                        | Bpragma (nm, e, l) -> Bpragma (salt nm, e, l) @@ df
+                        | _ -> df in
+                    continue known cx (Definition (df, wd, vis, Local) @@ mu)
+                        "Definition"
+                | None ->
+                    continue known cx (Definition (df, wd, vis, ex) @@ mu)
+                        "Definition"
           end
         | Recursives _
         | Definition ({core = Recursive _}, _, _, _) ->
@@ -1245,41 +1547,28 @@ and normalize_in mcx known origin cx m =
             continue known cx mu "Recursives"
         | Constants _
         | Variables _ ->
-            (* the declarations that the context does not contain yet *)
-            let (known, keep) = List.fold_left (fun (known, keep) decl ->
-                match earlier_declaration known ~outer:gencx cx decl with
-                | None ->
-                    let name = hyp_name decl in
-                    (* A submodule can declare a constant or variable of an
-                    enclosing module again.  SANY warns that the name still
-                    has the first meaning.  Here it is a new one within the
-                    submodule, about which less is known. *)
-                    let of_enclosing position =
-                        position < Deque.size gencx
-                        && same_declaration (hyp_at cx position) decl in
-                    if not (List.for_all of_enclosing
-                            (positions known origin name)) then
-                        already_defined ~at:decl "name" name ;
-                    (known, true :: keep)
-                | Some position ->
-                    let names = M_scope.add known.names origin ~exported
-                        (hyp_name decl) position in
-                    ({ known with names }, false :: keep))
-                (known, []) (hyps_of_modunit mu) in
-            let keep = List.rev keep in
-            let select xs = List.concat (List.map2 (fun keep x ->
-                if keep then [x] else []) keep xs) in
-            begin match mu.core with
-            | Constants cs when List.mem false keep ->
-                let cs = select cs in
-                if cs = [] then spin known cx mus
-                else continue known cx (Constants cs @@ mu) "Constants"
-            | Variables vs when List.mem false keep ->
-                let vs = select vs in
-                if vs = [] then spin known cx mus
-                else continue known cx (Variables vs @@ mu) "Variables"
-            | _ -> continue known cx mu "Declarations"
-            end
+            (* One unit for each declaration.  A constant or variable that is
+            declared again in the same way keeps its meaning, as for SANY,
+            also in a submodule of the module that declares it. *)
+            let declare (known, cx) decl =
+                let name = hyp_name decl in
+                let unit = match mu.core, decl.core with
+                    | Constants _, Fresh (nm, shp, _, _) ->
+                        Constants [nm, shp] @@ mu
+                    | _, Flex nm -> Variables [nm] @@ mu
+                    | _ -> Errors.bug ~at:mu "Module.Elab.normalize" in
+                match M_scope.find known.names name with
+                | None -> add known cx unit
+                | Some { meaning = { position ; kind = Declaration } ;
+                         others = [] ; _ }
+                  when same_declaration (hyp_at cx position)
+                        decl
+                    -> (known, cx)
+                | Some _ -> already_defined ~at:decl "name" name
+            in
+            let (known, cx) =
+                List.fold_left declare (known, cx) (hyps_of_modunit mu) in
+            spin known cx mus
         | Axiom (nm, e) ->
             let e = anon#expr ([], cx) e in
             let e = const_visitor#expr ((), cx) e in
@@ -1291,20 +1580,24 @@ and normalize_in mcx known origin cx m =
             end;
             (* An assumption is never dropped, even if its name is known:
             theorems can depend on it. *)
-            let redundant = match nm with
-                | None -> false
-                | Some nm -> redundant ~fact:true nm in
-            continue ~redundant known cx (Axiom (nm, e) @@ mu) "Axiom"
+            let mu = match nm with
+                | Some nm when redundant ~fact:true nm ->
+                    assign (Axiom (Some (salt nm), e) @@ mu)
+                        M_scope.local_prop ()
+                | _ -> Axiom (nm, e) @@ mu in
+            continue known cx mu "Axiom"
         | Theorem (nm, sq, naxs, pf, pf_orig, summ) ->
-            let redundant = match nm with
-                | None -> false
-                | Some nm -> redundant ~fact:true nm in
+            let local = match nm with
+                | Some nm -> redundant ~fact:true nm
+                | None -> false in
+            let nm = if local then Option.map salt nm else nm in
             begin
               let (_, sq) = anon#sequent ([], cx) sq in
               let (_, sq) = const_visitor#sequent ((),cx) sq in
               let pf = map_proof cx nm sq naxs pf mu m in
               let mu = Theorem (nm, sq, naxs, pf, pf_orig, summ) @@ mu in
-              continue ~redundant known cx mu "Theorem"
+              let mu = if local then assign mu M_scope.local_prop () else mu in
+              continue known cx mu "Theorem"
             end
         | Mutate (uh, us) ->
             let us = anon#usable ([], cx) us in
@@ -1312,28 +1605,20 @@ and normalize_in mcx known origin cx m =
             continue known cx mu "Mutate"
         | Submod m ->
             let name = m.core.name.core in
-            let inner = {
-                M_scope.id = M_scope.submodule_id origin.id name;
-                extends = []; parent = Some origin} in
-            if origin.id = self
-                && M_scope.own known.submodules origin name <> None then
-                already_defined ~at:m "submodule" name ;
-            let size = Deque.size cx in
-            let copies = List.fold_left (fun copies mu ->
-                match query mu M_scope.origin_prop with
-                | Some origin -> StringMap.add origin.M_scope.id size copies
-                | None -> copies) known.copies m.core.body in
-            let known = { known with
-                places = StringMap.add inner.id size known.places } in
-            let (m, _) =
-                normalize_in mcx { known with copies } inner cx m in
-            let submodules = M_scope.add known.submodules origin
-                ~exported:true name m in
-            let known = { known with submodules } in
-            continue known cx (Submod m @@ mu) "Submod"
+            begin match M_scope.find known.modules name with
+            | Some { inherited = false ; _ } ->
+                already_defined ~at:m "submodule" name
+            | _ -> ()
+            end ;
+            let inner = M_scope.submodule_id id name in
+            let (m, _) = normalize_in mcx known inner cx m in
+            let m = assign m M_scope.unit_prop (inner, 0) in
+            let modules = M_scope.add known.modules ~exported:true name m in
+            continue { known with modules } cx (Submod m @@ mu) "Submod"
         end
   in
-  let _cx = spin known cx (List.map (fun x -> x, Written) m.core.body) in
+  let (known, _cx) =
+    spin known cx (List.map (fun x -> x, Written) m.core.body) in
     Util.eprintf ~debug:"noprinting" "%a"
         (fun fmt cx -> ignore (
             Expr.Fmt.pp_print_sequent (Deque.empty, Ctx.dot) fmt cx))
@@ -1364,15 +1649,19 @@ and normalize_in mcx known origin cx m =
   in
   let m = match m.core.stage with
     | Special -> m
-    | Flat ->
+    | Parsed ->
         let stage = Final { final_named  = origbody
                           ; final_obs    = Array.of_list obs
                           ; final_status = (Unchecked, summ)
                           }
         in { m.core with stage = stage } @@ m
-    | Parsed ->
-        Errors.bug ~at:m "Elaborating an unflattened module"
     | Final _ ->
         Errors.bug ~at:m "Elaborating a final module"
   in
-  ({ m.core with defdepth = Deque.size gencx } @@ m, summ)
+  (* the names of the module that are hypotheses of its context *)
+  let outer = List.filter
+    (fun (_, (meaning : M_scope.meaning)) ->
+        meaning.position < Deque.size gencx)
+    (M_scope.exported known.names) in
+  let m = { m.core with defdepth = Deque.size gencx } @@ m in
+  (assign m M_scope.outer_prop outer, summ)

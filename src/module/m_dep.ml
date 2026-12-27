@@ -88,13 +88,7 @@ let schedule mcx =
     end
   in
   Sm.iter spin mcx;
-  let modules = M_flatten.modules mcx in
-  let order = List.rev_map begin
-    fun m ->
-      match m.core.stage with
-        | Special | Flat | Final _ -> m
-        | Parsed -> M_flatten.flatten modules m
-  end !order in
+  let order = List.rev !order in
   let mc = List.fold_left begin
     fun mc m -> Sm.add m.core.name.core m mc
   end Sm.empty order in
@@ -140,26 +134,25 @@ let%test_module _ = (module struct
         Sm.add m.core.name.core m acc
     end Sm.empty ls
 
-  let cmd (_,modlist) n = List.flatten (
-          List.map (function
+  (* the variables of the modules, in the order of the schedule *)
+  let cmd (_,modlist) = Stdlib.List.concat_map (fun m ->
+      Stdlib.List.concat_map (function
         | {core=Variables(varlist);props=_}
           -> List.map (function x -> x.core) varlist
         | _ -> failwith "not supported"
-      ) ((List.nth modlist n).core.body))
+      ) m.core.body) modlist
 
   let asrt = ["A";"B";"C"]
 
   let%test_unit "t1" =
     let test_case_list = [("a",[],"A");("b",["a"],"B");("c",["b";"a"],"C")] in
     let test_case = create_test_case  test_case_list in
-      [%test_eq: int] 3 (List.length (cmd (schedule test_case) 2));
-      [%test_eq: string list] asrt (cmd (schedule test_case) 2 )
+      [%test_eq: string list] asrt (cmd (schedule test_case))
 
   let%test_unit "t2" =
-    let test_case_list = [("a",[],"A");("b",["a"],"B");("c",["a";"b"],"C")] in
+    let test_case_list = [("c",["a";"b"],"C");("b",["a"],"B");("a",[],"A")] in
     let test_case = create_test_case  test_case_list in
-      [%test_eq: int] 3 (List.length (cmd (schedule test_case) 2));
-      [%test_eq: string list] asrt (cmd (schedule test_case) 2 )
+      [%test_eq: string list] asrt (cmd (schedule test_case))
 
   let%test "t3" = (* display dependency on local modules even if they have the same name as standard ones *)
     let test_case_list = [("a",["TLC"],"B")] in
