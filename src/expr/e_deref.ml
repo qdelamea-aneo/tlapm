@@ -154,6 +154,9 @@ let find_label =
           end
       | _ ->
           super#expr scx e
+    (* A label in a definition of a `LET` belongs to that definition:
+    `D!:!op!lab` names it, `D!lab` does not. *)
+    method defn scx df = Visit.adj scx (Defn (df, User, Visible, Local) @@ df)
     method sequent (l, cx as scx) sq = match Deque.front (sq.context) with
       | None ->
           self#expr scx sq.active ;
@@ -534,9 +537,11 @@ and deref_at cx (dslen, e) =
 and deref_label cx (dslen, e) l largs =
   try find_label e l with
     | No_such_label ->
-        Util.eprintf ~at:e
-          "Could not find label %s" l ;
-        ([], [], badexp)
+        let msg = Printf.sprintf "Could not find label %s" l in
+        Errors.warning := true;
+        Errors.set e msg;
+        Util.eprintf ~at:e "%s" msg ;
+        failwith "Expr.Deref.deref_label"
     | Label_found (lcx, e, lpi) ->
         if List.length lpi <> List.length largs && largs <> [] then begin
           Errors.warning := true;
