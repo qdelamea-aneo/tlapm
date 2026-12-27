@@ -527,11 +527,6 @@ let generate seed ~provers =
     family { random = Random.State.make [| seed |] ; last = 0 ; files = [] ;
              provers }
 
-(* An instance replaces a constant that the instantiated submodule has in
-common with the enclosing module, and the submodule uses a definition of the
-enclosing module that depends on it. *)
-exception Refused
-
 (* The number of names that have been checked in the family. *)
 let run seed =
     let modules = generate seed ~provers:false in
@@ -545,9 +540,6 @@ let run seed =
         Sys.remove (Filename.concat directory (m.name ^ ".tla"))) modules ;
     Sys.rmdir directory ;
     match result with
-    | Error (_, msg) when msg =
-            {|Failure("Module.Elab.instantiated_body")|} ->
-        raise Refused
     | Error (_, msg) -> wrong "refused: %s" msg
     | Ok (mcx, _) ->
         (* the files on which `Main` depends *)
@@ -567,17 +559,15 @@ let () =
             List.iter (write directory) (generate k ~provers:true)
         done
     end else begin
-        let checked = ref 0 and failed = ref 0 and refused = ref 0 in
+        let checked = ref 0 and failed = ref 0 in
         for k = seed to seed + count - 1 do
             match Errors.quietly (fun () -> run k) with
             | n -> checked := !checked + n
-            | exception Refused -> incr refused
             | exception Failure msg ->
                 incr failed ;
                 Printf.printf "family %d: %s\n%!" k msg
         done ;
-        Printf.printf "names_test: %d families (%d refused), %d names checked, WRONG %d\n"
-            count !refused !checked !failed ;
-        if !failed > 0 || !checked < 10 * count
-            || !refused > count / 20 then exit 1
+        Printf.printf "names_test: %d families, %d names checked, WRONG %d\n"
+            count !checked !failed ;
+        if !failed > 0 || !checked < 10 * count then exit 1
     end
