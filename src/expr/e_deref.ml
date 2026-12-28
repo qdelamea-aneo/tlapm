@@ -133,25 +133,27 @@ let check_expanded_call e sels =
   | (Sel_inst _ | Sel_at) :: _ ->
       expanded_call_error e "The instantiation of a bound identifier"
 
-exception Label_found of hyp Deque.dq * expr * (Util.hint * int) list
-exception No_such_label
-let find_label =
+(* The parts of `e` with the label `l`, each with what is declared around it and
+the parameters of the label. *)
+let find_label e l =
+  let found = ref [] in
   let scanner = object (self : 'self)
     inherit [string] Visit.iter as super
-    method expr (l, cx as scx) e = match e.core with
+    method expr (l, cx as scx) e =
+      (* The label cannot be named in `e`. *)
+      let within error =
+        let before = !found in
+        super#expr scx e ;
+        if !found <> [] && before = [] then error e ("The label " ^ l) ;
+        found := before in
+      match e.core with
       | Parens (e, {core = Xlabel (ll, llargs)}) ->
-          if l = ll then
-            raise (Label_found (cx, e, llargs))
-          else ()
+          if l = ll then found := (cx, e, llargs) :: !found
       | _ when E_wrapper.is_wrapper e ->
-          begin try super#expr scx e with Label_found _ ->
-            instantiated_action_operator_error e ("The label " ^ l)
-          end
+          within instantiated_action_operator_error
       | _ when has e expanded_call ->
           (* The label can be in an argument or in the body. *)
-          begin try super#expr scx e with Label_found _ ->
-            expanded_call_error e ("The label " ^ l)
-          end
+          within expanded_call_error
       | _ ->
           super#expr scx e
     (* A label in a definition of a `LET` belongs to that definition:
@@ -169,9 +171,8 @@ let find_label =
           (* no visible labels underneath declarations or definitions *)
           scx
   end in
-  fun e l ->
-    scanner#expr (l, Deque.empty) e ;
-    raise No_such_label
+  scanner#expr (l, Deque.empty) e ;
+  List.rev !found
 
 let recx cx ds fmt =
   let hs = List.map begin
@@ -535,14 +536,16 @@ and deref_at cx (dslen, e) =
   (vss, e)
 
 and deref_label cx (dslen, e) l largs =
-  try find_label e l with
-    | No_such_label ->
-        let msg = Printf.sprintf "Could not find label %s" l in
-        Errors.warning := true;
-        Errors.set e msg;
-        Util.eprintf ~at:e "%s" msg ;
-        failwith "Expr.Deref.deref_label"
-    | Label_found (lcx, e, lpi) ->
+  let refuse msg =
+    Errors.warning := true;
+    Errors.set e msg;
+    Util.eprintf ~at:e "%s" msg ;
+    failwith "Expr.Deref.deref_label" in
+  match find_label e l with
+    | [] -> refuse (Printf.sprintf "Could not find label %s" l)
+    | _ :: _ :: _ ->
+        refuse (Printf.sprintf "The label %s occurs more than once" l)
+    | [lcx, e, lpi] ->
         if List.length lpi <> List.length largs && largs <> [] then begin
           Errors.warning := true;
           Errors.set e  (Printf.sprintf "Expected %d argument%s for labelled reference !%s, but found %d"
