@@ -1,0 +1,7 @@
+---- MODULE Pas ----
+EXTENDS TLAPS
+THEOREM TRUE
+<1> DEFINE I == INSTANCE Gauche WITH c <- 1
+<1>1. I!P = 1 BY DEF I!P
+<1> QED OBVIOUS
+====

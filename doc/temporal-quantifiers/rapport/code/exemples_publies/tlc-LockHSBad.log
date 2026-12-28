@@ -1,0 +1,38 @@
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ lock = 1
+/\ s = [top |-> "top"]
+/\ pc = <<"l0", "l0">>
+/\ h_turn = 1
+State 2: <NoStutter line 85, col 6 to line 85, col 41 of module LockHSBad>
+/\ lock = 1
+/\ s = [top |-> "top"]
+/\ pc = <<"l1", "l0">>
+/\ h_turn = 1
+State 3: <NoStutter line 85, col 6 to line 85, col 41 of module LockHSBad>
+/\ lock = 1
+/\ s = [top |-> "top"]
+/\ pc = <<"l1", "l1">>
+/\ h_turn = 1
+State 4: <l1HS(2) line 79, col 3 to line 82, col 38 of module LockHSBad>
+/\ lock = 0
+/\ s = [val |-> 2, id |-> "l1", ctxt |-> 2]
+/\ pc = <<"l1", "cs">>
+/\ h_turn = 1
+State 5: <l1HS(2) line 79, col 3 to line 82, col 38 of module LockHSBad>
+/\ lock = 0
+/\ s = [val |-> 1, id |-> "l1", ctxt |-> 2]
+/\ pc = <<"l1", "cs">>
+/\ h_turn = 1
+State 6: <l1HS(2) line 79, col 3 to line 82, col 38 of module LockHSBad>
+/\ lock = 0
+/\ s = [top |-> "top"]
+/\ pc = <<"l1", "cs">>
+/\ h_turn = 1
+State 7: <NoStutter line 87, col 6 to line 87, col 41 of module LockHSBad>
+/\ lock = 0
+/\ s = [top |-> "top"]
+/\ pc = <<"l1", "l2">>
+/\ h_turn = 1
+29 states generated, 23 distinct states found, 2 states left on queue.

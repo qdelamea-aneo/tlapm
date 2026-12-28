@@ -1,0 +1,5 @@
+(* fingerprints file ".tlacache/theorem_cited_in_own_proof_time_stest.tlaps/fingerprints" removed *)
+(* created new ".tlacache/theorem_cited_in_own_proof_time_stest.tlaps/theorem_cited_in_own_proof_time_stest.thy" *)
+(* fingerprints written in ".tlacache/theorem_cited_in_own_proof_time_stest.tlaps/fingerprints" *)
+File "./theorem_cited_in_own_proof_time_stest.tla", line 1, character 1 to line 23, character 4:
+[INFO]: All 8 obligations proved.

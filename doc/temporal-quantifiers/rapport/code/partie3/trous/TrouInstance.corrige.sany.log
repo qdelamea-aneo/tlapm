@@ -1,0 +1,20 @@
+File "TrouInstance.tla", line 12, characters 1-48 :
+Error in instantiating module 'Congruence': A non-Leibniz operator substituted for 'F'.
+ tlapm ending abnormally with Failure("Module.Elab.check_substitution_levels")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Stdlib__List.iter in file "list.ml", line 114, characters 12-15
+Called from Stdlib__List.iter in file "list.ml", line 114, characters 12-15
+Called from Tlapm_lib__M_elab.instantiate in file "src/module/m_elab.ml", line 1056, characters 4-52
+Called from Tlapm_lib__M_elab.normalize_in.spin.create_instance in file "src/module/m_elab.ml", lines 1730-1731, characters 16-45
+Called from Tlapm_lib__M_elab.normalize_in in file "src/module/m_elab.ml", line 1867, characters 4-62
+Called from Tlapm_lib__M_elab.normalize_in.spin in file "src/module/m_elab.ml", line 1861, characters 25-58
+Called from Tlapm_lib__M_elab.normalize_in in file "src/module/m_elab.ml", line 1867, characters 4-62
+Called from Tlapm_lib__Timeout.protect in file "src/util/timeout.ml", line 38, characters 8-12
+Re-raised at Tlapm_lib__Timeout.protect in file "src/util/timeout.ml", line 45, characters 6-47
+Called from Tlapm_lib__M_elab.normalize in file "src/module/m_elab.ml", lines 1594-1595, characters 20-53
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", line 327, characters 29-68
+Called from Tlapm_lib.main.(fun) in file "src/tlapm_lib.ml", line 618, characters 27-47
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", lines 617-620, characters 8-24
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 668, characters 8-59
+

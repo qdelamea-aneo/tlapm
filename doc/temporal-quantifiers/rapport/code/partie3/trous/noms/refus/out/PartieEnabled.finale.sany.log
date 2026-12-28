@@ -1,0 +1,31 @@
+ tlapm ending abnormally with Location: Mod module, line 4 column 13 to line 4 column 19: Substitution not yet implemented: a part of a definition of an instance with a call of Peut, because ENABLED, \cdot, WF or SF are applied to its arguments
+Raised at Tlapm_lib__Sany.todo in file "src/sany/sany.ml", line 79, characters 2-140
+Called from Tlapm_lib__Sany.convert_user_defined_op_appl in file "src/sany/sany.ml", line 1409, characters 3-57
+Called from Tlapm_lib__Sany.with_let_definitions.(fun) in file "src/sany/sany.ml", line 1649, characters 13-23
+Called from Stdlib__Fun.protect in file "fun.ml", line 34, characters 8-15
+Re-raised at Stdlib__Fun.protect in file "fun.ml", line 39, characters 6-52
+Called from Stdlib__Fun.protect in file "fun.ml", line 34, characters 8-15
+Re-raised at Stdlib__Fun.protect in file "fun.ml", line 39, characters 6-52
+Called from Tlapm_lib__Sany.with_substitutions in file "src/sany/sany.ml", lines 1767-1768, characters 15-46
+Called from Tlapm_lib__Sany.with_let_definitions.(fun) in file "src/sany/sany.ml", line 1649, characters 13-23
+Called from Stdlib__Fun.protect in file "fun.ml", line 34, characters 8-15
+Re-raised at Stdlib__Fun.protect in file "fun.ml", line 39, characters 6-52
+Called from Stdlib__List.map in file "list.ml", line 85, characters 15-19
+Called from Tlapm_lib__Sany.convert_built_in_op_appl.mk in file "src/sany/sany.ml", line 699, characters 6-111
+Called from Tlapm_lib__Sany.convert_sequent in file "src/sany/sany.ml", line 2328, characters 56-79
+Called from Tlapm_lib__Sany.convert_theorem_node in file "src/sany/sany.ml", line 2278, characters 4-28
+Called from Tlapm_lib__Sany.convert_module_node.convert_entry.(fun) in file "src/sany/sany.ml", line 810, characters 49-101
+Called from Stdlib__Fun.protect in file "fun.ml", line 34, characters 8-15
+Re-raised at Stdlib__Fun.protect in file "fun.ml", line 39, characters 6-52
+Called from Stdlib__List.concat_map in file "list.ml", line 298, characters 32-37
+Called from Stdlib__List.prepend_concat_map in file "list.ml", line 302, characters 20-46
+Called from Tlapm_lib__Sany.convert_module_node.(fun) in file "src/sany/sany.ml", line 874, characters 31-76
+Called from Stdlib__Fun.protect in file "fun.ml", line 34, characters 8-15
+Re-raised at Stdlib__Fun.protect in file "fun.ml", line 39, characters 6-52
+Called from Tlapm_lib__Sany.convert_module_node in file "src/sany/sany.ml", lines 873-874, characters 11-109
+Called from Tlapm_lib__Sany.convert_ast.(fun) in file "src/sany/sany.ml", line 2610, characters 30-56
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib__Sany.convert_ast in file "src/sany/sany.ml", lines 2601-2613, characters 30-19
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 609, characters 10-37
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 668, characters 8-59
+

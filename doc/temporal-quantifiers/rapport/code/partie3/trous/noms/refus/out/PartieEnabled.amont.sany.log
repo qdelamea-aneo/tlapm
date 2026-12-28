@@ -1,0 +1,30 @@
+File "Mod.tla", line 3, character 6:
+Error: Declared operator `e` has unknown level and occurs within the scope of `ENABLED` or `\cdot` where soundness requires expanding expressions of level >= 1.
+If a constant operator is substituted for this operator, then the expression that results from applying this declared operator has expression level 0.
+ May need expansion. A declared operator cannot be expanded.
+The operator `e` is declared at:
+File "Mod.tla", line 3, character 6
+ and has arity: 0
+ tlapm ending abnormally with File "src/expr/e_action.ml", line 368, characters 20-26: Assertion failed
+Raised at Tlapm_lib__E_action.auto_expansion_of_defs#expr in file "src/expr/e_action.ml", line 368, characters 20-44
+Called from Tlapm_lib__E_action.auto_expansion_of_defs#expr in file "src/expr/e_action.ml", line 314, characters 23-41
+Called from Stdlib__List.rev_map.rmap_f in file "list.ml", line 107, characters 22-25
+Called from Tlapm_lib__Ext.List.map in file "src/util/ext.ml", line 48, characters 22-37
+Called from Tlapm_lib__E_visit.map#expr in file "src/expr/e_visit.ml", line 297, characters 33-60
+Called from Tlapm_lib__E_action.auto_expansion_of_defs#expr in file "src/expr/e_action.ml", line 303, characters 27-45
+Called from Tlapm_lib__E_visit.map#expr in file "src/expr/e_visit.ml", line 291, characters 20-35
+Called from Tlapm_lib__E_action.lambdify in file "src/expr/e_action.ml", lines 2321-2324, characters 12-24
+Called from Tlapm_lib__M_elab.lambdify_definition in file "src/module/m_elab.ml", line 246, characters 23-44
+Called from Tlapm_lib__M_elab.lambdify_enabled_cdot.object#definition in file "src/module/m_elab.ml", line 275, characters 21-46
+Called from Tlapm_lib__M_visit.map#module_unit in file "src/module/m_visit.ml", lines 90-91, characters 16-39
+Called from Stdlib__List.fold_left_map.aux in file "list.ml", line 334, characters 22-30
+Called from Tlapm_lib__M_elab.lambdify_enabled_cdot in file "src/module/m_elab.ml", line 304, characters 20-47
+Called from Tlapm_lib__M_elab.instantiate in file "src/module/m_elab.ml", line 601, characters 15-44
+Called from Tlapm_lib__M_elab.normalize.spin.create_instance in file "src/module/m_elab.ml", lines 1435-1436, characters 16-45
+Called from Tlapm_lib__M_elab.normalize in file "src/module/m_elab.ml", line 1549, characters 12-66
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", line 325, characters 29-68
+Called from Tlapm_lib.main.(fun) in file "src/tlapm_lib.ml", line 611, characters 27-47
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", lines 610-613, characters 8-24
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 660, characters 8-59
+

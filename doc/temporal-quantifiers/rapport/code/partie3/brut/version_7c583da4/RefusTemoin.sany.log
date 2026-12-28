@@ -1,0 +1,81 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:10:15 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm --parser sany -I /tmp/depot/examples/temporal_quantifiers/6_combined --cleanfp --cache-dir /tmp/cache --toolbox 0 0 RefusTemoin.tla
+
+(* fingerprints file "/tmp/cache/RefusTemoin.tlaps/fingerprints" removed *)
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:7:1:7:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:7:4:7:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:2
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:7:1:7:11
+@!!status:failed
+@!!prover:eeintro
+@!!meth:time-limit: inf
+@!!reason:The rule EEIntro does not apply: no declared variable or other state function was found that can replace each bound variable so that every conjunct of the body is a usable fact or a goal antecedent (or the conclusion of a usable implication whose antecedents are); for instance, with shown <- h, secret <- IF /\ x = 0
+   /\ s = 0 THEN p ELSE 0 the conjunct
+    x = 0
+is not among them
+(There is no usable proved fact of the form ASSUME NEW VARIABLE x PROVE [](x = t) => F(x) that names the witness.)
+@!!already:false
+@!!obl:The rule EEIntro does not apply: no declared variable or other state function was found that can replace each bound variable so that every conjunct of the body is a usable fact or a goal antecedent (or the conclusion of a usable implication whose antecedents are); for instance, with shown <- h, secret <- IF /\ x = 0
+   /\ s = 0 THEN p ELSE 0 the conjunct
+    x = 0
+is not among them
+(There is no usable proved fact of the form ASSUME NEW VARIABLE x PROVE [](x = t) => F(x) that names the witness.)
+
+Obligation:
+
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE h,
+       NEW VARIABLE p,
+       NEW VARIABLE s,
+       [][High!Next(h, secretBar(p, s))]_(<<x, h, secretBar(p, s)>>) ,
+       TRUE
+PROVE  \EE shown, secret : High!Spec(shown, secret)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:7:4:7:11
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+(* created new "/tmp/cache/RefusTemoin.tlaps/RefusTemoin.thy" *)
+(* fingerprints written in "/tmp/cache/RefusTemoin.tlaps/fingerprints" *)
+File "RefusTemoin.tla", line 7, characters 1-10:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  NEW VARIABLE h,
+                  NEW VARIABLE p,
+                  NEW VARIABLE s,
+                  [][High!Next(h, secretBar(p, s))]_(<<x, h,
+                                   secretBar(p, s)>>) ,
+                  EEIntro
+           PROVE  \EE shown, secret : High!Spec(shown, secret)
+File "RefusTemoin.tla", line 1, character 1 to line 8, character 80:
+[ERROR]: 1/2 obligations failed.
+There were backend errors processing module `"RefusTemoin"`.
+code de retour: 0

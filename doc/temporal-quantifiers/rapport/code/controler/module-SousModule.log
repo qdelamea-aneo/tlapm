@@ -1,0 +1,9 @@
+Zenon error: exhausted search space without finding a proof
+(* created new ".tlacache/SousModule.tlaps/SousModule.thy" *)
+(* fingerprints written in ".tlacache/SousModule.tlaps/fingerprints" *)
+File "./SousModule.tla", line 6, characters 3-9:
+[ERROR]: Could not prove or check:
+           \A n \in Int : n > 0
+File "./SousModule.tla", line 1, character 1 to line 8, character 4:
+[ERROR]: 1/1 obligation failed.
+There were backend errors processing module `"SousModule"`.

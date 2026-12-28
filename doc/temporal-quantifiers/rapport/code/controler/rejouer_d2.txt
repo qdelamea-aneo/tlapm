@@ -1,0 +1,35 @@
+quiz                   code 0      0.2 s  [INFO]: All 54 obligations proved.
+quiz-sany              code 0      0.7 s  [INFO]: All 54 obligations proved.
+quiz-faux              code 3     35.5 s  [ERROR]: 2/54 obligations failed.
+quiz-faux-sany         code 3     36.0 s  [ERROR]: 2/54 obligations failed.
+essai                  code 3      0.1 s  [ERROR]: 1/14 obligations failed.
+faux-ici               code 3      0.1 s  [ERROR]: 1/8 obligations failed.
+faux-amont             code 0      0.1 s  [INFO]: All 8 obligations proved.
+bib-AuxClock_proofs    code 0      0.1 s  [INFO]: All 38 obligations proved.
+bib-AuxHistory_proofs  code 0      5.2 s  [INFO]: All 37 obligations proved.
+bib-AuxInsert_proofs   code 0      0.2 s  [INFO]: All 42 obligations proved.
+bib-AuxKernel_proofs   code 0      0.1 s  [INFO]: All 4 obligations proved.
+bib-AuxProphecyArray_proofs code 0      0.3 s  [INFO]: All 80 obligations proved.
+bib-AuxProphecy_proofs code 0      0.1 s  [INFO]: All 29 obligations proved.
+bib-AuxStutterSet_proofs code 0      1.2 s  [INFO]: All 124 obligations proved.
+bib-AuxStuttering_proofs code 0      0.2 s  [INFO]: All 42 obligations proved.
+bib-enonces            code 0      0.0 s  11 statements, all proved as they are stated; order of the proofs: AuxKernel AuxClock AuxHistory AuxProphecyArray AuxInsert AuxProphecy AuxStuttering AuxStutterSet
+bib-grep               code 1      0.0 s
+negquiz                code 3     35.3 s  [ERROR]: 3/3 obligations failed.
+ouvert                 code 10     0.2 s  [ERROR]: 1/7 obligations failed.
+ouvert-sany            code 10     0.6 s  [ERROR]: 1/7 obligations failed.
+sans-preuve            code 0      0.1 s  [INFO]: All 2 obligations proved.
+sans-preuve-strict     code 11     0.1 s  [INFO]: All 2 obligations proved.
+ouvert-amont           code 0      0.1 s  [INFO]: All 7 obligations proved.
+module-Principal       code 0      0.1 s  [INFO]: All 2 obligations proved.
+module-Lemmes          code 10     5.2 s  [ERROR]: 1/1 obligation failed.
+module-Principal2      code 0      0.1 s  [INFO]: All 2 obligations proved.
+module-SansPreuve      code 11     0.1 s  [INFO]: All 0 obligation proved.
+module-SousModule      code 10     5.2 s  [ERROR]: 1/1 obligation failed.
+modules-quiz           code 0      0.3 s  0 QuizRefine.tla [INFO]: All 54 obligations proved.
+cache-avant            code 0      0.1 s  [INFO]: All 1 obligation proved.
+cache-apres            code 3      0.2 s  [ERROR]: 1/1 obligation failed.
+cache-amont            code 0      0.5 s    apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+leibniz-vrais          code 0      0.2 s  [INFO]: All 20 obligations proved.
+leibniz-faux           code 0      3.6 s        3 [ERROR]: 1/3 obligations failed.
+enonces                code 0      0.1 s  58 statements, 283 lines

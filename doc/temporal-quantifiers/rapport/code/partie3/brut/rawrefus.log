@@ -1,0 +1,57 @@
+=== OBLIGATION
+ 0  Assumed true (TNot (TEq (TPrime (TVar 0)) (TVar 0)))
+ 1  Derived [] 1 [(TAnd
+                    (TEq (TVar 0) (TOp (Num "1") []))
+                    (TAnd
+                      (TBox
+                        (TSquare
+                          (TOr
+                            (TAnd
+                              (TEq (TVar 0) (TOp (Num "0") []))
+                              (TAnd
+                                (TNot (TEq (TPrime (TVar 1)) (TVar 1)))
+                                (TEq
+                                  (TPrime (TVar 0))
+                                  (TOp If
+                                   [(TEq (TPrime (TVar 1)) (TOp (Num "0") [])),
+                                   (TOp (Num "1") []),
+                                   (TOp (Num "0") [])]))))
+                            (TAnd
+                              (TNot (TEq (TVar 0) (TOp (Num "0") [])))
+                              (TAnd
+                                (TEq (TPrime (TVar 1)) (TVar 1))
+                                (TEq (TPrime (TVar 0)) (TOp Minus [(TVar 0), (TOp (Num "1") [])])))))
+                          (TOp Tuple [(TVar 0), (TVar 1)])))
+                      (TBox (TNot (TBox (TNot (TEq (TVar 0) (TOp (Num "0") []))))))))]
+      (TBool false)
+ 2  Derived [] 0 []
+      (TEE
+        (TAnd
+          (TEq (TVar 0) (TOp (Num "1") []))
+          (TAnd
+            (TBox
+              (TSquare
+                (TOr
+                  (TAnd
+                    (TEq (TVar 0) (TOp (Num "0") []))
+                    (TAnd
+                      (TNot (TEq (TPrime (TVar 1)) (TVar 1)))
+                      (TEq
+                        (TPrime (TVar 0))
+                        (TOp If
+                          [(TEq (TPrime (TVar 1)) (TOp (Num "0") [])),
+                           (TOp (Num "1") []),
+                           (TOp (Num "0") [])]))))
+                  (TAnd
+                    (TNot (TEq (TVar 0) (TOp (Num "0") [])))
+                    (TAnd
+                      (TEq (TPrime (TVar 1)) (TVar 1))
+                      (TEq (TPrime (TVar 0)) (TOp Minus [(TVar 0), (TOp (Num "1") [])])))))
+                (TOp Tuple [(TVar 0), (TVar 1)])))
+            (TBox (TNot (TBox (TNot (TEq (TVar 0) (TOp (Num "0") [])))))))))
+ 3  Derived [] 0 [] (TBool true)
+GOAL
+    (TBool false)
+CERTIFICATE
+    none
+=== END

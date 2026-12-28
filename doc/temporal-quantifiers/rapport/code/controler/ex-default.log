@@ -1,0 +1,65 @@
+ok   1_first_steps/ClockExample.tla                   0s  [INFO]: All 23 obligations proved.
+ok   1_first_steps/HistoryExample.tla                 0s  [INFO]: All 16 obligations proved.
+ok   1_first_steps/ProphecyArrayExample.tla           0s  [INFO]: All 44 obligations proved.
+ok   1_first_steps/ProphecyExample.tla                0s  [INFO]: All 26 obligations proved.
+ok   1_first_steps/QuantifierLaws.tla                 0s  [INFO]: All 125 obligations proved.
+ok   1_first_steps/StutterSetExample.tla              1s  [INFO]: All 33 obligations proved.
+ok   1_first_steps/StutteringExample.tla              0s  [INFO]: All 21 obligations proved.
+ok   2_hidden_variable/AnyEnvironment.tla             0s  [INFO]: All 48 obligations proved.
+ok   2_hidden_variable/Chain.tla                      0s  [INFO]: All 10 obligations proved.
+ok   2_hidden_variable/RefineFIFO.tla                 1s  [INFO]: All 103 obligations proved.
+ok   2_hidden_variable/RingTwoStage.tla               3s  [INFO]: All 194 obligations proved.
+ok   2_hidden_variable/TwoStageFIFO.tla               2s  [INFO]: All 110 obligations proved.
+ok   2_hidden_variable/Visible.tla                    2s  [INFO]: All 81 obligations proved.
+ok   3_history/MinMaxProps.tla                        0s  [INFO]: All 102 obligations proved.
+ok   3_history/MinMaxRefine.tla                      77s  [INFO]: All 288 obligations proved.
+ok   3_history/QueueLog.tla                           0s  [INFO]: All 99 obligations proved.
+ok   3_history/QueueProps.tla                        26s  [INFO]: All 83 obligations proved.
+ok   4_prophecy/LossyBatch.tla                        0s  [INFO]: All 49 obligations proved.
+ok   4_prophecy/SendIntP.tla                          0s  [INFO]: All 84 obligations proved.
+ok   4_prophecy/SendSetUndoRefine.tla                51s  [INFO]: All 133 obligations proved.
+ok   5_stuttering/ClockCountdown.tla                  0s  [INFO]: All 89 obligations proved.
+ok   5_stuttering/HourRefine.tla                      1s  [INFO]: All 49 obligations proved.
+ok   6_combined/CoinRefine.tla                        0s  [INFO]: All 64 obligations proved.
+ok   6_combined/DiskProps.tla                        26s  [INFO]: All 54 obligations proved.
+ok   6_combined/DiskRefine.tla                       29s  [INFO]: All 206 obligations proved.
+ok   6_combined/MaxRefine.tla                         0s  [INFO]: All 67 obligations proved.
+ok   6_combined/QuizRefine.tla                        1s  [INFO]: All 54 obligations proved.
+ok   6_combined/SnapFair.tla                          3s  [INFO]: All 111 obligations proved.
+ok   6_combined/SnapRefine.tla                        2s  [INFO]: All 32 obligations proved.
+ok   6_combined/SnapStep1.tla                        23s  [INFO]: All 477 obligations proved.
+ok   6_combined/SnapStep2.tla                        63s  [INFO]: All 458 obligations proved.
+ok   6_combined/TicketRefine.tla                      1s  [INFO]: All 46 obligations proved.
+ok   7_machine_closure/CounterFair.tla                0s  [INFO]: All 54 obligations proved.
+ok   7_machine_closure/CounterMC.tla                  0s  [INFO]: All 177 obligations proved.
+ok   7_machine_closure/CutPoint.tla                   1s  [INFO]: All 47 obligations proved.
+ok   7_machine_closure/FairMC.tla                     0s  [INFO]: All 164 obligations proved.
+ok   7_machine_closure/FairMC2.tla                    1s  [INFO]: All 66 obligations proved.
+ok   7_machine_closure/FairSF2.tla                    0s  [INFO]: All 83 obligations proved.
+ok   7_machine_closure/NotMachineClosed.tla           1s  [INFO]: All 202 obligations proved.
+ok   7_machine_closure/ProdConsFair.tla               1s  [INFO]: All 107 obligations proved.
+ok   7_machine_closure/ProdConsMC.tla                 0s  [INFO]: All 68 obligations proved.
+ok   7_machine_closure/ToggleSF.tla                   0s  [INFO]: All 79 obligations proved.
+ok   7_machine_closure/TwoCountersMC.tla              1s  [INFO]: All 64 obligations proved.
+ok   8_published_locks/Lock.tla                       0s  [INFO]: All 29 obligations proved.
+ok   8_published_locks/LockHS.tla                    14s  [INFO]: All 279 obligations proved.
+ok   8_published_locks/LockHSBad.tla                 15s  [INFO]: All 279 obligations proved.
+ok   8_published_locks/LockHSExists.tla              14s  [INFO]: All 232 obligations proved.
+ok   8_published_locks/LockPetersonEquiv.tla          3s  [INFO]: All 232 obligations proved.
+ok   8_published_locks/Peterson.tla                  52s  [INFO]: All 65 obligations proved.
+ok   negative_controls/NegCoin.tla                   20s  [ERROR]: 4/24 obligations failed.
+ok   negative_controls/NegDisk.tla                   48s  [ERROR]: 5/12 obligations failed.
+ok   negative_controls/NegHour.tla                    0s  [ERROR]: 1/25 obligations failed.
+ok   negative_controls/NegLockHS.tla                 93s  [ERROR]: 4/4 obligations failed.
+ok   negative_controls/NegLockPeterson.tla           45s  [ERROR]: 2/2 obligations failed.
+ok   negative_controls/NegMax.tla                    78s  [ERROR]: 4/14 obligations failed.
+ok   negative_controls/NegMinMax.tla                 36s  [ERROR]: 5/29 obligations failed.
+ok   negative_controls/NegMisuse.tla                 11s  [ERROR]: 4/60 obligations failed.
+ok   negative_controls/NegQueue.tla                  33s  [ERROR]: 13/89 obligations failed.
+ok   negative_controls/NegQuiz.tla                   35s  [ERROR]: 3/3 obligations failed.
+ok   negative_controls/NegSnap.tla                   41s  [ERROR]: 4/8 obligations failed.
+ok   negative_controls/NegSnapScan.tla               21s  [ERROR]: 2/6 obligations failed.
+ok   negative_controls/NegStutterSet.tla             35s  [ERROR]: 2/21 obligations failed.
+ok   negative_controls/NegTicket.tla                 41s  [ERROR]: 4/13 obligations failed.
+ok   negative_controls/NegUndo.tla                   45s  [ERROR]: 2/37 obligations failed.
+exit=0

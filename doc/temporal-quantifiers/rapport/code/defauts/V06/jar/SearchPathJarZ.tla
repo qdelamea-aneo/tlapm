@@ -1,0 +1,3 @@
+---- MODULE SearchPathJarZ ----
+JarName == "Z"
+====

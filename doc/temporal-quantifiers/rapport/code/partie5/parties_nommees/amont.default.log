@@ -1,0 +1,19 @@
+Zenon error: exhausted search space without finding a proof
+(* created new "/tmp/cache/Main.tlaps/Main.thy" *)
+(* fingerprints written in "/tmp/cache/Main.tlaps/fingerprints" *)
+File "./Main.tla", line 4, characters 21-22:
+[ERROR]: Could not prove or check:
+           ASSUME NEW CONSTANT c,
+                  P == c
+           PROVE  I!P = c
+File "./Main.tla", line 1, character 1 to line 5, character 4:
+[ERROR]: 1/1 obligation failed.
+There were backend errors processing module `"Main"`.
+ tlapm ending abnormally with Failure("backend errors: there are unproved obligations")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", lines 492-493, characters 12-37
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 640, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 643, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 660, characters 8-59
+

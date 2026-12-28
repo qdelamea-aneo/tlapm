@@ -1,0 +1,32 @@
+instance_cdot_hidden_prime_stest                       amont    defaut  Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_cdot_hidden_prime_stest                       amont    sany    Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_cdot_hidden_prime_stest                       decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_cdot_hidden_prime_stest                       decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_cdot_operator_parameter_stest                 amont    defaut  Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_cdot_operator_parameter_stest                 amont    sany    Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_cdot_operator_parameter_stest                 decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_cdot_operator_parameter_stest                 decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_let_stest                amont    defaut  Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_let_stest                amont    sany    Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_let_stest                decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_let_stest                decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_passed_stest             amont    defaut  Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_passed_stest             amont    sany    Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_passed_stest             decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_passed_stest             decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_stest                    amont    defaut  Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_stest                    amont    sany    Error: Declared operator `a` has unknown level and occurs within the scope of `E
+instance_enabled_hidden_prime_stest                    decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_hidden_prime_stest                    decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_lambda_stest       amont    defaut  [INFO]: All 4 obligations proved.
+instance_enabled_operator_parameter_lambda_stest       amont    sany    [INFO]: All 4 obligations proved.
+instance_enabled_operator_parameter_lambda_stest       decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_lambda_stest       decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_let_stest          amont    defaut  Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_operator_parameter_let_stest          amont    sany    Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_operator_parameter_let_stest          decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_let_stest          decrite  sany    [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_named_stest        amont    defaut  Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_operator_parameter_named_stest        amont    sany    Error: Declared operator `u` has unknown level and occurs within the scope of `E
+instance_enabled_operator_parameter_named_stest        decrite  defaut  [ERROR]: 1/4 obligations failed.
+instance_enabled_operator_parameter_named_stest        decrite  sany    [ERROR]: 1/4 obligations failed.

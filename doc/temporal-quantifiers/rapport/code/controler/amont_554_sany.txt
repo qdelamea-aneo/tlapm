@@ -1,0 +1,182 @@
+case_equality_later_guard_stest.tla|PROUVE|[INFO]: All 6 obligations proved.
+case_equality_second_arm_stest.tla|PROUVE|[INFO]: All 6 obligations proved.
+cited_fact_capture_domain_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+cited_fact_capture_stest.tla|PROUVE|[INFO]: All 7 obligations proved.
+coalesce_arg_order_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_exists_ptl_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_exists_smt_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_exists_zenon_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_tquant_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_tquant_ptl_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_tquant_smt_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_box_tquant_zenon_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_exists_ptl_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_forall_box_smt_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_forall_box_zenon_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_tquant_flex_ptl_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_capture_tquant_ptl_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_fair_action_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_fair_forall_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_fair_primed_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_fair_subscript_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+coalesce_fair_value_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+define_instance_constness_case_stest.tla|autre(3)|
+define_instance_constness_have_stest.tla|autre(3)|
+define_instance_constness_hide_stest.tla|autre(3)|
+define_instance_constness_implicit_stest.tla|autre(3)|
+define_instance_constness_parametrised_stest.tla|autre(3)|
+define_instance_constness_stest.tla|autre(3)|
+define_instance_constness_suffices_stest.tla|autre(3)|
+define_instance_constness_two_levels_stest.tla|autre(3)|
+definition_labels_merge_stest.tla|refuse|[ERROR]: 1/3 obligations failed.
+definition_let_names_merge_stest.tla|refuse|[ERROR]: 1/3 obligations failed.
+definition_records_merge_stest.tla|refuse|[ERROR]: 1/3 obligations failed.
+enabled_cdot_distinct_variables_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+enabled_distinct_variables_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+enabled_nested_binder_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+enabled_operator_argument_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+enabledrewrites_case_action_guard_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+enabledrewrites_case_no_guard_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+enabledrewrites_case_two_guards_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+enabledrewrites_lambda_parameter_domain_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+enabledrewrites_lambda_parameter_stest.tla|PROUVE|[INFO]: All 7 obligations proved.
+enabledrewrites_not_boolean_stest.tla|PROUVE|[INFO]: All 13 obligations proved.
+enabledrules_declaration_kind_stest.tla|autre(3)|
+enabledrules_domain_stest.tla|PROUVE|[INFO]: All 19 obligations proved.
+enabledrules_instance_name_stest.tla|PROUVE|[INFO]: All 9 obligations proved.
+enabledrules_pragma_name_stest.tla|refuse|[ERROR]: 2/9 obligations failed.
+enabledrules_suffices_assume_stest.tla|PROUVE|[INFO]: All 13 obligations proved.
+enabledrules_suffices_stest.tla|PROUVE|[INFO]: All 12 obligations proved.
+enabledrules_take_stest.tla|PROUVE|[INFO]: All 6 obligations proved.
+enabledrules_unnamed_steps_stest.tla|PROUVE|[INFO]: All 11 obligations proved.
+extends_local_definition_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+extends_submodule_name_stest.tla|refuse|[ERROR]: 1/2 obligations failed.
+hexadecimal_overflow_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+instance_assumption_enclosing_name_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_assumption_known_name_stest.tla|refuse|[ERROR]: 1/2 obligations failed.
+instance_assumption_time_named_stest.tla|autre(3)|
+instance_assumption_time_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_assumption_time_use_stest.tla|PROUVE|[INFO]: All 7 obligations proved.
+instance_cdot_hidden_parameter_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_enabled_cdot_second_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_enabled_hidden_parameter_action_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_enabled_hidden_parameter_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_enabled_hidden_parameter_theorem_stest.tla|PROUVE|[INFO]: All 5 obligations proved.
+instance_enabled_operator_parameter_lambda_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_enabled_primed_definition_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_enabled_primed_small_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_enabled_primed_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_enabled_second_order_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_let_function_stest.tla|PROUVE|[INFO]: All 5 obligations proved.
+instance_local_assume_name_stest.tla|autre(3)|
+instance_local_named_assume_stest.tla|autre(3)|
+instance_named_theorem_hidden_variable_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_named_theorem_shift_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_parameter_cdot_stest.tla|autre(3)|
+instance_parameter_enabled_cdot_stest.tla|autre(3)|
+instance_parameter_enabled_stest.tla|autre(3)|
+instance_parameter_lambda_prime_stest.tla|autre(3)|
+instance_parameter_operator_prime_stest.tla|autre(3)|
+instance_theorem_name_stest.tla|PROUVE|[INFO]: All 6 obligations proved.
+instance_time_nested_hyp_action_stest.tla|autre(3)|
+instance_time_nested_hyp_box_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_case_stest.tla|autre(3)|
+instance_time_nested_hyp_clock_stest.tla|PROUVE|[INFO]: All 14 obligations proved.
+instance_time_nested_hyp_definition_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_depth3_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_depth4_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_extends_instance_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_extends_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_formula_stest.tla|PROUVE|[INFO]: All 5 obligations proved.
+instance_time_nested_hyp_have_stest.tla|autre(3)|
+instance_time_nested_hyp_instance_instance_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_mixed_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_new_constant_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_state_parameter_stest.tla|refuse|[ERROR]: 1/3 obligations failed.
+instance_time_nested_hyp_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_submodule_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_time_nested_hyp_two_hyps_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_two_levels_own_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_two_levels_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_two_params_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_unnamed_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_use_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+instance_time_nested_hyp_variable_module_stest.tla|autre(3)|
+instance_unnamed_redefines_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+instance_wrapper_def_notlaps_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_wrapper_def_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+instance_wrapper_user_operator_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+instance_wrapper_user_operator_top_stest.tla|autre(3)|
+isabelle_string_quotes_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_bound_var_capture_arity_isa_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_bound_var_capture_arity_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_bound_var_capture_arity_zenon_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_choose_capture_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_enabled_binder_order_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_fcn_capture_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_setof_capture_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+issue310_setst_capture_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+label_temporal_exists_stest.tla|refuse|[ERROR]: 1/4 obligations failed.
+lambda_parameter_box_domain_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+lambda_parameter_box_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+lambda_parameter_diamond_domain_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+lambda_parameter_diamond_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+lambda_parameter_enabled_stest.tla|PROUVE|[INFO]: All 9 obligations proved.
+lambda_parameter_prime_stest.tla|PROUVE|[INFO]: All 5 obligations proved.
+leibniz_operator_parameter_prime_enabled_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+let_instance_theorem_name_stest.tla|autre(3)|
+levelcomparison_capture_stest.tla|PROUVE|[INFO]: All 7 obligations proved.
+levelcomparison_case_second_arm_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+levelcomparison_instance_operator_same_name_stest.tla|PROUVE|[INFO]: All 4 obligations proved.
+levelcomparison_instance_same_name_stest.tla|PROUVE|[INFO]: All 13 obligations proved.
+levelcomparison_shadowed_assumption_stest.tla|autre(3)|
+levelcomparison_shadowed_constant_stest.tla|autre(3)|
+levelcomparison_shadowed_definition_stest.tla|autre(3)|
+levelcomparison_shadowed_variable_stest.tla|autre(3)|
+names_instance_first_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+names_module_of_file_stest.tla|autre(3)|
+names_submodule_first_stest.tla|autre(3)|
+nested_sequent_flex_modal_smt_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_flex_primed_assumption_isa_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_flex_primed_goal_isa_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_flex_primed_isa_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_flex_primed_state_isa_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_flex_primed_zenon_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_instance_action_ptl_stest.tla|autre(3)|
+nested_sequent_instance_enabled_ptl_stest.tla|autre(3)|
+nested_sequent_instance_later_definition_ptl_stest.tla|autre(3)|
+nested_sequent_instance_order_action_ptl_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_instance_order_ptl_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_instance_state_arg_ptl_stest.tla|autre(3)|
+nested_sequent_instance_state_box_ptl_stest.tla|autre(3)|
+nested_sequent_instance_state_ptl_stest.tla|autre(3)|
+nested_sequent_new_constant_ptl_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_new_variable_ptl_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+nested_sequent_new_variable_tquant_ptl_stest.tla|PROUVE|[INFO]: All 3 obligations proved.
+new_bound_temporal_domain_time_stest.tla|autre(3)|
+operator_argument_enabled_stest.tla|PROUVE|[INFO]: All 12 obligations proved.
+prime_operator_enabled_stest.tla|PROUVE|[INFO]: All 15 obligations proved.
+primed_declared_operator_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+repeated_declaration_ptl_stest.tla|autre(3)|
+smt_flatten_swapped_variables_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+smt_function_arguments_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+smt_function_outer_variable_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+smt_record_field_names_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+smt_record_set_field_names_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+smt_string_quoted_symbol_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+subexpression_at_definition_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+subexpression_box_action_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+subexpression_constant_declared_twice_stest.tla|PROUVE|[INFO]: All 1 obligation proved.
+subexpression_instance_fairness_stest.tla|refuse|[ERROR]: 1/2 obligations failed.
+subexpression_instance_operand_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+subexpression_label_arguments_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+subexpression_let_label_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+subexpression_recursive_function_stest.tla|refuse|[ERROR]: 1/1 obligation failed.
+substitutivity_temporal_exists_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+substitutivity_temporal_forall_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+substitutivity_temporal_nested_stest.tla|PROUVE|[INFO]: All 2 obligations proved.
+theorem_cited_in_own_proof_time_case_stest.tla|autre(3)|
+theorem_cited_in_own_proof_time_nested_stest.tla|PROUVE|[INFO]: All 13 obligations proved.
+theorem_cited_in_own_proof_time_pick_stest.tla|PROUVE|[INFO]: All 9 obligations proved.
+theorem_cited_in_own_proof_time_stest.tla|PROUVE|[INFO]: All 8 obligations proved.
+theorem_cited_in_own_proof_time_use_stest.tla|PROUVE|[INFO]: All 7 obligations proved.

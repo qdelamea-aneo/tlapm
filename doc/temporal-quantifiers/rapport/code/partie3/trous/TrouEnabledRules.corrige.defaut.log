@@ -1,0 +1,21 @@
+(* created new "/tmp/cache/TrouEnabledRules.tlaps/TrouEnabledRules.thy" *)
+(* fingerprints written in "/tmp/cache/TrouEnabledRules.tlaps/fingerprints" *)
+File "./TrouEnabledRules.tla", line 8, characters 10-11:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  NEW CONSTANT c \in
+                  {x'},
+                  <1>1 ,
+                  ENABLEDrules
+           PROVE  ENABLED (x' # c) => ENABLED FALSE
+File "./TrouEnabledRules.tla", line 1, character 1 to line 19, character 80:
+[ERROR]: 1/15 obligations failed.
+There were backend errors processing module `"TrouEnabledRules"`.
+ tlapm ending abnormally with Failure("backend errors: there are unproved obligations")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", lines 493-494, characters 12-37
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 648, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 651, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 668, characters 8-59
+

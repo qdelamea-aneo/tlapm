@@ -1,0 +1,5 @@
+reasons 10:26:05
+reasons exit 0 10:26:42
+fast exit 0 10:35:51
+soundness exit 0 10:50:02
+ex-sany exit 0 11:03:02

@@ -1,0 +1,121 @@
+Zenon error: exhausted search space without finding a proof
+Zenon error: exhausted search space without finding a proof
+Zenon error: exhausted search space without finding a proof
+(* created new ".tlacache/NegQuiz.tlaps/NegQuiz.thy" *)
+(* fingerprints written in ".tlacache/NegQuiz.tlaps/fingerprints" *)
+File "./NegQuiz.tla", line 34, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Clear(last) == x # 0 /\ x' = 0 /\ last' = last,
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  H!HistoryNext(v, h) ==
+                    v' # v /\ h' = (IF v' # 0 THEN h \cup {v'} ELSE h),
+                  P!ProphecyNext(v, p) ==
+                    /\ v' # v
+                    /\ IF v' # 0 THEN v' = p /\ p' \in Nat \ {0} ELSE p' = p,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  Types(last, h, p) ==
+                    /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+                    /\ h \subseteq Nat /\ (\A i \in h : i =< last),
+                  NEW VARIABLE last,
+                  NEW VARIABLE h,
+                  NEW VARIABLE p,
+                  Types(last, h, p) ,
+                  Low!Clear(last) ,
+                  H!HistoryNext(x, h) ,
+                  P!ProphecyNext(x, p)
+           PROVE  High!Next(h, secretBar(p, 0))
+File "./NegQuiz.tla", line 26, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  H!HistoryNext(v, h) ==
+                    v' # v /\ h' = (IF v' # 0 THEN h \cup {v'} ELSE h),
+                  S!AfterNext(x, s) ==
+                    \/ s = 0 /\ x_1' # x_1
+                       /\ s' = (IF x_1' = 0 THEN 1 ELSE 0)
+                    \/ s # 0 /\ x_1' = x_1 /\ s' = s - 1,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  Types(last, h, p) ==
+                    /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+                    /\ h \subseteq Nat /\ (\A i \in h : i =< last),
+                  NEW VARIABLE last,
+                  NEW VARIABLE h,
+                  NEW VARIABLE s,
+                  Types(last, h, 1) ,
+                  s = 0 ,
+                  Low!Show(last) ,
+                  H!HistoryNext(x, h) ,
+                  S!AfterNext(x, s)
+           PROVE  High!Next(h, secretBar(last + 1, s))
+File "./NegQuiz.tla", line 18, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  P!ProphecyNext(v, p) ==
+                    /\ v' # v
+                    /\ IF v' # 0 THEN v' = p /\ p' \in Nat \ {0} ELSE p' = p,
+                  S!AfterNext(x, s) ==
+                    \/ s = 0 /\ x_1' # x_1
+                       /\ s' = (IF x_1' = 0 THEN 1 ELSE 0)
+                    \/ s # 0 /\ x_1' = x_1 /\ s' = s - 1,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  NEW VARIABLE last,
+                  NEW VARIABLE p,
+                  NEW VARIABLE s,
+                  x \in Nat ,
+                  last \in Nat ,
+                  p \in Nat \ {0} ,
+                  s = 0 ,
+                  Low!Show(last) ,
+                  P!ProphecyNext(x, p) ,
+                  S!AfterNext(x, s)
+           PROVE  High!Next(1..last, secretBar(p, s))
+File "./NegQuiz.tla", line 1, character 1 to line 36, character 80:
+[ERROR]: 3/3 obligations failed.
+There were backend errors processing module `"NegQuiz"`.
+ tlapm ending abnormally with Failure("backend errors: there are unproved obligations")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", lines 494-495, characters 12-37
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 642, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 645, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 662, characters 8-59
+

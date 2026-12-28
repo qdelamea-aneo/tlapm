@@ -1,0 +1,6 @@
+File "./OuvertLocal.tla", line 5, characters 8-10 :
+Ignored unexpandable identifier "Inv" in BY DEF.
+(* created new "/tmp/cache/OuvertLocal.tlaps/OuvertLocal.thy" *)
+(* fingerprints written in "/tmp/cache/OuvertLocal.tlaps/fingerprints" *)
+File "./OuvertLocal.tla", line 1, character 1 to line 6, character 4:
+[INFO]: All 1 obligation proved.

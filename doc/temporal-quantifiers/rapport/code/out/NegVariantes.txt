@@ -1,0 +1,437 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:09:28 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm --cleanfp --toolbox 0 0 NegVariantes.tla
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:15:1:15:3
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:21:1:21:3
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:31:1:31:3
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:4
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:15:1:15:3
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (/\ x = 0 /\ x' \in Nat \ {0} /\ x' \notin 1..last
+        /\ (1..last)' = 1..last \cup {x'})
+       \/ (x # 0 /\ x' = 0 /\ (1..last)' = 1..last)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:21:1:21:3
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (x = 0 /\ x' = (IF x = 0 THEN last + 1 ELSE 0)
+        /\ (IF x = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0 /\ (IF x = 0 THEN last + 1 ELSE 0)' \in Nat \ {0})
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:31:1:31:3
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  x' # 0 => (\E i \in 1..9 : x' = i)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x # 0 /\ x' = 0 /\ last' = last
+PROVE  (x = 0 /\ (x = 0) = FALSE /\ (x = 0)' = TRUE /\ x' = x)
+       \/ (x = 0 /\ (x = 0) = TRUE /\ x' \in Nat \ {0} /\ (x = 0)' = FALSE)
+       \/ (x # 0 /\ x' = 0 /\ (x = 0)' = FALSE)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:15:1:15:3
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.0 (100%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (/\ x = 0 /\ x' \in Nat \ {0} /\ x' \notin 1..last
+        /\ (1..last)' = 1..last \cup {x'})
+       \/ (x # 0 /\ x' = 0 /\ (1..last)' = 1..last)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.0 (101%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x # 0 /\ x' = 0 /\ last' = last
+PROVE  (x = 0 /\ (x = 0) = FALSE /\ (x = 0)' = TRUE /\ x' = x)
+       \/ (x = 0 /\ (x = 0) = TRUE /\ x' \in Nat \ {0} /\ (x = 0)' = FALSE)
+       \/ (x # 0 /\ x' = 0 /\ (x = 0)' = FALSE)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:31:1:31:3
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.1 (101%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  x' # 0 => (\E i \in 1..9 : x' = i)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:21:1:21:3
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.1 (101%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (x = 0 /\ x' = (IF x = 0 THEN last + 1 ELSE 0)
+        /\ (IF x = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0 /\ (IF x = 0 THEN last + 1 ELSE 0)' \in Nat \ {0})
+
+@!!END
+
+Zenon error: exhausted search space without finding a proof
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:15:1:15:3
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.0 (0%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (/\ x = 0 /\ x' \in Nat \ {0} /\ x' \notin 1..last
+        /\ (1..last)' = 1..last \cup {x'})
+       \/ (x # 0 /\ x' = 0 /\ (1..last)' = 1..last)
+
+@!!END
+
+Zenon error: exhausted search space without finding a proof
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:31:1:31:3
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.1 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  x' # 0 => (\E i \in 1..9 : x' = i)
+
+@!!END
+
+Zenon error: exhausted search space without finding a proof
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:21:1:21:3
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.1 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (x = 0 /\ x' = (IF x = 0 THEN last + 1 ELSE 0)
+        /\ (IF x = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0 /\ (IF x = 0 THEN last + 1 ELSE 0)' \in Nat \ {0})
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:15:1:15:3
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 0.4 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (/\ x = 0 /\ x' \in Nat \ {0} /\ x' \notin 1..last
+        /\ (1..last)' = 1..last \cup {x'})
+       \/ (x # 0 /\ x' = 0 /\ (1..last)' = 1..last)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:21:1:21:3
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 0.4 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  (x = 0 /\ x' = (IF x = 0 THEN last + 1 ELSE 0)
+        /\ (IF x = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0 /\ (IF x = 0 THEN last + 1 ELSE 0)' \in Nat \ {0})
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:31:1:31:3
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 0.5 (2%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       last \in Nat ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x'
+PROVE  x' # 0 => (\E i \in 1..9 : x' = i)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:being proved
+@!!prover:zenon
+@!!meth:(10 s); time-limit: 10
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x # 0 /\ x' = 0 /\ last' = last
+PROVE  (x = 0 /\ (x = 0) = FALSE /\ (x = 0)' = TRUE /\ x' = x)
+       \/ (x = 0 /\ (x = 0) = TRUE /\ x' \in Nat \ {0} /\ (x = 0)' = FALSE)
+       \/ (x # 0 /\ x' = 0 /\ (x = 0)' = FALSE)
+
+@!!END
+
+Zenon error: could not find a proof within the memory size limit
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 7.2 (72%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x # 0 /\ x' = 0 /\ last' = last
+PROVE  (x = 0 /\ (x = 0) = FALSE /\ (x = 0)' = TRUE /\ x' = x)
+       \/ (x = 0 /\ (x = 0) = TRUE /\ x' \in Nat \ {0} /\ (x = 0)' = FALSE)
+       \/ (x # 0 /\ x' = 0 /\ (x = 0)' = FALSE)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:37:1:37:3
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 0.2 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       x \in Nat ,
+       last \in Nat ,
+       x # 0 /\ x' = 0 /\ last' = last
+PROVE  (x = 0 /\ (x = 0) = FALSE /\ (x = 0)' = TRUE /\ x' = x)
+       \/ (x = 0 /\ (x = 0) = TRUE /\ x' \in Nat \ {0} /\ (x = 0)' = FALSE)
+       \/ (x # 0 /\ x' = 0 /\ (x = 0)' = FALSE)
+
+@!!END
+
+(* created new ".tlacache/NegVariantes.tlaps/NegVariantes.thy" *)
+(* fingerprints written in ".tlacache/NegVariantes.tlaps/fingerprints" *)
+File "./NegVariantes.tla", line 37, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Clear(last) == x # 0 /\ x' = 0 /\ last' = last,
+                  Pret!Prepare(pret) ==
+                    x = 0 /\ pret = FALSE /\ pret' = TRUE /\ x' = x,
+                  Pret!Show(pret) ==
+                    x = 0 /\ pret = TRUE /\ x' \in Nat \ {0} /\ pret' = FALSE,
+                  Pret!Clear(pret) == x # 0 /\ x' = 0 /\ pret' = FALSE,
+                  Pret!Next(pret) ==
+                    Pret!Prepare(pret) \/ Pret!Show(pret) \/ Pret!Clear(pret),
+                  NEW VARIABLE last,
+                  x \in Nat ,
+                  last \in Nat ,
+                  Low!Clear(last)
+           PROVE  Pret!Next(x = 0)
+File "./NegVariantes.tla", line 31, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  P!PossibleNext(v) == v' # 0 => (\E i \in 1..9 : v' = i),
+                  NEW VARIABLE last,
+                  last \in Nat ,
+                  Low!Show(last)
+           PROVE  P!PossibleNext(x)
+File "./NegVariantes.tla", line 21, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  Ann!Show(secret) == x = 0 /\ x' = secret /\ secret' = 0,
+                  Ann!Clear(secret) ==
+                    x # 0 /\ x' = 0 /\ secret' \in Nat \ {0},
+                  Ann!Next(secret) == Ann!Show(secret) \/ Ann!Clear(secret),
+                  NEW VARIABLE last,
+                  x \in Nat ,
+                  last \in Nat ,
+                  Low!Show(last)
+           PROVE  Ann!Next(IF x = 0 THEN last + 1 ELSE 0)
+File "./NegVariantes.tla", line 15, characters 1-2:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  Mem!Show(shown) ==
+                    /\ x = 0 /\ x' \in Nat \ {0} /\ x' \notin shown
+                    /\ shown' = shown \cup {x'},
+                  Mem!Clear(shown) == x # 0 /\ x' = 0 /\ shown' = shown,
+                  Mem!Next(shown) == Mem!Show(shown) \/ Mem!Clear(shown),
+                  NEW VARIABLE last,
+                  x \in Nat ,
+                  last \in Nat ,
+                  Low!Show(last)
+           PROVE  Mem!Next(1..last)
+File "./NegVariantes.tla", line 1, character 1 to line 38, character 77:
+[ERROR]: 4/4 obligations failed.
+There were backend errors processing module `"NegVariantes"`.

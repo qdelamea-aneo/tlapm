@@ -1,0 +1,7 @@
+Missing proof at File "./SansPreuve.tla", line 3, character 37
+File "./SansPreuve.tla", line 1, character 1 to line 4, character 4:
+[ERROR]: Proof incomplete in module "SansPreuve": 1 missing, 0 omitted proof step(s).
+(* created new ".tlacache/SansPreuve.tlaps/SansPreuve.thy" *)
+(* fingerprints written in ".tlacache/SansPreuve.tlaps/fingerprints" *)
+File "./SansPreuve.tla", line 1, character 1 to line 4, character 4:
+[INFO]: All 0 obligation proved.

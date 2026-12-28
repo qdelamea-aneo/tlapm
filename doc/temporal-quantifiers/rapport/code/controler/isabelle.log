@@ -1,0 +1,19 @@
+Building TLA_EE ...
+Finished TLA_EE (0:00:22 elapsed time, 0:00:12 cpu time, factor 0.54)
+Building TLA_EE_Checker ...
+Finished TLA_EE_Checker (0:00:43 elapsed time, 0:00:37 cpu time, factor 0.88)
+Running TLA_EE_Proofs ...
+Finished TLA_EE_Proofs (0:00:51 elapsed time, 0:00:43 cpu time, factor 0.85)
+0:02:12 elapsed time, 0:01:33 cpu time, factor 0.71
+
+real	2m26.952s
+user	1m55.314s
+sys	0m6.383s
+check exit 0
+export "/tmp/cache/ee_checker.ocaml"
+export.sh: ../../src/expr/temporal_quantifiers/ee_checker.ml is what Isabelle generates
+
+real	0m13.520s
+user	0m10.595s
+sys	0m0.468s
+export exit 0

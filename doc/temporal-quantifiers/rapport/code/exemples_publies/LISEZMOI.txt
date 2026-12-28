@@ -1,0 +1,20 @@
+Controles faits pour les sections 7.6 et 18.5, sur des modules publies de tlaplus/Examples (commit 59fd4c8a).
+Les modules publies ne sont pas copies ici : les scripts les prennent dans une copie de la collection.
+
+tlc_variantes.sh      TLC sur LockHS et sur deux variantes fausses, avec et sans la recherche des blocages
+    tlc.txt               le resume ; tlc-*.log : le resultat de chaque execution, et le comportement en cas de blocage
+    LockHSBad             vient du dossier 8_published_locks du depot ; LockHSAttente est construite par le script
+tlapm_extraits.sh     lignes 171 a 174 d'EWD998_proof, lignes 150 a 170 de LockHS, avec les deux analyseurs
+    tlapm-decrite.txt     avec 2cd28190, premiere version complete
+    tlapm-finale.txt      avec 7c583da4, version decrite
+OperatorArgument.tla  reduction du defaut de la section 18.5 : le premier theoreme est prouve par l'amont, et refuse depuis
+
+Les executions completes sont decrites dans ../sources/tla-examples.md et ../sources/real.md.
+LockHS et les deux modules du depot qui le completent, avec SANY : ../controler/lockhs-sany.log et ../controler/ex-sany.log.
+La figure 13 est calculee par ../../fig/verrous.py, qui retrouve les nombres d'etats de tlc.txt.
+NegHarmless.tla      variante de NoHistoryChange sans l'etiquette l2 (section 7.6.3).
+instance_parametree/ citer un theoreme temporel d'une instance parametree (annexes G.13 et F.4.4). Resultats dans finale.txt :
+    7c583da4 prouve les trois fichiers avec les deux analyseurs ; 0de92468, 2cd28190 et l'amont non. Avec 0de92468 :
+    Par.tla et ParC.tla : h est une variable, ou y : echec. ParN.tla : constante 1, la citation reussit dans l'etape <1>1 et echoue ailleurs.
+sans_repetition/     LockHSExists et LockPetersonEquiv du depot, ou les theoremes publies AddingVariables et Refinement sont cites au lieu d'etre
+    prouves de nouveau (annexe G.13) ; lancer.sh, resultats.txt : prouves par 7c583da4 avec les deux analyseurs.

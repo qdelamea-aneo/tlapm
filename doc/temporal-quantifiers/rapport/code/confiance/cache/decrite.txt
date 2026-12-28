@@ -1,0 +1,24 @@
+niveau
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [INFO]: All 1 obligation proved.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+niveau --parser sany
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [INFO]: All 1 obligation proved.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+leibniz
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [ERROR]: 1/1 obligation failed.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+leibniz --parser sany
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [ERROR]: 1/1 obligation failed.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+pragma
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [INFO]: All 1 obligation proved.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.
+pragma --parser sany
+  avant                                [ERROR]: 1/1 obligation failed.
+  apres, resultats gardes              [ERROR]: 1/1 obligation failed.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.

@@ -1,0 +1,4 @@
+LockHSExists [analyseur par defaut] [INFO]: All 226 obligations proved.
+LockHSExists [--parser sany] [INFO]: All 226 obligations proved.
+LockPetersonEquiv [analyseur par defaut] [INFO]: All 171 obligations proved.
+LockPetersonEquiv [--parser sany] [INFO]: All 171 obligations proved.

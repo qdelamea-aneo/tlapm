@@ -1,0 +1,4 @@
+# Les sorties conservees dans code/ font partie du rapport.
+!*.log
+__pycache__/
+.tlacache/

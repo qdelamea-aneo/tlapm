@@ -1,0 +1,18 @@
+Model checking completed. No error has been found.
+193 states generated, 144 distinct states found, 0 states left on queue.
+Model checking completed. No error has been found.
+315 states generated, 315 distinct states found, 0 states left on queue.
+Model checking completed. No error has been found.
+27 states generated, 18 distinct states found, 0 states left on queue.
+Progress(14) at 2026-12-27 18:49:32: 53,710 states generated (53,710 s/min), 22,652 distinct states found (22,652 ds/min), 8,771 states left on queue.
+Model checking completed. No error has been found.
+375317 states generated, 93064 distinct states found, 0 states left on queue.
+Model checking completed. No error has been found.
+32471 states generated, 5020 distinct states found, 0 states left on queue.
+Progress(18) at 2026-12-27 18:49:46: 2,204 states generated, 900 distinct states found, 0 states left on queue.
+Model checking completed. No error has been found.
+2204 states generated, 900 distinct states found, 0 states left on queue.
+
+real	0m22.479s
+user	0m20.235s
+sys	0m0.935s

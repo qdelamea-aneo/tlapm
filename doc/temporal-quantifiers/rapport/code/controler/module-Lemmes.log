@@ -1,0 +1,9 @@
+Zenon error: exhausted search space without finding a proof
+(* created new ".tlacache/Lemmes.tlaps/Lemmes.thy" *)
+(* fingerprints written in ".tlacache/Lemmes.tlaps/fingerprints" *)
+File "./Lemmes.tla", line 5, characters 3-9:
+[ERROR]: Could not prove or check:
+           \A n \in Int : n > 0
+File "./Lemmes.tla", line 1, character 1 to line 6, character 4:
+[ERROR]: 1/1 obligation failed.
+There were backend errors processing module `"Lemmes"`.

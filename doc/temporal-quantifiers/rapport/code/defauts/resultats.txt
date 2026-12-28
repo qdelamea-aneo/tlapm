@@ -1,0 +1,30 @@
+N09/Essai  AMONT     analyseur par defaut     code 3    [ERROR]: 1/2 obligations failed.
+N09/Essai  AMONT     --parser sany            code 3    [ERROR]: 1/2 obligations failed.
+N09/Essai  PREMIERE  analyseur par defaut     code 3    Error: Operator "Foo" not found
+N09/Essai  PREMIERE  --parser sany            code 0    [INFO]: All 2 obligations proved.
+N09/Essai  DECRITE   analyseur par defaut     code 3    [ERROR]: 1/2 obligations failed.
+N09/Essai  DECRITE   --parser sany            code 3    [ERROR]: 1/2 obligations failed.
+N12/Essai  AMONT     analyseur par defaut     code 3    Error: Operator "D" not found
+N12/Essai  AMONT     --parser sany            code 0    [INFO]: All 1 obligation proved.
+N12/Essai  PREMIERE  analyseur par defaut     code 3    Error: Operator "D" not found
+N12/Essai  PREMIERE  --parser sany            code 0    [INFO]: All 1 obligation proved.
+N12/Essai  DECRITE   analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+N12/Essai  DECRITE   --parser sany            code 3    [ERROR]: 1/1 obligation failed.
+G05/Essai  AMONT     analyseur par defaut     code 3    Error: Declared operator `x` has unknown level and occurs within the scope of `ENABLED` or `\cdot` where soundness requi
+G05/Essai  AMONT     --parser sany            code 3    Error: Declared operator `x` has unknown level and occurs within the scope of `ENABLED` or `\cdot` where soundness requi
+G05/Essai  PREMIERE  analyseur par defaut     code 3    [ERROR]: 1/2 obligations failed.
+G05/Essai  PREMIERE  --parser sany            code 0    [INFO]: All 2 obligations proved.
+G05/Essai  DECRITE   analyseur par defaut     code 3    [ERROR]: 1/2 obligations failed.
+G05/Essai  DECRITE   --parser sany            code 3
+G07/Main   AMONT     analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+G07/Main   AMONT     --parser sany            code 0    [INFO]: All 1 obligation proved.
+G07/Main   PREMIERE  analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+G07/Main   PREMIERE  --parser sany            code 0    [INFO]: All 1 obligation proved.
+G07/Main   DECRITE   analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+G07/Main   DECRITE   --parser sany            code 3    [ERROR]: 1/1 obligation failed.
+V02/Main   AMONT     analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+V02/Main   AMONT     --parser sany            code 0    [INFO]: All 1 obligation proved.
+V02/Main   PREMIERE  analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+V02/Main   PREMIERE  --parser sany            code 0    [INFO]: All 1 obligation proved.
+V02/Main   DECRITE   analyseur par defaut     code 3    [ERROR]: 1/1 obligation failed.
+V02/Main   DECRITE   --parser sany            code 3    [ERROR]: 1/1 obligation failed.

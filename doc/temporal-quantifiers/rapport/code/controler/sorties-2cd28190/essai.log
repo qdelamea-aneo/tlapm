@@ -1,0 +1,24 @@
+File "./Essai.tla", line 13, characters 21-22:
+Error: The rule EEIntro does not apply: no declared variable or other state function was found that can replace each bound variable so that every conjunct of the body is a usable fact or a goal antecedent (or the conclusion of a usable implication whose antecedents are); for instance, with h <- x the conjunct
+    [](x = 0)
+is not among them
+(There is no usable proved fact of the form ASSUME NEW VARIABLE x PROVE [](x = t) => F(x) that names the witness.)
+(* created new ".tlacache/Essai.tlaps/Essai.thy" *)
+(* fingerprints written in ".tlacache/Essai.tlaps/fingerprints" *)
+File "./Essai.tla", line 13, characters 21-22:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  <1>2 ,
+                  EEIntro
+           PROVE  \EE h : [](h = x) /\ [](h = 0)
+File "./Essai.tla", line 1, character 1 to line 14, character 4:
+[ERROR]: 1/14 obligations failed.
+There were backend errors processing module `"Essai"`.
+ tlapm ending abnormally with Failure("backend errors: there are unproved obligations")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", lines 494-495, characters 12-37
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 642, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 645, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 662, characters 8-59
+

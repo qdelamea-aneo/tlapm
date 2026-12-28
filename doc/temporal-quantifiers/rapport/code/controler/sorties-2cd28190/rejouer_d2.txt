@@ -1,0 +1,23 @@
+quiz                   code 0      0.6 s  [INFO]: All 54 obligations proved.
+quiz-sany              code 0      1.9 s  [INFO]: All 54 obligations proved.
+quiz-faux              code 3     36.0 s  [ERROR]: 2/54 obligations failed.
+quiz-faux-sany         code 3     37.3 s  [ERROR]: 2/54 obligations failed.
+essai                  code 3      0.2 s  [ERROR]: 1/14 obligations failed.
+faux-ici               code 3      0.3 s  [ERROR]: 1/8 obligations failed.
+faux-amont             code 0      0.2 s  [INFO]: All 8 obligations proved.
+bib-AuxClock_proofs    code 0      0.3 s  [INFO]: All 38 obligations proved.
+bib-AuxHistory_proofs  code 0      5.3 s  [INFO]: All 37 obligations proved.
+bib-AuxInsert_proofs   code 0      0.4 s  [INFO]: All 42 obligations proved.
+bib-AuxKernel_proofs   code 0      0.1 s  [INFO]: All 4 obligations proved.
+bib-AuxProphecyArray_proofs code 0      0.9 s  [INFO]: All 80 obligations proved.
+bib-AuxProphecy_proofs code 0      0.3 s  [INFO]: All 29 obligations proved.
+bib-AuxStutterSet_proofs code 0      3.1 s  [INFO]: All 124 obligations proved.
+bib-AuxStuttering_proofs code 0      0.6 s  [INFO]: All 42 obligations proved.
+bib-enonces            code 0      0.0 s  11 statements, all proved as they are stated; order of the proofs: AuxKernel AuxClock AuxHistory AuxProphecyArray AuxInsert AuxProphecy AuxStuttering AuxStutterSet
+bib-grep               code 1      0.0 s
+negquiz                code 3     35.4 s  [ERROR]: 3/3 obligations failed.
+ouvert                 code 0      0.2 s  [INFO]: All 7 obligations proved.
+ouvert-sany            code 0      1.0 s  [INFO]: All 7 obligations proved.
+sans-preuve            code 0      0.1 s  [INFO]: All 2 obligations proved.
+sans-preuve-strict     code 11     0.1 s  [INFO]: All 2 obligations proved.
+enonces                code 0      0.1 s  56 statements, 276 lines

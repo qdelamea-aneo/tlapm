@@ -1,0 +1,32 @@
+== decrite : QuizRefine, definition Clear
+  premiere fois    54 obligations, dont 19 pour un prouveur : 0 reprises du fichier, 19 refaites, 0 non prouvees
+  sans changement  54 obligations, dont 19 pour un prouveur : 11 reprises du fichier, 8 refaites, 0 non prouvees
+    < Clear == x # 0 /\ x' = 0 /\ last' = last
+    > Clear == x' = 0 /\ x # 0 /\ last' = last
+  apres            54 obligations, dont 19 pour un prouveur : 7 reprises du fichier, 12 refaites, 0 non prouvees
+== decrite : EWD840
+  premiere fois    209 obligations, dont 82 pour un prouveur : 7 reprises du fichier, 75 refaites, 0 non prouvees
+  sans changement  209 obligations, dont 82 pour un prouveur : 82 reprises du fichier, 0 refaites, 0 non prouvees
+    < Next == Controlled \/ Environment
+    > Next == Environment \/ Controlled
+  apres            209 obligations, dont 82 pour un prouveur : 75 reprises du fichier, 7 refaites, 0 non prouvees
+== decrite : EWD840
+  premiere fois    209 obligations, dont 82 pour un prouveur : 7 reprises du fichier, 75 refaites, 0 non prouvees
+  sans changement  209 obligations, dont 82 pour un prouveur : 82 reprises du fichier, 0 refaites, 0 non prouvees
+    < Color == {"white", "black"}
+    > Color == {"black", "white"}
+  apres            209 obligations, dont 82 pour un prouveur : 70 reprises du fichier, 12 refaites, 0 non prouvees
+== decrite : EWD840
+  premiere fois    209 obligations, dont 82 pour un prouveur : 7 reprises du fichier, 75 refaites, 0 non prouvees
+  sans changement  209 obligations, dont 82 pour un prouveur : 82 reprises du fichier, 0 refaites, 0 non prouvees
+    < allInactive == \A i \in Nodes : ~ active[i]
+    > allInactive == \A j \in Nodes : ~ active[j]
+  apres            209 obligations, dont 82 pour un prouveur : 82 reprises du fichier, 0 refaites, 0 non prouvees
+== decrite : EWD840
+  premiere fois    209 obligations, dont 82 pour un prouveur : 7 reprises du fichier, 75 refaites, 0 non prouvees
+  sans changement  209 obligations, dont 82 pour un prouveur : 82 reprises du fichier, 0 refaites, 0 non prouvees
+    <   /\ active[i]
+    >   /\ active[i] = TRUE
+    <   /\ active[i]
+    >   /\ active[i] = TRUE
+  apres            209 obligations, dont 82 pour un prouveur : 74 reprises du fichier, 8 refaites, 0 non prouvees

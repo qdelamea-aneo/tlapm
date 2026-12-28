@@ -1,0 +1,25 @@
+tlapm --cleanfp --toolbox 0 0 [--parser sany] FICHIER ; decrite = 7c583da4 ; 2cd28190 et 0de92468 pour comparaison
+Par amont default code 3
+Par amont sany code 3
+Par decrite default code 0 [INFO]: All 12 obligations proved.
+Par decrite sany code 0 [INFO]: All 12 obligations proved.
+ParC amont default code 0 [ERROR]: 2/3 obligations failed.
+ParC amont sany code 0 [ERROR]: 1/3 obligations failed.
+ParC decrite default code 0 [INFO]: All 3 obligations proved.
+ParC decrite sany code 0 [INFO]: All 3 obligations proved.
+ParN amont default code 0 [ERROR]: 4/8 obligations failed.
+ParN amont sany code 0 [ERROR]: 2/8 obligations failed.
+ParN decrite default code 0 [INFO]: All 8 obligations proved.
+ParN decrite sany code 0 [INFO]: All 8 obligations proved.
+Par 2cd28190 default [ERROR]: 2/12 obligations failed.
+Par 2cd28190 sany [ERROR]: 2/12 obligations failed.
+ParC 2cd28190 default [ERROR]: 1/3 obligations failed.
+ParC 2cd28190 sany [ERROR]: 1/3 obligations failed.
+ParN 2cd28190 default [ERROR]: 1/8 obligations failed.
+ParN 2cd28190 sany [ERROR]: 1/8 obligations failed.
+Par 0de92468 default [ERROR]: 2/12 obligations failed.
+Par 0de92468 sany [ERROR]: 2/12 obligations failed.
+ParC 0de92468 default [ERROR]: 1/3 obligations failed.
+ParC 0de92468 sany [ERROR]: 1/3 obligations failed.
+ParN 0de92468 default [ERROR]: 1/8 obligations failed.
+ParN 0de92468 sany [ERROR]: 1/8 obligations failed.

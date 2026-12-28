@@ -1,0 +1,12 @@
+nombres 1..3      ---  --s  -p-  -ps  h--  h-s  hp-  hps
+QuizSeuil        oui  oui  oui  oui  oui  oui  oui  oui
+QuizMemoire       .    .    .    .   oui  oui  oui  oui
+QuizAnnonce       .    .   oui  oui   .    .   oui  oui
+QuizPret          .   oui   .   oui   .   oui   .   oui
+QuizHigh          .    .    .    .    .    .    .   oui
+nombres 1..4      ---  --s  -p-  -ps  h--  h-s  hp-  hps
+QuizSeuil        oui  oui  oui  oui  oui  oui  oui  oui
+QuizMemoire       .    .    .    .   oui  oui  oui  oui
+QuizAnnonce       .    .   oui  oui   .    .   oui  oui
+QuizPret          .   oui   .   oui   .   oui   .   oui
+QuizHigh          .    .    .    .    .    .    .   oui

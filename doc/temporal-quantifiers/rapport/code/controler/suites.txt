@@ -1,0 +1,30 @@
+== 01:56:24 159af85c A time-out before a prover is called leaves no temporary files
+34bb96a95c4ec89438974f5e4ff210fd  /chemin/tlapm-decrit/bin/tlapm :: fast:default:2 fast:sany:2 sfast:default:1 sfast:sany:1 reasons:default:1 reas
+01:59:45 fast default 1/2 exit=0 total:   185 success: 185 failure: 0
+02:01:43 fast default 0/2 exit=0 total:   183 success: 183 failure: 0
+02:08:17 fast sany 0/2 exit=0 total:   183 success: 183 failure: 0
+02:09:54 fast sany 1/2 exit=0 total:   184 success: 184 failure: 0
+02:11:01 sfast default 0/1 exit=0 total:   51 success: 51 failure: 0
+02:11:25 reasons default 0/1 exit=0 ok   tquant_wrapper_sf_stest.tla ok   tquant_wrapper_three_levels_stest.tla ok   tquant_wrapper_user_operator_stest.tla
+02:12:32 sfast sany 0/1 exit=0 total:   51 success: 51 failure: 0
+02:12:56 reasons sany 0/1 exit=0 ok   tquant_wrapper_sf_stest.tla ok   tquant_wrapper_three_levels_stest.tla ok   tquant_wrapper_user_operator_stest.tla
+02:17:37 soundness default 1/4 exit=0  +++ exit code: 0 +++ kno
+02:18:35 soundness default 0/4 exit=0  +++ exit code: 0 +++ known: 0, fai
+02:21:53 soundness default 2/4 exit=0  +++ exit code: 0
+02:24:30 soundness default 3/4 exit=0  +++ exit code: 0 +++ kno
+02:29:16 soundness sany 0/4 exit=0  +++ exit code: 0 +++ known: 0, fail c
+02:30:26 soundness sany 1/4 exit=0  +++ exit code: 0 +++ known:
+02:34:36 soundness sany 2/4 exit=0 +++ exit code: 3 +++ known: 0, fail code: 1 +++ rejected by SANY as expected
+02:37:24 soundness sany 3/4 exit=0  +++ exit code: 0 +++ known:
+== end 02:37:24
+== 04:53:26 last binary, clean tree, 7c583da4 Test of the modules after the first one: a file that the test tool can read 85aff604da58dd47c37bfafc35e46bc4  /hom
+04:59:23 fast sany 0/2 exit=0 total:   184 success: 184 failure: 0
+04:59:35 fast sany 1/2 exit=0 total:   185 success: 185 failure: 0
+05:03:42 fast default 1/2 exit=0 total:   185 success: 185 failure: 0
+05:03:54 fast default 0/2 exit=0 total:   184 success: 184 failure: 0
+05:05:12 reasons sany 0/1 exit=0 ok   tquant_wrapper_sf_stest.tla ok   tquant_wrapper_three_levels_stest.tla ok   tquant_wrapper_user_operator_stest.tla
+05:06:16 sfast sany 0/1 exit=0 total:   51 success: 51 failure: 0
+05:11:04 soundness sany 1/4 exit=0  +++ exit code: 0 +++ known:
+05:12:32 soundness sany 0/4 exit=0  +++ exit code: 0 +++ known: 0, fail c
+05:16:54 soundness sany 2/4 exit=0 +++ exit code: 3 +++ known: 0, fail code: 1 +++ rejected by SANY as expected
+05:18:37 soundness sany 3/4 exit=0  +++ exit code: 0 +++ known:

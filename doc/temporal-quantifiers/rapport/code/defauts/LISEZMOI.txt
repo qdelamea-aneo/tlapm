@@ -1,0 +1,9 @@
+Exemples de defauts.md, dans des modules complets.  Un dossier par cause.
+
+N09, N12, G05, G07, V02   le texte cite, et un theoreme faux.  ./lancer.sh les donne a trois versions, avec les deux analyseurs ;
+    resultats.txt : AMONT = 342a7440, PREMIERE = 2cd28190, DECRITE = 7c583da4.
+    N09 : 2cd28190 prouve le theoreme avec SANY, par la cause voisine C405.  La cause N09 a ete creee ensuite.
+    G05 avec SANY : la version decrite s'arrete avec un message (« Substitution not yet implemented »).
+V06   un module place dans une archive : (cd V06/jar && jar cf ../t.jar *.tla), puis tlapm --parser sany --module-jar t.jar Main.tla.
+    Le premier theoreme est faux, le second vrai.  0de92468 prouvait le premier.
+V28   un module legal, ecrit apres le premier dans le meme fichier, que les corrections ont refuse un moment.

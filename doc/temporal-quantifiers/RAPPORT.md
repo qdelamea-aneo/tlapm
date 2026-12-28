@@ -1,5 +1,7 @@
 # Quantificateurs temporels `\EE` / `\AA` dans tlapm : rapport d'exploration
 
+> **Ce document est le rapport de la phase d'exploration, daté du 25 décembre 2026.** Le rapport sur la version actuelle, qui le remplace, est dans [`rapport/README.md`](rapport/README.md). Le texte qui suit est conservé tel qu'il a été écrit.
+
 Branche `claude/temporal-exists-exploration`, basée sur `tlaplus/tlapm` main `342a7440` (18 décembre 2026). Dernier commit de code mesuré : `512d7e65` ; les commits suivants n'ajoutent que de la documentation.
 Date du rapport : 25 décembre 2026.
 

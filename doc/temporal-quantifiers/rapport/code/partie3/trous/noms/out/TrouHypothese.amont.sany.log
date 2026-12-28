@@ -1,0 +1,48 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:07:16 with command line:
+\* /chemin/tlapm-amont/bin/tlapm --parser sany --toolbox 0 0 --cleanfp --cache-dir /tmp/cache TrouHypothese.tla
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:8:1:8:7
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:8:4:8:7
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:2
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:8:4:8:7
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:8:1:8:7
+@!!status:proved
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 0.0 (0%)
+@!!already:false
+@!!END
+
+(* created new "/tmp/cache/TrouHypothese.tlaps/TrouHypothese.thy" *)
+(* fingerprints written in "/tmp/cache/TrouHypothese.tlaps/fingerprints" *)
+File "TrouHypothese.tla", line 1, character 1 to line 9, character 4:
+[INFO]: All 2 obligations proved.
+code de retour: 0

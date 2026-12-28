@@ -1,0 +1,583 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:08:52 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm --parser sany --cleanfp --toolbox 0 0 NegQuiz.tla
+
+(* fingerprints file ".tlacache/NegQuiz.tlaps/fingerprints" removed *)
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:18:1:19:53
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:34:1:35:53
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:3
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:18:1:19:53
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE p,
+       NEW VARIABLE s,
+       x \in Nat ,
+       last \in Nat ,
+       p \in Nat \ {0} ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, 1..last>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) \notin 1..last
+           /\ x' = (IF x = 0 /\ s = 0 THEN p ELSE 0)
+              /\ (1..last)' = 1..last \cup {IF x = 0 /\ s = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<1..last, IF x = 0 /\ s = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE s,
+       /\ x \in Nat /\ last \in Nat /\ 1 \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ s = 0 THEN last + 1 ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ s = 0 THEN last + 1 ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:34:1:35:53
+@!!status:being proved
+@!!prover:smt
+@!!meth:time-limit: 5
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE p,
+       /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       x # 0 /\ x' = 0 /\ last' = last ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ 0 = 0 THEN p ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ 0 = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ 0 = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:18:1:19:53
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.0 (100%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE p,
+       NEW VARIABLE s,
+       x \in Nat ,
+       last \in Nat ,
+       p \in Nat \ {0} ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, 1..last>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) \notin 1..last
+           /\ x' = (IF x = 0 /\ s = 0 THEN p ELSE 0)
+              /\ (1..last)' = 1..last \cup {IF x = 0 /\ s = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<1..last, IF x = 0 /\ s = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:34:1:35:53
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.0 (101%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE p,
+       /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       x # 0 /\ x' = 0 /\ last' = last ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ 0 = 0 THEN p ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ 0 = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ 0 = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:failed
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 5.0 (101%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE s,
+       /\ x \in Nat /\ last \in Nat /\ 1 \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ s = 0 THEN last + 1 ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ s = 0 THEN last + 1 ELSE 0>>)
+
+@!!END
+
+Zenon error: exhausted search space without finding a proof
+Zenon error: exhausted search space without finding a proof
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:34:1:35:53
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.0 (0%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE p,
+       /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       x # 0 /\ x' = 0 /\ last' = last ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ 0 = 0 THEN p ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ 0 = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ 0 = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:18:1:19:53
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.0 (0%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE p,
+       NEW VARIABLE s,
+       x \in Nat ,
+       last \in Nat ,
+       p \in Nat \ {0} ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, 1..last>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) \notin 1..last
+           /\ x' = (IF x = 0 /\ s = 0 THEN p ELSE 0)
+              /\ (1..last)' = 1..last \cup {IF x = 0 /\ s = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<1..last, IF x = 0 /\ s = 0 THEN p ELSE 0>>)
+
+@!!END
+
+Zenon error: exhausted search space without finding a proof
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:failed
+@!!prover:zenon
+@!!meth:time-limit: 10; time-used: 0.0 (0%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE s,
+       /\ x \in Nat /\ last \in Nat /\ 1 \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ s = 0 THEN last + 1 ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ s = 0 THEN last + 1 ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:34:1:35:53
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 0.4 (1%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE p,
+       /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       x # 0 /\ x' = 0 /\ last' = last ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ 0 = 0 THEN p ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ 0 = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ 0 = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ 0 = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:18:1:19:53
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 2.8 (9%)
+@!!reason:false
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE p,
+       NEW VARIABLE s,
+       x \in Nat ,
+       last \in Nat ,
+       p \in Nat \ {0} ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       /\ x' # x
+       /\ IF x' # 0 THEN x' = p /\ p' \in Nat \ {0} ELSE p' = p ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, 1..last>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0) \notin 1..last
+           /\ x' = (IF x = 0 /\ s = 0 THEN p ELSE 0)
+              /\ (1..last)' = 1..last \cup {IF x = 0 /\ s = 0 THEN p ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN p ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<1..last, IF x = 0 /\ s = 0 THEN p ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:being proved
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE s,
+       /\ x \in Nat /\ last \in Nat /\ 1 \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ s = 0 THEN last + 1 ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ s = 0 THEN last + 1 ELSE 0>>)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:26:1:27:53
+@!!status:failed
+@!!prover:isabelle
+@!!meth:auto; time-limit: 30; time-used: 30.0 (100%)
+@!!reason:timeout
+@!!already:false
+@!!obl:
+ASSUME NEW VARIABLE x,
+       NEW VARIABLE last,
+       NEW VARIABLE h,
+       NEW VARIABLE s,
+       /\ x \in Nat /\ last \in Nat /\ 1 \in Nat \ {0}
+       /\ h \subseteq Nat /\ (\A i \in h : i =< last) ,
+       s = 0 ,
+       x = 0 /\ x' \in Nat /\ x' > last /\ last' = x' ,
+       x' # x /\ h' = (IF x' # 0 THEN h \cup {x'} ELSE h) ,
+       \/ s = 0 /\ x' # x /\ s' = (IF x' = 0 THEN 1 ELSE 0)
+       \/ s # 0 /\ x' = x /\ s' = s - 1
+PROVE  (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) = 0
+           /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' \in Nat \ {0}
+        /\ UNCHANGED <<x, h>>)
+       \/ (/\ x = 0 /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) # 0
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0) \notin h
+           /\ x' = (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)
+              /\ h' = h \cup {IF x = 0 /\ s = 0 THEN last + 1 ELSE 0}
+              /\ (IF x = 0 /\ s = 0 THEN last + 1 ELSE 0)' = 0)
+       \/ (x # 0 /\ x' = 0
+           /\ UNCHANGED <<h, IF x = 0 /\ s = 0 THEN last + 1 ELSE 0>>)
+
+@!!END
+
+(* created new ".tlacache/NegQuiz.tlaps/NegQuiz.thy" *)
+(* fingerprints written in ".tlacache/NegQuiz.tlaps/fingerprints" *)
+File "NegQuiz.tla", line 34, character 1 to line 35, character 52:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Clear(last) == x # 0 /\ x' = 0 /\ last' = last,
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  H!HistoryNext(v, h) ==
+                    v' # v /\ h' = (IF v' # 0 THEN h \cup {v'} ELSE h),
+                  P!ProphecyNext(v, p) ==
+                    /\ v' # v
+                    /\ IF v' # 0 THEN v' = p /\ p' \in Nat \ {0} ELSE p' = p,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  Types(last, h, p) ==
+                    /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+                    /\ h \subseteq Nat /\ (\A i \in h : i =< last),
+                  NEW VARIABLE last,
+                  NEW VARIABLE h,
+                  NEW VARIABLE p,
+                  Types(last, h, p) ,
+                  Low!Clear(last) ,
+                  H!HistoryNext(x, h) ,
+                  P!ProphecyNext(x, p)
+           PROVE  High!Next(h, secretBar(p, 0))
+File "NegQuiz.tla", line 26, character 1 to line 27, character 52:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  H!HistoryNext(v, h) ==
+                    v' # v /\ h' = (IF v' # 0 THEN h \cup {v'} ELSE h),
+                  S!AfterNext(x_1, s) ==
+                    \/ s = 0 /\ x_1' # x_1
+                       /\ s' = (IF x_1' = 0 THEN 1 ELSE 0)
+                    \/ s # 0 /\ x_1' = x_1 /\ s' = s - 1,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  Types(last, h, p) ==
+                    /\ x \in Nat /\ last \in Nat /\ p \in Nat \ {0}
+                    /\ h \subseteq Nat /\ (\A i \in h : i =< last),
+                  NEW VARIABLE last,
+                  NEW VARIABLE h,
+                  NEW VARIABLE s,
+                  Types(last, h, 1) ,
+                  s = 0 ,
+                  Low!Show(last) ,
+                  H!HistoryNext(x, h) ,
+                  S!AfterNext(x, s)
+           PROVE  High!Next(h, secretBar(last + 1, s))
+File "NegQuiz.tla", line 18, character 1 to line 19, character 52:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  Low!Show(last) ==
+                    x = 0 /\ x' \in Nat /\ x' > last /\ last' = x',
+                  High!Choose(shown, secret) ==
+                    /\ x = 0 /\ secret = 0 /\ secret' \in Nat \ {0}
+                    /\ UNCHANGED <<x, shown>>,
+                  High!Show(shown, secret) ==
+                    /\ x = 0 /\ secret # 0 /\ secret \notin shown
+                    /\ x' = secret /\ shown' = shown \cup {secret}
+                       /\ secret' = 0,
+                  High!Clear(shown, secret) ==
+                    x # 0 /\ x' = 0 /\ UNCHANGED <<shown, secret>>,
+                  High!Next(shown, secret) ==
+                    High!Choose(shown, secret) \/ High!Show(shown, secret)
+                    \/ High!Clear(shown, secret),
+                  P!ProphecyNext(v, p) ==
+                    /\ v' # v
+                    /\ IF v' # 0 THEN v' = p /\ p' \in Nat \ {0} ELSE p' = p,
+                  S!AfterNext(x_1, s) ==
+                    \/ s = 0 /\ x_1' # x_1
+                       /\ s' = (IF x_1' = 0 THEN 1 ELSE 0)
+                    \/ s # 0 /\ x_1' = x_1 /\ s' = s - 1,
+                  secretBar(p, s) == IF x = 0 /\ s = 0 THEN p ELSE 0,
+                  NEW VARIABLE last,
+                  NEW VARIABLE p,
+                  NEW VARIABLE s,
+                  x \in Nat ,
+                  last \in Nat ,
+                  p \in Nat \ {0} ,
+                  s = 0 ,
+                  Low!Show(last) ,
+                  P!ProphecyNext(x, p) ,
+                  S!AfterNext(x, s)
+           PROVE  High!Next(1..last, secretBar(p, s))
+File "NegQuiz.tla", line 1, character 1 to line 36, character 80:
+[ERROR]: 3/3 obligations failed.
+There were backend errors processing module `"NegQuiz"`.

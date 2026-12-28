@@ -1,0 +1,3 @@
+session Rapport_Demo = TLA_EE_Checker +
+  options [quick_and_dirty]
+  theories Premiers_Pas Etape_Suivie

@@ -1,0 +1,10 @@
+--- a/src/expr/e_tquant.ml	2026-12-26 08:47:54.264603100 +0000
++++ src/expr/e_tquant.ml	2026-12-26 08:51:43.054304230 +0000
+@@ -23,6 +23,7 @@
+   let (certificate, gave_up) =
+     try (Ee_search.find rq obligation, false)
+     with Ee_search.Gave_up -> (None, true) in
++  if Sys.getenv_opt "EE_RAW" <> None then Ee_raw.show obligation certificate;
+   match certificate with
+   | Some rule when C.check rule obligation ->
+       Accepted (Ee_explain.acceptance view rule)

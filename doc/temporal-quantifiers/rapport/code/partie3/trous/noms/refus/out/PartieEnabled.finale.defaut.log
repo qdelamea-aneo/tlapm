@@ -1,0 +1,7 @@
+File "./Mod.tla", line 4, characters 13-19:
+[INFO]: Auto-expanding the definition of operator:  Peut
+
+(* created new "/tmp/cache/PartieEnabled.tlaps/PartieEnabled.thy" *)
+(* fingerprints written in "/tmp/cache/PartieEnabled.tlaps/fingerprints" *)
+File "./PartieEnabled.tla", line 1, character 1 to line 7, character 4:
+[INFO]: All 2 obligations proved.

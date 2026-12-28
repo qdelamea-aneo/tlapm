@@ -1,0 +1,173 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:10:14 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm -I /tmp/depot/examples/temporal_quantifiers/6_combined --cleanfp --cache-dir /tmp/cache --toolbox 0 0 RefusBegaiement.tla
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:11:10:11:12
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:11:13:11:17
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:8:3:8:5
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:8:6:8:19
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:5
+@!!loc:8:21:8:27
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:6
+@!!loc:10:3:10:5
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:7
+@!!loc:10:6:10:10
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:8
+@!!loc:10:12:10:15
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:8
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:11:13:11:17
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:8:3:8:5
+@!!status:failed
+@!!prover:eeelim
+@!!meth:time-limit: inf
+@!!reason:The rule EEElim does not apply: the context contains the usable assumption
+    x' # x
+which is not invariant under stuttering: it is an action-level formula.  (A fact proved in the current proof, or a theorem, would be accepted; an assumption is not, because it is known only for the current behavior.)
+@!!already:false
+@!!obl:The rule EEElim does not apply: the context contains the usable assumption
+    x' # x
+which is not invariant under stuttering: it is an action-level formula.  (A fact proved in the current proof, or a theorem, would be accepted; an assumption is not, because it is known only for the current behavior.)
+
+Obligation:
+
+ASSUME NEW VARIABLE x,
+       x' # x ,
+       ASSUME NEW VARIABLE s,
+              S!After(x, s)
+       PROVE  FALSE ,
+       \EE s : S!After(x, s) ,
+       TRUE
+PROVE  FALSE
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:8:6:8:19
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:5
+@!!loc:8:21:8:27
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:7
+@!!loc:10:6:10:10
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:8
+@!!loc:10:12:10:15
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:11:10:11:12
+@!!status:proved
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 0.0 (0%)
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:6
+@!!loc:10:3:10:5
+@!!status:proved
+@!!prover:ls4
+@!!meth:time-limit: 10; time-used: 0.0 (0%)
+@!!already:false
+@!!END
+
+(* created new "/tmp/cache/RefusBegaiement.tlaps/RefusBegaiement.thy" *)
+(* fingerprints written in "/tmp/cache/RefusBegaiement.tlaps/fingerprints" *)
+File "./RefusBegaiement.tla", line 8, characters 3-4:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE x,
+                  x' # x ,
+                  <1>1 ,
+                  StutterExists ,
+                  EEElim
+           PROVE  FALSE
+File "./RefusBegaiement.tla", line 1, character 1 to line 12, character 80:
+[ERROR]: 1/8 obligations failed.
+There were backend errors processing module `"RefusBegaiement"`.
+code de retour: 0

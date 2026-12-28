@@ -1,0 +1,7 @@
+Warning: the module AuxHistory is read from the file ./AuxHistory.tla, which is not the module of the library.  What it states without a proof is taken as true.
+Warning: the module AuxProphecy is read from the file ./AuxProphecy.tla, which is not the module of the library.  What it states without a proof is taken as true.
+Warning: the module AuxStuttering is read from the file ./AuxStuttering.tla, which is not the module of the library.  What it states without a proof is taken as true.
+(* created new "/tmp/cache/RefinementSeul.tlaps/RefinementSeul.thy" *)
+(* fingerprints written in "/tmp/cache/RefinementSeul.tlaps/fingerprints" *)
+File "./RefinementSeul.tla", line 1, character 1 to line 48, character 80:
+[INFO]: All 8 obligations proved.

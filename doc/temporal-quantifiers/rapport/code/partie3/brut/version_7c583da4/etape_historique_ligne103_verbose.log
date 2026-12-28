@@ -1,0 +1,392 @@
+-------------------- tlapm configuration --------------------
+version == "development"
+built_with == "OCaml 5.5.2"
+tlapm_executable == "/chemin/tlapm-decrit/bin/tlapm"
+max_threads == 4
+library_path == "/chemin/tlapm-decrit/lib/tlapm/stdlib"
+search_path == << "/chemin/tlapm-decrit/lib/tlapm/stdlib" >>
+Isabelle == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; export ISABELLE_HOME='/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install'; export ML_HOME='/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install/poly'; '/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install/poly/poly' --eval 'PolyML.SaveState.loadHierarchy [\"/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install/heaps/Pure\", \"/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install/heaps/TLA+\", \"/chemin/tlapm-decrit/lib/tlapm/backends/Isabelle-install/heaps/Options\"]' --eval \"(use_thy $file_ml; writeln \\\"((TLAPS SUCCESS))\\\")\" </dev/null"
+Isabelle version == "Isabelle2025"
+zenon == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; zenon -p0 -x tla -oisar -max-time 1d \"$file\""
+zenon version == "zenon version 0.8.4 [a268] 2017-11-14"
+cvc5 == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; cvc5 --lang smt2 \"$file\""
+cvc5 version == "This is cvc5 version 1.1.2"
+Executable "yices" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+
+Z3 == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; z3 -smt2 -v:0 AUTO_CONFIG=false smt.MBQI=true \"$file\""
+Z3 version == "Z3 version 5.4.1 - 64 bit - build hashcode 145c0c51570a357cc558ce898ce77573ba9d4fbf"
+Executable "veriT" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+
+SMT == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; z3 -smt2 -v:0 AUTO_CONFIG=false smt.MBQI=true \"$file\""
+SMT version == "Z3 version 5.4.1 - 64 bit - build hashcode 145c0c51570a357cc558ce898ce77573ba9d4fbf"
+Executable "SPASS" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+
+Executable "zipperposition" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+
+LS4 == "PATH='/chemin/tlapm-decrit/lib/tlapm/backends/bin:...'; ptl_to_trp -i $file | ls4"
+LS4 version == "unknown"
+flatten_obligations == TRUE
+normalize == TRUE
+=============================================================
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:10:14 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm --cleanfp --cache-dir /tmp/cache --verbose --toolbox 103 103 QuizRefine.tla
+
+(* module "QuizRefine" parsed from "./QuizRefine.tla" *)
+(* module "AuxHistory" parsed from "/chemin/tlapm-decrit/lib/tlapm/stdlib/AuxHistory.tla" *)
+(* module "AuxProphecy" parsed from "/chemin/tlapm-decrit/lib/tlapm/stdlib/AuxProphecy.tla" *)
+(* module "AuxStuttering" parsed from "/chemin/tlapm-decrit/lib/tlapm/stdlib/AuxStuttering.tla" *)
+(* module "QuizHigh" parsed from "./QuizHigh.tla" *)
+(* module "QuizLow" parsed from "./QuizLow.tla" *)
+(* module "TLAPS" parsed from "/chemin/tlapm-decrit/lib/tlapm/stdlib/TLAPS.tla" *)
+(* processing module "AuxHistory" *)
+(* processing module "AuxProphecy" *)
+(* processing module "AuxStuttering" *)
+(* processing module "QuizHigh" *)
+(* processing module "QuizLow" *)
+(* processing module "TLAPS" *)
+(* processing module "QuizRefine" *)
+Deciding whether to generate proof obligations for a proof in a file with basename `TLAPS.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `TLAPS.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `TLAPS.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `TLAPS.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `AuxHistory.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `AuxHistory.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `AuxProphecy.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `AuxProphecy.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `AuxStuttering.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `AuxStuttering.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `AuxStuttering.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `AuxStuttering.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Will generate proof obligations for a proof in a file with basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Will generate proof obligations for a proof in a file with basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Will generate proof obligations for a proof in a file with basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+Deciding whether to generate proof obligations for a proof in a file with basename `QuizRefine.tla` (inside `Proof.Gen`)
+
+Skipping generation of proof obligations for this particular proof, because no path from those given to `tlapm` has basename `QuizRefine.tla`
+
+(* fingerprints file "/tmp/cache/QuizRefine.tlaps/fingerprints" removed *)
+(* module "QuizRefine": 3 unique obligations *)
+Executable "yices" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+Executable "veriT" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+Executable "SPASS" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+Executable "zipperposition" not found in this PATH:
+/chemin/tlapm-decrit/lib/tlapm/backends/bin:...
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:103:3:103:5
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:103:6:103:19
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:103:21:103:27
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:3
+@!!END
+
+(* removing "/tmp/cache/QuizRefine.tlaps/QuizRefine.thy" *)
+(* trying obligation 1 generated from file "./QuizRefine.tla", line 103, characters 3-4 *)
+<unknown location>:
+[INFO]: Proof obligation before `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists ,
+         EEElim
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+<unknown location>:
+[INFO]: Proof obligation after `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists ,
+         EEElim
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+(* trying obligation 2 generated from file "./QuizRefine.tla", line 103, characters 6-18 *)
+<unknown location>:
+[INFO]: Proof obligation before `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Proof obligation 2 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2
+  PROVE  HistoryExists
+<unknown location>:
+[INFO]: Proof obligation after `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Proof obligation 2 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2
+  PROVE  HistoryExists
+(* trying obligation 3 generated from file "./QuizRefine.tla", line 103, characters 21-26 *)
+<unknown location>:
+[INFO]: Proof obligation before `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 21-26:
+[INFO]: Proof obligation 3 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists
+  PROVE  EEElim
+<unknown location>:
+[INFO]: Proof obligation after `find_meth`:
+
+File "./QuizRefine.tla", line 103, characters 21-26:
+[INFO]: Proof obligation 3 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists
+  PROVE  EEElim
+<unknown location>:
+[INFO]: Proof obligation before `Backend.Prep.expand_defs`:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists ,
+         EEElim
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+<unknown location>:
+[INFO]: Proof obligation after `Backend.Prep.expand_defs` and before `Expr.Elab.normalize`:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         ASSUME NEW VARIABLE h,
+                H!History(x, h)
+         PROVE  \EE shown, secret : High!Spec(shown, secret) ,
+         \EE h : H!History(x, h) ,
+         TRUE
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+<unknown location>:
+[INFO]: Proof obligation after `Expr.Elab.normalize`:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         ASSUME NEW VARIABLE h,
+                H!History(x, h)
+         PROVE  \EE shown, secret : High!Spec(shown, secret) ,
+         \EE h : H!History(x, h) ,
+         TRUE
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+<unknown location>:
+[INFO]: Front-end returns the proof obligation:
+
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Proof obligation 1 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         ASSUME NEW VARIABLE h,
+                H!History(x, h)
+         PROVE  \EE shown, secret : High!Spec(shown, secret) ,
+         \EE h : H!History(x, h) ,
+         TRUE
+  PROVE  \EE shown, secret : High!Spec(shown, secret)
+(* ... using the rule EEElim for temporal quantifiers *)
+(* ... EEElim: a usable fact matches *)
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:103:3:103:5
+@!!status:proved
+@!!prover:eeelim
+@!!meth:time-limit: inf
+@!!already:false
+@!!END
+
+<unknown location>:
+[INFO]: Proof obligation before `Backend.Prep.expand_defs`:
+
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Proof obligation 2 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2
+  PROVE  HistoryExists
+<unknown location>:
+[INFO]: Proof obligation after `Backend.Prep.expand_defs` and before `Expr.Elab.normalize`:
+
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Proof obligation 2 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         ASSUME NEW VARIABLE h,
+                H!History(x, h)
+         PROVE  \EE shown, secret : High!Spec(shown, secret)
+  PROVE  \EE h : H!History(x, h)
+<unknown location>:
+[INFO]: Proof obligation after `Expr.Elab.normalize`:
+
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Proof obligation 2 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         ASSUME NEW VARIABLE h,
+                H!History(x, h)
+         PROVE  \EE shown, secret : High!Spec(shown, secret)
+  PROVE  \EE h : H!History(x, h)
+(* ... trivial *)
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:103:6:103:19
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+<unknown location>:
+[INFO]: Proof obligation before `Backend.Prep.expand_defs`:
+
+File "./QuizRefine.tla", line 103, characters 21-26:
+[INFO]: Proof obligation 3 :
+
+  ASSUME NEW VARIABLE x,
+         NEW VARIABLE last,
+         <1>2 ,
+         HistoryExists
+  PROVE  EEElim
+(* ... trivial *)
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:103:21:103:27
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+(* created new "/tmp/cache/QuizRefine.tlaps/QuizRefine.thy" *)
+(* fingerprints written in "/tmp/cache/QuizRefine.tlaps/fingerprints" *)
+File "./QuizRefine.tla", line 103, characters 21-26:
+[INFO]: Attempted to prove or check:
+          ASSUME NEW VARIABLE x,
+                 NEW VARIABLE last,
+                 <1>2 ,
+                 HistoryExists
+          PROVE  EEElim
+File "./QuizRefine.tla", line 103, characters 6-18:
+[INFO]: Attempted to prove or check:
+          ASSUME NEW VARIABLE x,
+                 NEW VARIABLE last,
+                 <1>2
+          PROVE  HistoryExists
+File "./QuizRefine.tla", line 103, characters 3-4:
+[INFO]: Attempted to prove or check:
+          ASSUME NEW VARIABLE x,
+                 NEW VARIABLE last,
+                 <1>2 ,
+                 HistoryExists ,
+                 EEElim
+          PROVE  \EE shown, secret : High!Spec(shown, secret)
+File "./QuizRefine.tla", line 1, character 1 to line 113, character 80:
+[INFO]: All 3 obligations proved.
+code de retour: 0

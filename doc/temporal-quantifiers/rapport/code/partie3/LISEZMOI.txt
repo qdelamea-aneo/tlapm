@@ -1,0 +1,19 @@
+Materiel des chapitres 10 a 12.  Version decrite : 7c583da4.  Premiere version complete : 2cd28190.  Amont : 342a7440.
+
+RefusBegaiement.tla, RefusTemoin.tla   deux refus (chapitre 11) ; les lancer depuis la racine du depot avec
+    tlapm -I examples/temporal_quantifiers/6_combined --cleanfp --toolbox 0 0 FICHIER
+brut/raw94.log, raw103.log   terme et certificat donnes au verificateur, pour les deux etapes suivies (avec 2cd28190)
+brut/rawrefus.log            de meme pour l'etape refusee de RefusBegaiement.tla
+ee_raw.ml, ee_raw.patch      instrument qui produit raw*.log : copier ee_raw.ml dans src/expr/temporal_quantifiers, appliquer
+    le patch, fait pour 2cd28190, compiler, lancer avec EE_RAW=1.  Il ne fait pas partie de tlapm.
+brut/version_7c583da4/       sorties des sections 10.2 a 10.4, 11.5 et 11.6, avec la version decrite.  Les deux etapes suivies y sont
+    aux lignes 103 et 112 de QuizRefine.tla ; elles etaient aux lignes 94 et 103 avec 2cd28190, car un commentaire s'est allonge.
+    ptl_ligne104.log : ce que recoit le prouveur PTL ; --verbose --debug tempfiles --toolbox 104 104.
+trous/        theoremes faux (Trou*.tla) et leurs sorties, avec l'amont (.amont.) et la version decrite (.corrige.) ; lancer.sh
+trous/OuvertCapture.tla, OuvertLocal/ (definition LOCAL)   defauts de la section 12.6, que l'amont et 2cd28190 prouvent.
+trous/OuvertTrace/           le meme defaut atteint la bibliotheque : 2cd28190 prouve FALSE.  La version decrite refuse les trois.
+trous/noms/   exemples de la section 10.6 : TrouNom, TrouHypothese et TrouDefinition sont des theoremes faux que l'amont prouve
+    (TrouDefinition avec SANY seulement) et que la version decrite refuse.  essai.sh FICHIER.tla ... ; resultats.txt et out/
+trous/noms/refus/            constructions que tlapm refuse de lire (section 10.6.4) ; essai.sh ; resultats.txt et out/
+trous/instance_primes/       theoremes faux des lignes L02 et L03 (annexes F.1.6 et F.2) ; lancer.sh ; resultats.txt
+Les nombres de la section 12.5 viennent de ../controler/amont_554.txt et amont_554_sany.txt.

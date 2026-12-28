@@ -1,0 +1,19 @@
+File "./Tous.tla", line 2, characters 17-22 :
+Two of the modules that are extended declare or define c. These are different things, and the name stands for the first one.
+File "./DeuxConstantesInstance.tla", line 3, characters 6-30 :
+The module Tous extends two modules that declare c.  These are two declarations, and an instance would replace only one of them.  This is not supported: declare c in a module that both extend.
+ tlapm ending abnormally with Failure("Module.Elab.assert_parameters_are_visible")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Stdlib__List.iter in file "list.ml", line 114, characters 12-15
+Called from Tlapm_lib__M_elab.instantiate in file "src/module/m_elab.ml", line 1040, characters 4-53
+Called from Tlapm_lib__M_elab.normalize_in.spin.create_instance in file "src/module/m_elab.ml", lines 1730-1731, characters 16-45
+Called from Tlapm_lib__M_elab.normalize_in in file "src/module/m_elab.ml", line 1867, characters 4-62
+Called from Tlapm_lib__Timeout.protect in file "src/util/timeout.ml", line 38, characters 8-12
+Re-raised at Tlapm_lib__Timeout.protect in file "src/util/timeout.ml", line 45, characters 6-47
+Called from Tlapm_lib__M_elab.normalize in file "src/module/m_elab.ml", lines 1594-1595, characters 20-53
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", line 327, characters 29-68
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 648, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 651, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 668, characters 8-59
+

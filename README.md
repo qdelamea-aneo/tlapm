@@ -48,6 +48,7 @@ Let `M` be a submodule that extends the module that declares `c`, where the encl
 A module is searched in the current directory, in the directories `-I` in their order, in the directory of the root module, and then in the library. A file with the name of a module of the library replaces it, with a warning. The rules `EETrace` and `EEInsert` do not depend on this file: they accept only the two formulas of the module [`AuxKernel`](library/AuxKernel.tla) of the library, after the definitions are expanded.
 
 The limitations of the PTL backend and of the rules for `\EE` and `\AA` are in the comments of the module [`TLAPS`](library/TLAPS.tla).
+A report on `\EE` and `\AA`, in French, explains how to use them, how they are checked, and what remains to be trusted: [`doc/temporal-quantifiers/rapport`](doc/temporal-quantifiers/rapport/README.md).
 
 Developing & Contributing
 -------------------------

@@ -1,0 +1,11 @@
+(* fingerprints file ".tlacache/OuvertCapture.tlaps/fingerprints" removed *)
+Zenon error: exhausted search space without finding a proof
+(* created new ".tlacache/OuvertCapture.tlaps/OuvertCapture.thy" *)
+(* fingerprints written in ".tlacache/OuvertCapture.tlaps/fingerprints" *)
+File "./OuvertCapture.tla", line 6, characters 46-57:
+[ERROR]: Could not prove or check:
+           ASSUME NEW CONSTANT c
+           PROVE  \A u : u = c
+File "./OuvertCapture.tla", line 1, character 1 to line 9, character 80:
+[ERROR]: 1/7 obligations failed.
+There were backend errors processing module `"OuvertCapture"`.

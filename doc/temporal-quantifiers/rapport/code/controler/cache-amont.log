@@ -1,0 +1,4 @@
+leibniz
+  avant                                [INFO]: All 1 obligation proved.
+  apres, resultats gardes              [INFO]: All 1 obligation proved.
+  apres, avec --cleanfp                [ERROR]: 1/1 obligation failed.

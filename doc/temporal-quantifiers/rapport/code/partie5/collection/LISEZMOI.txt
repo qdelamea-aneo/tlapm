@@ -1,0 +1,8 @@
+Preuves de tlaplus/Examples avec la version 0de92468, analyseur par defaut, prouveurs lances (73 modules sur 75).
+Un module a la fois, avec --threads 2 ; limite de 400 a 2400 s par module.
+version_0de92468.tsv : 72 modules courts et EWD998_proof. Les nombres de l'amont sont dans ../../sources/tla-examples.md.
+reprises_boulanger_bakery.txt : trois obligations manquees par depassement de delai (charge de la machine : 40),
+  reprises seules (RANGE) avec l'amont (up) et cette version (final) ; d'abord avec les delais ordinaires, puis avec STRETCH=30.
+Non executes : LamportMutex_proofs et tcp_proof.
+Version finale, 7c583da4 : les textes des 430 fichiers sont ceux de 0de92468 (../../sources/FINAL.md). Prouveurs lances sur EWD998_proof, BPConProof, VoteProof,
+  LockHS, AtomicBakery et AtomicBakeryWithoutSMT : memes resultats. 0de92468 avec SANY sur la collection : ../../sources/real.md.

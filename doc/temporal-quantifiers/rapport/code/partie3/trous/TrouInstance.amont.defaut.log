@@ -1,0 +1,12 @@
+(* created new "/tmp/cache/Congruence.tlaps/Congruence.thy" *)
+(* fingerprints written in "/tmp/cache/Congruence.tlaps/fingerprints" *)
+File "./TrouInstance.tla", line 4, character 1 to line 8, character 4:
+[INFO]: All 1 obligation proved.
+(* created new "/tmp/cache/TrouInstance.tlaps/TrouInstance.thy" *)
+(* fingerprints written in "/tmp/cache/TrouInstance.tlaps/fingerprints" *)
+File "./TrouInstance.tla", line 1, character 1 to line 23, character 80:
+[INFO]: All 10 obligations proved.
+(* created new "/tmp/cache/Two.tlaps/Two.thy" *)
+(* fingerprints written in "/tmp/cache/Two.tlaps/fingerprints" *)
+File "./TrouInstance.tla", line 9, character 1 to line 18, character 4:
+[INFO]: All 7 obligations proved.

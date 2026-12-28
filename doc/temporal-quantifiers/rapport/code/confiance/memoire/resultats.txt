@@ -1,0 +1,10 @@
+amont     locks_auxiliary_vars/LockHS  code 0    210 Mo     4.6 s de calcul  charge 9.0
+decrite   locks_auxiliary_vars/LockHS  code 0    269 Mo     5.6 s de calcul  charge 9.2
+finale    locks_auxiliary_vars/LockHS  code 0     44 Mo     2.9 s de calcul  charge 9.2
+amont     byzpaxos/VoteProof           code 0   1016 Mo    28.1 s de calcul  charge 8.6
+decrite   byzpaxos/VoteProof           code 0   1195 Mo    24.5 s de calcul  charge 7.9
+finale    byzpaxos/VoteProof           code 0     78 Mo    12.1 s de calcul  charge 7.5
+amont     byzpaxos/BPConProof          code 0   3774 Mo   191.8 s de calcul  charge 8.9
+decrite   byzpaxos/BPConProof          code 0   4753 Mo   145.9 s de calcul  charge 7.9
+finale    byzpaxos/BPConProof          code 0    183 Mo    72.0 s de calcul  charge 5.8
+finale    tcp/tcp_proof                code 0    401 Mo   183.4 s de calcul  charge 5.7

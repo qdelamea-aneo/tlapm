@@ -1,0 +1,444 @@
+=== OBLIGATION
+ 0  Assumed false
+      (TAnd
+        (TEq (TVar 4) (TOp (Num "0") []))
+        (TAnd
+          (TEq (TVar 3) (TOp (Num "0") []))
+          (TBox
+            (TSquare
+              (TOr
+                (TAnd
+                  (TEq (TVar 4) (TOp (Num "0") []))
+                  (TAnd
+                    (TOp In [(TPrime (TVar 4)), (TOp Nats [])])
+                    (TAnd
+                      (TOp (Name "builtin Gt") [(TPrime (TVar 4)), (TVar 3)])
+                      (TEq (TPrime (TVar 3)) (TPrime (TVar 4))))))
+                (TAnd
+                  (TNot (TEq (TVar 4) (TOp (Num "0") [])))
+                  (TAnd
+                    (TEq (TPrime (TVar 4)) (TOp (Num "0") []))
+                    (TEq (TPrime (TVar 3)) (TVar 3)))))
+              (TOp Tuple [(TVar 4), (TVar 3)])))))
+ 1  Assumed false (TBool true)
+ 2  Assumed false
+      (TAnd
+        (TEq (TVar 4) (TOp (Num "0") []))
+        (TAnd
+          (TEq (TVar 3) (TOp (Num "0") []))
+          (TBox
+            (TSquare
+              (TOr
+                (TAnd
+                  (TEq (TVar 4) (TOp (Num "0") []))
+                  (TAnd
+                    (TOp In [(TPrime (TVar 4)), (TOp Nats [])])
+                    (TAnd
+                      (TOp (Name "builtin Gt") [(TPrime (TVar 4)), (TVar 3)])
+                      (TEq (TPrime (TVar 3)) (TPrime (TVar 4))))))
+                (TAnd
+                  (TNot (TEq (TVar 4) (TOp (Num "0") [])))
+                  (TAnd
+                    (TEq (TPrime (TVar 4)) (TOp (Num "0") []))
+                    (TEq (TPrime (TVar 3)) (TVar 3)))))
+              (TOp Tuple [(TVar 4), (TVar 3)])))))
+ 3  Assumed false
+      (TAnd
+        (TEq (TVar 2) (TOp Enum []))
+        (TBox
+          (TSquare
+            (TAnd
+              (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+              (TEq
+                (TPrime (TVar 2))
+                (TOp If
+                  [(TNot (TEq (TPrime (TVar 4)) (TOp (Num "0") []))),
+                   (TOp (Name "builtin Cup") [(TVar 2), (TOp Enum [(TPrime (TVar 4))])]),
+                   (TVar 2)])))
+            (TOp Tuple [(TVar 2), (TVar 4)]))))
+ 4  Assumed false (TBool true)
+ 5  Assumed false
+      (TAnd
+        (TEq (TVar 2) (TOp Enum []))
+        (TBox
+          (TSquare
+            (TAnd
+              (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+              (TEq
+                (TPrime (TVar 2))
+                (TOp If
+                  [(TNot (TEq (TPrime (TVar 4)) (TOp (Num "0") []))),
+                   (TOp (Name "builtin Cup") [(TVar 2), (TOp Enum [(TPrime (TVar 4))])]),
+                   (TVar 2)])))
+            (TOp Tuple [(TVar 2), (TVar 4)]))))
+ 6  Assumed false
+      (TAnd
+        (TOp In [(TVar 1), (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])
+        (TBox
+          (TSquare
+            (TAnd
+              (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+              (TOp If
+                [(TNot (TEq (TPrime (TVar 4)) (TOp (Num "0") []))),
+                 (TAnd
+                   (TEq (TPrime (TVar 4)) (TVar 1))
+                   (TOp In
+                     [(TPrime (TVar 1)),
+                      (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])),
+                 (TEq (TPrime (TVar 1)) (TVar 1))]))
+            (TOp Tuple [(TVar 1), (TVar 4)]))))
+ 7  Assumed false (TBool true)
+ 8  Assumed false
+      (TAnd
+        (TOp In [(TVar 1), (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])
+        (TBox
+          (TSquare
+            (TAnd
+              (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+              (TOp If
+                [(TNot (TEq (TPrime (TVar 4)) (TOp (Num "0") []))),
+                 (TAnd
+                   (TEq (TPrime (TVar 4)) (TVar 1))
+                   (TOp In
+                     [(TPrime (TVar 1)),
+                      (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])),
+                 (TEq (TPrime (TVar 1)) (TVar 1))]))
+            (TOp Tuple [(TVar 1), (TVar 4)]))))
+ 9  Assumed false
+      (TAnd
+        (TEq (TVar 0) (TOp (Num "1") []))
+        (TAnd
+          (TBox
+            (TSquare
+              (TOr
+                (TAnd
+                  (TEq (TVar 0) (TOp (Num "0") []))
+                  (TAnd
+                    (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+                    (TEq
+                      (TPrime (TVar 0))
+                      (TOp If
+                        [(TEq (TPrime (TVar 4)) (TOp (Num "0") [])),
+                         (TOp (Num "1") []),
+                         (TOp (Num "0") [])]))))
+                (TAnd
+                  (TNot (TEq (TVar 0) (TOp (Num "0") [])))
+                  (TAnd
+                    (TEq (TPrime (TVar 4)) (TVar 4))
+                    (TEq (TPrime (TVar 0)) (TOp Minus [(TVar 0), (TOp (Num "1") [])])))))
+              (TOp Tuple [(TVar 0), (TVar 4)])))
+          (TBox (TNot (TBox (TNot (TEq (TVar 0) (TOp (Num "0") []))))))))
+10  Assumed false (TBool true)
+11  Assumed false
+      (TAnd
+        (TEq (TVar 0) (TOp (Num "1") []))
+        (TAnd
+          (TBox
+            (TSquare
+              (TOr
+                (TAnd
+                  (TEq (TVar 0) (TOp (Num "0") []))
+                  (TAnd
+                    (TNot (TEq (TPrime (TVar 4)) (TVar 4)))
+                    (TEq
+                      (TPrime (TVar 0))
+                      (TOp If
+                        [(TEq (TPrime (TVar 4)) (TOp (Num "0") [])),
+                         (TOp (Num "1") []),
+                         (TOp (Num "0") [])]))))
+                (TAnd
+                  (TNot (TEq (TVar 0) (TOp (Num "0") [])))
+                  (TAnd
+                    (TEq (TPrime (TVar 4)) (TVar 4))
+                    (TEq (TPrime (TVar 0)) (TOp Minus [(TVar 0), (TOp (Num "1") [])])))))
+              (TOp Tuple [(TVar 0), (TVar 4)])))
+          (TBox (TNot (TBox (TNot (TEq (TVar 0) (TOp (Num "0") []))))))))
+12  Derived [] 0 []
+      (TAnd
+        (TEq (TVar 4) (TOp (Num "0") []))
+        (TAnd
+          (TEq (TVar 2) (TOp Enum []))
+          (TAnd
+            (TEq
+              (TOp If
+                [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+                 (TVar 1),
+                 (TOp (Num "0") [])])
+              (TOp (Num "0") []))
+            (TBox
+              (TSquare
+                (TOr
+                  (TAnd
+                    (TEq (TVar 4) (TOp (Num "0") []))
+                    (TAnd
+                      (TEq
+                        (TOp If
+                          [(TAnd
+                             (TEq (TVar 4) (TOp (Num "0") []))
+                             (TEq (TVar 0) (TOp (Num "0") []))),
+                           (TVar 1),
+                           (TOp (Num "0") [])])
+                        (TOp (Num "0") []))
+                      (TAnd
+                        (TOp In
+                          [(TPrime
+                             (TOp If
+                               [(TAnd
+                                  (TEq (TVar 4) (TOp (Num "0") []))
+                                  (TEq (TVar 0) (TOp (Num "0") []))),
+                                (TVar 1),
+                                (TOp (Num "0") [])])),
+                           (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])
+                        (TEq
+                          (TPrime (TOp Tuple [(TVar 4), (TVar 2)]))
+                          (TOp Tuple [(TVar 4), (TVar 2)])))))
+                  (TOr
+                    (TAnd
+                      (TEq (TVar 4) (TOp (Num "0") []))
+                      (TAnd
+                        (TNot
+                          (TEq
+                            (TOp If
+                              [(TAnd
+                                 (TEq (TVar 4) (TOp (Num "0") []))
+                                 (TEq (TVar 0) (TOp (Num "0") []))),
+                               (TVar 1),
+                               (TOp (Num "0") [])])
+                            (TOp (Num "0") [])))
+                        (TAnd
+                          (TOp (Name "builtin Notmem")
+                            [(TOp If
+                               [(TAnd
+                                  (TEq (TVar 4) (TOp (Num "0") []))
+                                  (TEq (TVar 0) (TOp (Num "0") []))),
+                                (TVar 1),
+                                (TOp (Num "0") [])]),
+                             (TVar 2)])
+                          (TAnd
+                            (TEq
+                              (TPrime (TVar 4))
+                              (TOp If
+                                [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                 (TVar 1),
+                                 (TOp (Num "0") [])]))
+                            (TAnd
+                              (TEq
+                                (TPrime (TVar 2))
+                                (TOp (Name "builtin Cup")
+                                  [(TVar 2),
+                                   (TOp Enum
+                                   [(TOp If
+                                   [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                   (TVar 1),
+                                   (TOp (Num "0") [])])])]))
+                              (TEq
+                                (TPrime
+                                  (TOp If
+                                   [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                   (TVar 1),
+                                   (TOp (Num "0") [])]))
+                                (TOp (Num "0") [])))))))
+                    (TAnd
+                      (TNot (TEq (TVar 4) (TOp (Num "0") [])))
+                      (TAnd
+                        (TEq (TPrime (TVar 4)) (TOp (Num "0") []))
+                        (TEq
+                          (TPrime
+                            (TOp Tuple
+                              [(TVar 2),
+                               (TOp If
+                                 [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                  (TVar 1),
+                                  (TOp (Num "0") [])])]))
+                          (TOp Tuple
+                            [(TVar 2),
+                             (TOp If
+                               [(TAnd
+                                  (TEq (TVar 4) (TOp (Num "0") []))
+                                  (TEq (TVar 0) (TOp (Num "0") []))),
+                                (TVar 1),
+                                (TOp (Num "0") [])])]))))))
+                (TOp Tuple
+                  [(TVar 4),
+                   (TVar 2),
+                   (TOp If
+                     [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+                      (TVar 1),
+                      (TOp (Num "0") [])])]))))))
+13  Derived [] 0 [] (TBool true)
+GOAL
+    (TEE
+      (TEE
+        (TAnd
+          (TEq (TVar 6) (TOp (Num "0") []))
+          (TAnd
+            (TEq (TVar 1) (TOp Enum []))
+            (TAnd
+              (TEq (TVar 0) (TOp (Num "0") []))
+              (TBox
+                (TSquare
+                  (TOr
+                    (TAnd
+                      (TEq (TVar 6) (TOp (Num "0") []))
+                      (TAnd
+                        (TEq (TVar 0) (TOp (Num "0") []))
+                        (TAnd
+                          (TOp In
+                            [(TPrime (TVar 0)),
+                             (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])
+                          (TEq
+                            (TPrime (TOp Tuple [(TVar 6), (TVar 1)]))
+                            (TOp Tuple [(TVar 6), (TVar 1)])))))
+                    (TOr
+                      (TAnd
+                        (TEq (TVar 6) (TOp (Num "0") []))
+                        (TAnd
+                          (TNot (TEq (TVar 0) (TOp (Num "0") [])))
+                          (TAnd
+                            (TOp (Name "builtin Notmem") [(TVar 0), (TVar 1)])
+                            (TAnd
+                              (TEq (TPrime (TVar 6)) (TVar 0))
+                              (TAnd
+                                (TEq
+                                  (TPrime (TVar 1))
+                                  (TOp (Name "builtin Cup") [(TVar 1), (TOp Enum [(TVar 0)])]))
+                                (TEq (TPrime (TVar 0)) (TOp (Num "0") [])))))))
+                      (TAnd
+                        (TNot (TEq (TVar 6) (TOp (Num "0") [])))
+                        (TAnd
+                          (TEq (TPrime (TVar 6)) (TOp (Num "0") []))
+                          (TEq
+                            (TPrime (TOp Tuple [(TVar 1), (TVar 0)]))
+                            (TOp Tuple [(TVar 1), (TVar 0)]))))))
+                  (TOp Tuple [(TVar 6), (TVar 1), (TVar 0)]))))))))
+CERTIFICATE
+    EEIntro
+      [(TVar 2),
+       (TOp If
+         [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+          (TVar 1),
+          (TOp (Num "0") [])])]
+INSTANCE, conjunct by conjunct
+  true  (TEq (TVar 4) (TOp (Num "0") []))
+  true  (TEq (TVar 2) (TOp Enum []))
+  true  (TEq
+          (TOp If
+            [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+             (TVar 1),
+             (TOp (Num "0") [])])
+          (TOp (Num "0") []))
+  true  (TBox
+          (TSquare
+            (TOr
+              (TAnd
+                (TEq (TVar 4) (TOp (Num "0") []))
+                (TAnd
+                  (TEq
+                    (TOp If
+                      [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+                       (TVar 1),
+                       (TOp (Num "0") [])])
+                    (TOp (Num "0") []))
+                  (TAnd
+                    (TOp In
+                      [(TPrime
+                         (TOp If
+                           [(TAnd
+                              (TEq (TVar 4) (TOp (Num "0") []))
+                              (TEq (TVar 0) (TOp (Num "0") []))),
+                            (TVar 1),
+                            (TOp (Num "0") [])])),
+                       (TOp SetMinus [(TOp Nats []), (TOp Enum [(TOp (Num "0") [])])])])
+                    (TEq
+                      (TPrime (TOp Tuple [(TVar 4), (TVar 2)]))
+                      (TOp Tuple [(TVar 4), (TVar 2)])))))
+              (TOr
+                (TAnd
+                  (TEq (TVar 4) (TOp (Num "0") []))
+                  (TAnd
+                    (TNot
+                      (TEq
+                        (TOp If
+                          [(TAnd
+                             (TEq (TVar 4) (TOp (Num "0") []))
+                             (TEq (TVar 0) (TOp (Num "0") []))),
+                           (TVar 1),
+                           (TOp (Num "0") [])])
+                        (TOp (Num "0") [])))
+                    (TAnd
+                      (TOp (Name "builtin Notmem")
+                        [(TOp If
+                           [(TAnd
+                              (TEq (TVar 4) (TOp (Num "0") []))
+                              (TEq (TVar 0) (TOp (Num "0") []))),
+                            (TVar 1),
+                            (TOp (Num "0") [])]),
+                         (TVar 2)])
+                      (TAnd
+                        (TEq
+                          (TPrime (TVar 4))
+                          (TOp If
+                            [(TAnd
+                               (TEq (TVar 4) (TOp (Num "0") []))
+                               (TEq (TVar 0) (TOp (Num "0") []))),
+                             (TVar 1),
+                             (TOp (Num "0") [])]))
+                        (TAnd
+                          (TEq
+                            (TPrime (TVar 2))
+                            (TOp (Name "builtin Cup")
+                              [(TVar 2),
+                               (TOp Enum
+                                 [(TOp If
+                                   [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                   (TVar 1),
+                                   (TOp (Num "0") [])])])]))
+                          (TEq
+                            (TPrime
+                              (TOp If
+                                [(TAnd
+                                   (TEq (TVar 4) (TOp (Num "0") []))
+                                   (TEq (TVar 0) (TOp (Num "0") []))),
+                                 (TVar 1),
+                                 (TOp (Num "0") [])]))
+                            (TOp (Num "0") [])))))))
+                (TAnd
+                  (TNot (TEq (TVar 4) (TOp (Num "0") [])))
+                  (TAnd
+                    (TEq (TPrime (TVar 4)) (TOp (Num "0") []))
+                    (TEq
+                      (TPrime
+                        (TOp Tuple
+                          [(TVar 2),
+                           (TOp If
+                             [(TAnd
+                                (TEq (TVar 4) (TOp (Num "0") []))
+                                (TEq (TVar 0) (TOp (Num "0") []))),
+                              (TVar 1),
+                              (TOp (Num "0") [])])]))
+                      (TOp Tuple
+                        [(TVar 2),
+                         (TOp If
+                           [(TAnd
+                              (TEq (TVar 4) (TOp (Num "0") []))
+                              (TEq (TVar 0) (TOp (Num "0") []))),
+                            (TVar 1),
+                            (TOp (Num "0") [])])]))))))
+            (TOp Tuple
+              [(TVar 4),
+               (TVar 2),
+               (TOp If
+                 [(TAnd (TEq (TVar 4) (TOp (Num "0") [])) (TEq (TVar 0) (TOp (Num "0") []))),
+                  (TVar 1),
+                  (TOp (Num "0") [])])])))
+=== END

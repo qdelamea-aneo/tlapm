@@ -1,0 +1,5 @@
+---- MODULE DeuxK ----
+EXTENDS A, B, TLAPS
+I == INSTANCE K
+THEOREM I!D = 1 BY DEF I!D
+====

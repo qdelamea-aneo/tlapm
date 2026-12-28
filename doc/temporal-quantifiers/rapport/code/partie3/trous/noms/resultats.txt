@@ -1,0 +1,18 @@
+TrouNom.tla amont defaut: [INFO]: All 0 obligation proved. [INFO]: All 2 obligations proved.
+TrouNom.tla amont sany: [INFO]: All 2 obligations proved.
+TrouNom.tla decrite defaut: [INFO]: All 0 obligation proved. [INFO]: All 2 obligations proved.
+TrouNom.tla decrite sany: [INFO]: All 2 obligations proved.
+TrouNom.tla finale defaut: [ERROR]: 1/2 obligations failed.
+TrouNom.tla finale sany: [ERROR]: 1/2 obligations failed.
+TrouHypothese.tla amont defaut: [INFO]: All 0 obligation proved. [INFO]: All 2 obligations proved.
+TrouHypothese.tla amont sany: [INFO]: All 2 obligations proved.
+TrouHypothese.tla decrite defaut: [INFO]: All 0 obligation proved. [INFO]: All 2 obligations proved.
+TrouHypothese.tla decrite sany: [INFO]: All 2 obligations proved.
+TrouHypothese.tla finale defaut: [ERROR]: 1/2 obligations failed.
+TrouHypothese.tla finale sany: [ERROR]: 1/2 obligations failed.
+TrouDefinition.tla amont defaut: Error: Operator "D" not found
+TrouDefinition.tla amont sany: [INFO]: All 1 obligation proved.
+TrouDefinition.tla decrite defaut: Error: Operator "D" not found
+TrouDefinition.tla decrite sany: [INFO]: All 1 obligation proved.
+TrouDefinition.tla finale defaut: [ERROR]: 1/1 obligation failed.
+TrouDefinition.tla finale sany: [ERROR]: 1/1 obligation failed.

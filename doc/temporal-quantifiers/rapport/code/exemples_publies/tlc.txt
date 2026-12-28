@@ -1,0 +1,6 @@
+LockHS         defaut     Model checking completed. No error has been found. 41 states generated, 28 distinct states found, 0 states left on queue.
+LockHS         -deadlock  Model checking completed. No error has been found. 41 states generated, 28 distinct states found, 0 states left on queue.
+LockHSBad      defaut     Error: Deadlock reached. 29 states generated, 23 distinct states found, 2 states left on queue.
+LockHSBad      -deadlock  Model checking completed. No error has been found. 39 states generated, 28 distinct states found, 0 states left on queue.
+LockHSAttente  defaut     Model checking completed. No error has been found. 34 states generated, 23 distinct states found, 0 states left on queue.
+LockHSAttente  -deadlock  Model checking completed. No error has been found. 34 states generated, 23 distinct states found, 0 states left on queue.

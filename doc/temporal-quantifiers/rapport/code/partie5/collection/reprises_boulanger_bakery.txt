@@ -1,0 +1,24 @@
+final      default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=10 4+1/5 227.2s cpu=29.3s
+up         default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=10 4+1/5 227.5s cpu=29.9s
+final      default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=10 4+1/5 227.2s cpu=29.0s
+up         default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=10 4+1/5 227.2s cpu=29.8s
+fin
+== Boulanger 654 final
+final      default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=0 5+0/5 37.2s cpu=9.0s
+2	654:19:654:21	proved	smt
+== Boulanger 654 up
+up         default  specifications/Bakery-Boulangerie/Boulanger.tla                             exit=0 5+0/5 38.9s cpu=9.3s
+2	654:19:654:21	proved	smt
+== Bakery 430 final
+final      default  specifications/Bakery-Boulangerie/Bakery.tla                                exit=0 3+0/3 24.1s cpu=5.7s
+2	430:9:430:11	proved	smt
+== Bakery 430 up
+up         default  specifications/Bakery-Boulangerie/Bakery.tla                                exit=0 3+0/3 25.4s cpu=6.2s
+2	430:9:430:11	proved	smt
+== Bakery 459 final
+final      default  specifications/Bakery-Boulangerie/Bakery.tla                                exit=0 3+0/3 308.1s cpu=72.5s
+2	459:7:459:9	proved	smt
+== Bakery 459 up
+up         default  specifications/Bakery-Boulangerie/Bakery.tla                                exit=0 3+0/3 254.5s cpu=67.2s
+2	459:7:459:9	proved	smt
+fin

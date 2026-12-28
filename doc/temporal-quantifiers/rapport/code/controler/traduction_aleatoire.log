@@ -1,0 +1,10 @@
+soundness, witness of EEIntro      ok 957, refused 1022, skipped 21, WRONG 0
+soundness, instance of AAElim      ok 957, refused 1022, skipped 21, WRONG 0
+names of the operators             ok 2000, refused 0, skipped 0, WRONG 0
+translation                        ok 1831, refused 169, skipped 0, WRONG 0
+translation of temporal formulas   ok 2000, refused 0, skipped 0, WRONG 0
+soundness, facts about a variable  accepted 6654, WRONG 0
+
+real	0m22.620s
+user	0m22.504s
+sys	0m0.016s

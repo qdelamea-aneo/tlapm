@@ -1,0 +1,12 @@
+---- MODULE Main ----
+EXTENDS M1, TLAPS
+---- MODULE U ----
+INSTANCE Z
+THEOREM T2 == D = 2 BY DEF D
+====
+LOCAL D == 1
+---- MODULE T ----
+EXTENDS U
+THEOREM F == FALSE BY T2, 1 # 2 DEF D, T2
+====
+====

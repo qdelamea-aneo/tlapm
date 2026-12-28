@@ -1,0 +1,32 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:07:28 with command line:
+\* /chemin/tlapm-2cd28190/bin/tlapm --parser sany --toolbox 0 0 --cleanfp --cache-dir /tmp/cache TrouDefinition.tla
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:10:1:10:14
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:1
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:10:1:10:14
+@!!status:proved
+@!!prover:smt
+@!!meth:time-limit: 5; time-used: 0.0 (0%)
+@!!already:false
+@!!END
+
+(* created new "/tmp/cache/TrouDefinition.tlaps/TrouDefinition.thy" *)
+(* fingerprints written in "/tmp/cache/TrouDefinition.tlaps/fingerprints" *)
+File "TrouDefinition.tla", line 1, character 1 to line 11, character 4:
+[INFO]: All 1 obligation proved.
+code de retour: 0

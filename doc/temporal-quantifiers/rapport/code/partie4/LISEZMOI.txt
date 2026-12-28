@@ -1,0 +1,9 @@
+Materiel des chapitres 13 a 16.
+
+isabelle/Premiers_Pas.thy   une definition, un theoreme, un enonce non prouve et sa trace (chapitre 13)
+isabelle/Etape_Suivie.thy   les obligations reelles des lignes 94 et 103 du quiz et celle du refus,
+                            soumises au verificateur a l'interieur du noyau d'Isabelle (chapitre 15)
+isabelle/build_7c583da4.txt messages d'Isabelle pour ces deux theories, avec les definitions de la version decrite
+mkthy.py                    produit Etape_Suivie.thy a partir de ../partie3/brut/raw*.log
+Pour verifier (Isabelle2025) :
+    isabelle build -v -d ../../../../../../verified/temporal_quantifiers -D isabelle      (depuis ce dossier)

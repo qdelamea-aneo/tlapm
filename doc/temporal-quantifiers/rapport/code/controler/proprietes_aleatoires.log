@@ -1,0 +1,30 @@
+fingerprints                       ok 530, vacuous 2160, skipped 310, WRONG 0
+fingerprints, what is not in them  ok 1864, vacuous 1103, skipped 33, WRONG 0
+levels, equal names                ok 2971, vacuous 0, skipped 29, WRONG 0
+levels, records                    ok 2907, vacuous 0, skipped 93, WRONG 0
+levels                             ok 2971, vacuous 0, skipped 29, WRONG 0
+rigid expressions                  ok 756, vacuous 2215, skipped 29, WRONG 0
+state-level expressions            ok 1231, vacuous 1740, skipped 29, WRONG 0
+next-state expressions             ok 1182, vacuous 1789, skipped 29, WRONG 0
+times                              ok 681, vacuous 2291, skipped 28, WRONG 0
+Leibniz operators                  ok 1278, vacuous 1696, skipped 26, WRONG 0
+first-order translation            ok 699, vacuous 2287, skipped 14, WRONG 0
+temporal translation               ok 748, vacuous 2244, skipped 8, WRONG 0
+normalization                      ok 2976, vacuous 0, skipped 24, WRONG 0
+INSTANCE                           ok 2939, vacuous 0, skipped 61, WRONG 0
+INSTANCE, normal form              ok 2939, vacuous 0, skipped 61, WRONG 0
+INSTANCE, expansion                ok 2814, vacuous 0, skipped 186, WRONG 0
+INSTANCE, chains                   ok 2815, vacuous 0, skipped 185, WRONG 0
+INSTANCE, chains, expansion        ok 2545, vacuous 0, skipped 455, WRONG 0
+INSTANCE of INSTANCE               ok 2872, vacuous 0, skipped 128, WRONG 0
+INSTANCE of INSTANCE, normal form  ok 2872, vacuous 0, skipped 128, WRONG 0
+INSTANCE of INSTANCE, expansion    ok 2732, vacuous 0, skipped 268, WRONG 0
+expansion of ENABLED and \cdot     ok 2737, vacuous 0, skipped 263, WRONG 0
+binding of ENABLED and \cdot       ok 2858, vacuous 0, skipped 142, WRONG 0
+ENABLEDrewrites                    ok 2976, vacuous 0, skipped 24, WRONG 0
+ENABLEDrewrites, conjunctions      ok 2984, vacuous 0, skipped 16, WRONG 0
+ENABLEDaxioms                      ok 2984, vacuous 0, skipped 16, WRONG 0
+
+real	1m45.304s
+user	1m44.741s
+sys	0m0.058s

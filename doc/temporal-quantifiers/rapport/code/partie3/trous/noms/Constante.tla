@@ -1,0 +1,3 @@
+---- MODULE Constante ----
+CONSTANT c
+====

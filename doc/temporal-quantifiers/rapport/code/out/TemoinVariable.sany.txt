@@ -1,0 +1,135 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:10:09 with command line:
+\* /chemin/tlapm-decrit/bin/tlapm --parser sany --cleanfp --toolbox 0 0 TemoinVariable.tla
+
+(* fingerprints file ".tlacache/TemoinVariable.tlaps/fingerprints" removed *)
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:8:1:8:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:8:4:8:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:11:1:11:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:11:4:11:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:5
+@!!loc:14:1:14:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:6
+@!!loc:14:4:14:11
+@!!status:to be proved
+@!!END
+
+@!!BEGIN
+@!!type:obligationsnumber
+@!!count:6
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:1
+@!!loc:8:1:8:11
+@!!status:proved
+@!!prover:eeintro
+@!!meth:time-limit: inf
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:2
+@!!loc:8:4:8:11
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:3
+@!!loc:11:1:11:11
+@!!status:failed
+@!!prover:eeintro
+@!!meth:time-limit: inf
+@!!reason:The rule EEIntro does not apply: with x <- y, the instance of the formula is not known to have the intended meaning: a bound variable is primed inside an ENABLED formula (maybe the one of WF or SF).  Its witness must then be a declared variable whose primed value does not occur in that ENABLED formula; name another witness with a fact ASSUME NEW VARIABLE x PROVE [](x = t) => F
+(There is no usable proved fact of the form ASSUME NEW VARIABLE x PROVE [](x = t) => F(x) that names the witness.)
+@!!already:false
+@!!obl:The rule EEIntro does not apply: with x <- y, the instance of the formula is not known to have the intended meaning: a bound variable is primed inside an ENABLED formula (maybe the one of WF or SF).  Its witness must then be a declared variable whose primed value does not occur in that ENABLED formula; name another witness with a fact ASSUME NEW VARIABLE x PROVE [](x = t) => F
+(There is no usable proved fact of the form ASSUME NEW VARIABLE x PROVE [](x = t) => F(x) that names the witness.)
+
+Obligation:
+
+ASSUME NEW VARIABLE y,
+       NEW VARIABLE z,
+       []~ENABLED (y' # y /\ y' = y) ,
+       TRUE
+PROVE  \EE x : []~ENABLED (x' # x /\ y' = y)
+
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:4
+@!!loc:11:4:11:11
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:5
+@!!loc:14:1:14:11
+@!!status:proved
+@!!prover:eeintro
+@!!meth:time-limit: inf
+@!!already:false
+@!!END
+
+@!!BEGIN
+@!!type:obligation
+@!!id:6
+@!!loc:14:4:14:11
+@!!status:trivial
+@!!prover:tlapm
+@!!already:false
+@!!END
+
+(* created new ".tlacache/TemoinVariable.tlaps/TemoinVariable.thy" *)
+(* fingerprints written in ".tlacache/TemoinVariable.tlaps/fingerprints" *)
+File "TemoinVariable.tla", line 11, characters 1-10:
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE y,
+                  NEW VARIABLE z,
+                  []~ENABLED (y' # y /\ y' = y) ,
+                  EEIntro
+           PROVE  \EE x : []~ENABLED (x' # x /\ y' = y)
+File "TemoinVariable.tla", line 1, character 1 to line 15, character 77:
+[ERROR]: 1/6 obligations failed.
+There were backend errors processing module `"TemoinVariable"`.

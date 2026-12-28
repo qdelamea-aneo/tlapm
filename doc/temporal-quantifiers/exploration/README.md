@@ -1,5 +1,7 @@
 # Exploration documents
 
+**These are raw working notes of the first phase, with paths of the machine where they were written; the report on the current version is in [`../rapport/`](../rapport/README.md) (in French).**
+
 Working documents of the exploration, kept as they were written (English, one author per file).
 Absolute paths such as `/home/user/ee-work/...` and `/home/user/wt/...` refer to the machine on which the
 work was done; the reproducers that matter have been turned into tests under `test/soundness_tests/` and

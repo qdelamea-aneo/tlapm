@@ -1,0 +1,30 @@
+
+\* TLAPM version development
+\* launched at 2026-12-28 07:07:28 with command line:
+\* /chemin/tlapm-2cd28190/bin/tlapm --toolbox 0 0 --cleanfp --cache-dir /tmp/cache TrouDefinition.tla
+
+File "./TrouDefinition.tla", line 6, character 6:
+Error: Operator "D" not found
+ tlapm ending abnormally with Failure("Expr.Anon: 4")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib__E_anon.anon#expr in file "src/expr/e_anon.ml", line 329, characters 22-63
+Called from Tlapm_lib__E_anon.anon#expr in file "src/expr/e_anon.ml", line 329, characters 22-63
+Called from Tlapm_lib__E_anon.anon_sg#defn in file "src/expr/e_anon.ml", line 318, characters 14-30
+Called from Tlapm_lib__M_elab.normalize.spin in file "src/module/m_elab.ml", line 976, characters 40-66
+Called from Tlapm_lib__M_elab.normalize in file "src/module/m_elab.ml", line 1050, characters 12-66
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", line 327, characters 29-68
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 642, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 645, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 662, characters 8-59
+
+@!!BEGIN
+@!!type:warning
+@!!msg:File "./TrouDefinition.tla", line 6, character 6
+
+Operator "D" not found
+
+
+@!!END
+
+code de retour: 3

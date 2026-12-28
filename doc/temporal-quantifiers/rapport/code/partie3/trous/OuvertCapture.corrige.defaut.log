@@ -1,0 +1,18 @@
+Zenon error: exhausted search space without finding a proof
+(* created new "/tmp/cache/OuvertCapture.tlaps/OuvertCapture.thy" *)
+(* fingerprints written in "/tmp/cache/OuvertCapture.tlaps/fingerprints" *)
+File "./OuvertCapture.tla", line 6, characters 46-57:
+[ERROR]: Could not prove or check:
+           ASSUME NEW CONSTANT c
+           PROVE  \A u : u = c
+File "./OuvertCapture.tla", line 1, character 1 to line 9, character 80:
+[ERROR]: 1/7 obligations failed.
+There were backend errors processing module `"OuvertCapture"`.
+ tlapm ending abnormally with Failure("backend errors: there are unproved obligations")
+Raised at Stdlib.failwith in file "stdlib.ml", line 29, characters 17-33
+Called from Tlapm_lib.process_module in file "src/tlapm_lib.ml", lines 493-494, characters 12-37
+Called from Tlapm_lib.main.f in file "src/tlapm_lib.ml", line 648, characters 23-43
+Called from Stdlib__List.fold_left in file "list.ml", line 125, characters 24-34
+Called from Tlapm_lib.main in file "src/tlapm_lib.ml", line 651, characters 13-40
+Called from Tlapm_lib.init in file "src/tlapm_lib.ml", line 668, characters 8-59
+

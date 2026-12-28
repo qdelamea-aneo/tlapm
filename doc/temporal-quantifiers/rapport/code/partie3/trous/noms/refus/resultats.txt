@@ -1,0 +1,20 @@
+DeuxK amont defaut: [INFO]: All 0 obligation proved. Zenon error: exhausted search space without finding a proof [ERROR]: 1/1 obligation failed.
+DeuxK amont sany:
+DeuxK finale defaut: Two of the modules that are extended declare or define Inv. These are different things, and the name stands for the first one. The name K is ambiguous: two of the extended modules contain different submodules with this name.  tlapm ending abnormally with Failure("Module.Elab: ambiguous module")
+DeuxK finale sany: Two of the modules that are extended declare or define Inv. These are different things, and the name stands for the first one. The name K is ambiguous: two of the extended modules contain different submodules with this name.  tlapm ending abnormally with Failure("Module.Elab: ambiguous module")
+Pas amont defaut:
+Pas amont sany:
+Pas finale defaut: [INFO]: All 2 obligations proved.
+Pas finale sany:  tlapm ending abnormally with Location: Pas module, line 4 column 5 to line 4 column 43: INSTANCE in a DEFINE proof step is not supported with the SANY parser
+PartieEnabled amont defaut: Error: Declared operator `e` has unknown level and occurs within the scope of `ENABLED` or `\cdot` where soundness requires expanding expressions of level >= 1. If a constant operator is substituted for this operator, then the expression that results from applying this declared operator has expression level 0.  May need expansion. A declared operator cannot be expanded.
+PartieEnabled amont sany: Error: Declared operator `e` has unknown level and occurs within the scope of `ENABLED` or `\cdot` where soundness requires expanding expressions of level >= 1. If a constant operator is substituted for this operator, then the expression that results from applying this declared operator has expression level 0.  May need expansion. A declared operator cannot be expanded.
+PartieEnabled finale defaut: [INFO]: All 2 obligations proved.
+PartieEnabled finale sany:
+DeuxConstantesInstance amont defaut: [INFO]: All 1 obligation proved.
+DeuxConstantesInstance amont sany: [INFO]: All 1 obligation proved.
+DeuxConstantesInstance finale defaut: Two of the modules that are extended declare or define c. These are different things, and the name stands for the first one. The module Tous extends two modules that declare c.  These are two declarations, and an instance would replace only one of them.  This is not supported: declare c in a module that both extend.
+DeuxConstantesInstance finale sany: Two of the modules that are extended declare or define c. These are different things, and the name stands for the first one. The module Tous extends two modules that declare c.  These are two declarations, and an instance would replace only one of them.  This is not supported: declare c in a module that both extend.
+SousModuleOuFichier amont defaut: Zenon error: exhausted search space without finding a proof [ERROR]: 1/1 obligation failed. There were backend errors processing module `"SousModuleOuFichier"`.
+SousModuleOuFichier amont sany:
+SousModuleOuFichier finale defaut: The name Unite stands for a submodule of a module that is extended, and there is a file with this name too.  tlapm ending abnormally with Failure("Module.Elab: ambiguous module")
+SousModuleOuFichier finale sany: Zenon error: exhausted search space without finding a proof [ERROR]: 1/1 obligation failed. There were backend errors processing module `"SousModuleOuFichier"`.

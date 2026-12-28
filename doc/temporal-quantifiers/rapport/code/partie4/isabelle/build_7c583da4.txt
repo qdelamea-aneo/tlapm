@@ -1,0 +1,51 @@
+Started at Mon Dec 28 07:40:34 GMT 2026 (polyml-5.9.1_x86_64_32-linux on vm)
+ISABELLE_TOOL_JAVA_OPTIONS="-Djava.awt.headless=true -Xms512m -Xmx4g -Xss16m"
+ISABELLE_BUILD_OPTIONS=""
+
+ML_PLATFORM="x86_64_32-linux"
+ML_HOME="/chemin/isa/Isabelle2025/contrib/polyml-5.9.1/x86_64_32-linux"
+ML_SYSTEM="polyml-5.9.1"
+ML_OPTIONS="--minheap 500"
+
+Session Pure/Pure
+Session Misc/Tools
+Session HOL/HOL (main)
+Session HOL/HOL-Library (main timing)
+Session Unsorted/TLA_EE
+Session Unsorted/TLA_EE_Checker
+Session Unsorted/Rapport_Demo
+Building TLA_EE ...
+TLA_EE: theory HOL-Library.Nat_Bijection
+TLA_EE: theory TLA_EE.Behaviors
+TLA_EE: theory TLA_EE.Formulas
+TLA_EE: theory TLA_EE.Temporal_Quantifiers
+TLA_EE: theory TLA_EE.Kernel_Axioms
+TLA_EE: theory TLA_EE.Substitution
+TLA_EE: theory TLA_EE.Auxiliary_Variables
+TLA_EE: theory TLA_EE.Counterexamples
+TLA_EE: theory TLA_EE.Main_Theorems
+Timing TLA_EE (2 threads, 5.505s elapsed time, 8.708s cpu time, 0.715s GC time, factor 1.58)
+Finished TLA_EE (0:00:10 elapsed time, 0:00:13 cpu time, factor 1.35)
+Building TLA_EE_Checker ...
+TLA_EE_Checker: theory TLA_EE_Checker.Syntax
+TLA_EE_Checker: theory TLA_EE_Checker.Evaluation
+TLA_EE_Checker: theory TLA_EE_Checker.Syntax_Soundness
+TLA_EE_Checker: theory TLA_EE_Checker.Replace_Soundness
+TLA_EE_Checker: theory TLA_EE_Checker.Checker
+TLA_EE_Checker: theory TLA_EE_Checker.Checker_Soundness
+TLA_EE_Checker: theory TLA_EE_Checker.Closed_Formulas
+TLA_EE_Checker: theory TLA_EE_Checker.Checker_Export
+Timing TLA_EE_Checker (2 threads, 15.876s elapsed time, 29.800s cpu time, 1.482s GC time, factor 1.88)
+Finished TLA_EE_Checker (0:00:21 elapsed time, 0:00:36 cpu time, factor 1.71)
+Running Rapport_Demo ...
+Rapport_Demo: theory Rapport_Demo.Premiers_Pas
+Rapport_Demo: theory Rapport_Demo.Etape_Suivie
+Timing Rapport_Demo (2 threads, 2.567s elapsed time, 3.584s cpu time, 0.095s GC time, factor 1.40)
+Finished Rapport_Demo (0:00:03 elapsed time, 0:00:04 cpu time, factor 1.20)
+
+Finished at Mon Dec 28 07:41:13 GMT 2026
+0:00:39 elapsed time, 0:00:54 cpu time, factor 1.37
+
+real	0m41.129s
+user	1m14.477s
+sys	0m4.945s
