@@ -36,7 +36,7 @@ Not supported, with an error or a failed obligation:
 - `ENABLED` of an instantiated module with the SMT backend. Use `ExpandENABLED` or PTL.
 - `NEW x` in the scope of another `NEW x`. SANY only warns, and `x` means the first one.
 - With `--parser sany`: names of parts where an identifier would mean another declaration ("The identifier ... is not the one that has this name here"), or that contain a name which cannot be used there, like a `LOCAL` definition of another module or one that another definition hides ("... is not visible here", "... cannot be named here", "Another meaning of ... hides the one needed here").
-- With `--parser sany`, also a file that contains one of these legal forms: `INSTANCE` in a `DEFINE` step; an instance with an operator as parameter, like `I(F(_)) == INSTANCE M`; in a `LET`, `J == INSTANCE M WITH ...` where `M` contains `ENABLED`, `\cdot`, `WF` or `SF` or another `INSTANCE` with a substitution, and the name `J!T` of a theorem of `M` that is an `ASSUME`/`PROVE`; the name of a part with `ENABLED`, `\cdot`, `WF` or `SF` of a definition of an instance, like `I!C!1`. The default parser accepts these.
+- With `--parser sany`, also a file that contains one of these legal forms: `INSTANCE` in a `DEFINE` step; an instance with an operator as parameter, like `I(F(_)) == INSTANCE M`; in a `LET`, `J == INSTANCE M WITH ...` where `M` contains `ENABLED`, `\cdot`, `WF` or `SF` or another `INSTANCE` with a substitution, and the name `J!T` of a theorem of `M` that is an `ASSUME`/`PROVE`, or with parameters of `J` if `M` contains no definition; the name of a part with `ENABLED`, `\cdot`, `WF` or `SF` of a definition of an instance, like `I!C!1`. The default parser accepts these.
 - Subexpression names in a `SUFFICES` step, such as `<1>1!1`.
 - With the SMT backends: `{e : a \in S, b \in T}` in some obligations, and numerals from 2^62.
 - With Zenon, Isabelle and PTL: numbers above 100000. Use an SMT backend.
@@ -44,6 +44,8 @@ Not supported, with an error or a failed obligation:
 A name that is defined already keeps its meaning if an `INSTANCE` gives it another one, with a warning, as in SANY. The same holds for the name of an assumption or theorem that an `ASSUME` or a `THEOREM` uses again, and for a constant or variable that is declared again in the same way, also in a submodule. If two extended modules give a name different meanings, then it has the meaning from the module that `EXTENDS` names first, also if both declare a constant or variable: these are two constants or variables.
 
 Let `M` be a submodule that extends the module that declares `c`, where the enclosing module extends it too. An instance `INSTANCE M WITH c <- e` replaces `c` also in the definitions of the enclosing module that `M` uses. Its theorems assume for `e` what the enclosing modules assume about `c`, with a warning.
+
+A module is searched in the current directory, in the directories `-I` in their order, in the directory of the root module, and then in the library. A file with the name of a module of the library replaces it, with a warning. The rules `EETrace` and `EEInsert` do not depend on this file: they accept only the two formulas of the module [`AuxKernel`](library/AuxKernel.tla) of the library, after the definitions are expanded.
 
 The limitations of the PTL backend and of the rules for `\EE` and `\AA` are in the comments of the module [`TLAPS`](library/TLAPS.tla).
 

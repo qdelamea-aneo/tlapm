@@ -239,7 +239,33 @@ let standard_dependencies = [
     ("Sequences", ["Naturals"])]
 
 
+(* A module next to the user's modules is used instead of the module of the
+library with the same name.  Its theorems and axioms are then taken as true, and
+nothing else tells that they are not those of the library. *)
+let warn_replaced_library_modules mcx =
+    let content file = In_channel.with_open_bin file In_channel.input_all in
+    let check library name (mule : mule) =
+        let file dir = Filename.concat dir (name ^ ".tla") in
+        let used = List.find_opt Sys.file_exists
+            (List.map file (Params.search_path ())) in
+        match used with
+        | Some used
+          when mule.core.stage <> Special
+            && not (List.mem (name ^ ".tla") !Params.input_files)
+            && Sys.file_exists (file library)
+            && content used <> content (file library) ->
+            Errors.warn
+                "Warning: the module %s is read from the file %s, which is \
+                 not the module of the library.  What it states without a \
+                 proof is taken as true."
+                name used
+        | _ -> () in
+    Option.iter (fun library -> Sm.iter (check library) mcx)
+        Params.stdlib_path
+
+
 let check_standard_modules mcx =
+    warn_replaced_library_modules mcx;
     let is_builtin name = match Sm.find_opt name mcx with
         | Some m -> m.core.stage = Special
         | None -> false in
