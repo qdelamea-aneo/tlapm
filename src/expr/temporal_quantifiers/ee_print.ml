@@ -10,8 +10,18 @@ let int = Ee_search.int
 let hint s : Util.hint = noprops s
 let mk (e : expr_) : expr = noprops e
 
+(* The wrappers of an instance (see `E_wrapper`) as \E xs : ENABLED A *)
+let without_wrappers = object (self)
+  inherit [unit] E_visit.map as super
+  method expr scx e =
+    match E_wrapper.of_expr e with
+    | Some w when w.shifted -> self#expr scx (E_wrapper.to_operator w e)
+    | _ -> super#expr scx e
+end
+
 let expr (cx : ctx) (e : expr) : string =
   try
+    let e = without_wrappers#expr ((), cx) e in
     let s = Format.asprintf "@[<hov2>%a@]"
         (E_fmt.pp_print_expr (cx, Ctx.dot)) e in
     if String.length s > 1500 then String.sub s 0 1500 ^ " ..." else s
@@ -54,6 +64,27 @@ type t = {
   names : Util.hint list Table.t Lazy.t ;
 }
 
+(* The declarations of the context. If several have the same name, a comment
+   says where each one is: a module can extend two modules that both declare
+   it. *)
+let declarations (cx : E_t.hyp array) : E_t.hyp array =
+  let is_declaration h = match h.core with Fresh _ | Flex _ -> true | _ -> false in
+  let count = Hashtbl.create 100 in
+  let number h = Option.value ~default:0 (Hashtbl.find_opt count (hyp_name h)) in
+  Array.iter (fun h ->
+    if is_declaration h then Hashtbl.replace count (hyp_name h) (number h + 1)) cx;
+  let rename h (x : Util.hint) : Util.hint =
+    match Util.query_locus x, Util.query_locus h with
+    | Some l, _ | None, Some l when l.start <> Loc.dummy ->
+        (x.core ^ Printf.sprintf "(*%s, line %d*)" (Filename.basename l.file) (Loc.line l.start)) @@ x
+    | _ -> x in
+  Array.map (fun h ->
+    if not (is_declaration h) || number h < 2 then h else
+    match h.core with
+    | Fresh (x, shape, kind, domain) -> Fresh (rename h x, shape, kind, domain) @@ h
+    | Flex x -> Flex (rename h x) @@ h
+    | _ -> h) cx
+
 let make (v : Ee_translate.t) : t =
   let variables = ref [] in
   Array.iteri begin fun p h ->
@@ -67,7 +98,7 @@ let make (v : Ee_translate.t) : t =
     end v.names;
     table
   end in
-  { context = v.context ; variables = Array.of_list !variables ; names }
+  { context = declarations v.context ; variables = Array.of_list !variables ; names }
 
 (* names for the [n] rigid identifiers, or for the variable if [n] = 0, that
    are bound in [body] *)

@@ -303,20 +303,27 @@ let stdlib_path : string option =
 let rev_search_path = ref (match stdlib_path with None -> [] | Some p -> [p])
 
 (* Additional paths are added to the search list by keeping the base path as the first one. *)
+let add_to_search_path dir =
+  let rsp = !rev_search_path in
+  let hd, tl = match stdlib_path with None -> ([], rsp) | Some p -> ([p], List.tl rsp) in
+  if List.for_all (fun lp -> lp <> dir) rsp then
+    rev_search_path :=  List.concat([hd; [dir]; tl])
+
 let add_search_dir dir =
-  let add dir =
-    let rsp = !rev_search_path in
-    let hd, tl = match stdlib_path with None -> ([], rsp) | Some p -> ([p], List.tl rsp) in
-    if List.for_all (fun lp -> lp <> dir) rsp then
-      rev_search_path :=  List.concat([hd; [dir]; tl])
-  in
   let dir =
     if dir.[0] = '+' then
     match stdlib_path with
     | None -> failwith "base stdlib path unknown";
     | Some p -> Filename.concat p (String.sub dir 1 (String.length dir - 1))
     else dir
-  in add dir
+  in add_to_search_path dir
+
+(* The modules next to a file of the command line are searched after those of
+   the directories added before, and before the library. *)
+let add_dir_of_file file = add_to_search_path (Filename.dirname file)
+
+(* The directories, in the order in which a module is searched. *)
+let search_path () = Filename.current_dir_name :: List.rev !rev_search_path
 
 (* Reset the search path to the specified list. *)
 let set_search_path dirs =

@@ -1,0 +1,7 @@
+---- MODULE EEConclusionOther ----
+EXTENDS TLAPS
+VARIABLE y
+CONSTANT c
+THEOREM L == ASSUME NEW VARIABLE x, x = y, c = 0 PROVE c = 0
+  OBVIOUS
+====

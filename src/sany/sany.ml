@@ -39,8 +39,7 @@
     for OtherDefname instead of M!OtherDefname. Thus we need to "undo" the
     SANY name resolution process further by filtering out all inlined operators
     and breaking references like M!Defname down into [M; Defname] components.
-    We crudely do this by splitting on !, making allowances for the possibility
-    that the !! operator is used.
+    We do this by splitting on !, see [split_name].
 *)
 
 open Property;;
@@ -95,11 +94,14 @@ let entries : Xml.entry_kind Coll.Im.t ref = ref Coll.Im.empty
 
 (** The LET definitions met so far, by UID, numbered in the order they were
     met: the definitions of a LET before those of the LETs nested in them,
-    and the definitions of a LET in their order. Those of the units of all
-    modules are met before the conversion: a part of a definition can be named
-    in a unit that is converted before it.
+    and the definitions of a LET in their order. Those of the units and proof
+    steps of all modules are met before the conversion: a part of them can be
+    named in a unit or a proof that is converted before it.
 *)
 let let_definitions : (int, int) Hashtbl.t = Hashtbl.create 64
+
+(** The definitions of the DEFINE steps, by UID. *)
+let proof_definitions : (int, unit) Hashtbl.t = Hashtbl.create 64
 
 (** The copies of definitions that the INSTANCEs of all modules, proofs and
     LETs make, by the UID of the original definition. *)
@@ -245,8 +247,24 @@ let with_uid (uid : int) (value : 'a wrapped) : 'a wrapped =
   if List.mem uid !recursive_functions then value
   else Property.assign value Expr.Anon.declaration uid
 
+(** The parts of a name like I!J!op: the instances and what they define. *)
+let split_name (name : string) : string list =
+  match String.length name with
+  | 2 when name = "!!" -> [name]
+  | n when String.ends_with ~suffix:"!!!" name ->
+    String.split_on_char '!' (String.sub name 0 (n - 3)) @ ["!!"]
+  | _ -> String.split_on_char '!' name
+
+(** TLAPM's name for what SANY names [name]. SANY and TLAPM can use different
+    canonical names for the same operator, like SANY's \geq vs. TLAPM's >=.
+*)
+let tlapm_name (name : string) : string =
+  split_name name
+  |> List.map (fun part -> (Optable.lookup part).name)
+  |> String.concat "!"
+
 let param_name (uid : int) (param : Xml.formal_param_node) : string =
-  Option.value (List.assoc_opt uid !renamed_params) ~default:param.name
+  Option.value (List.assoc_opt uid !renamed_params) ~default:(tlapm_name param.name)
 
 (** Converts SANY's location format to TLAPM's, for attachment to node
     metadata. Since the SANY location does not include data for byte offsets
@@ -288,12 +306,6 @@ type bounds_kind =
 let attach_proof_step_name (proof_name : stepno) (step : 'a) : 'a =
   assign step Props.step proof_name
 
-(** TLAPM's name for the operator SANY names [name]. SANY and TLAPM can use
-    different canonical names for the same operator, like SANY's \geq vs.
-    TLAPM's >=.
-*)
-let tlapm_name (name : string) : string = (Optable.lookup name).name
-
 (** Whether a unit is written in the given module, rather than inlined into it
     from another module by EXTENDS or INSTANCE. Location filenames name the
     file, which a submodule shares with the module enclosing it, so the unit
@@ -307,18 +319,17 @@ let is_own_unit (mule : Xml.module_node) (node : Xml.node) : bool =
     && compare (snd n.line, snd n.column) (snd m.line, snd m.column) <= 0
   | _ -> false
 
-(** The file from which SANY read a module, if it can be found. *)
-let source_file : (string -> string option) ref = ref (fun _ -> None)
+(** The text of a module, as SANY read it, if it can be found. *)
+let source_text : (string -> string option) ref = ref (fun _ -> None)
 
 (** The modules that a module extends, in the order in which its EXTENDS
     statement names them.  The XML gives them in another order, but the order
     decides what a name means that several of them define.  So the statement is
-    read from the file.  Only modules that are part of SANY itself have none. *)
+    read from the file. *)
 let extendees (mule : Xml.module_node) : string list =
   match mule.extends, mule.node.location with
-  | _ :: _ :: _, Some loc when !source_file loc.filename <> None ->
-    let path = Option.get (!source_file loc.filename) in
-    let text = In_channel.with_open_bin path In_channel.input_all in
+  | _ :: _ :: _, Some loc ->
+    let text = Option.value ~default:"" (!source_text loc.filename) in
     (* The text from the given place on, with a space for each comment *)
     let code = Buffer.create 1000 in
     let rec copy i ~depth =
@@ -338,7 +349,7 @@ let extendees (mule : Xml.module_node) : string list =
     in
     let rec start_of_line line i =
       if line <= 1 then i else start_of_line (line - 1) (String.index_from text i '\n' + 1) in
-    copy (start_of_line (fst loc.line) 0) ~depth:0;
+    if text <> "" then copy (start_of_line (fst loc.line) 0) ~depth:0;
     let statement = Str.regexp
       ("MODULE[ \t\r\n]+" ^ mule.name ^ "[ \t\r\n]*----+[ \t\r\n]*EXTENDS[ \t\r\n]+"
        ^ "\\(\\([A-Za-z0-9_]+[ \t\r\n]*,[ \t\r\n]*\\)*[A-Za-z0-9_]+\\)") in
@@ -349,7 +360,7 @@ let extendees (mule : Xml.module_node) : string list =
       | exception Not_found -> [] in
     if List.sort_uniq compare written <> List.sort_uniq compare mule.extends then
       conversion_failure ("Cannot find the EXTENDS statement of the module " ^ mule.name
-        ^ " in the file " ^ path) mule.node.location;
+        ^ " in the file " ^ loc.filename ^ ".tla") mule.node.location;
     written
   | _ -> mule.extends
 
@@ -832,7 +843,7 @@ and convert_module_node (mule : Xml.module_node) : Module.T.mule =
           when op.recursive
             && Option.is_some op.recursive_section
             && is_defined_in mule op
-            && (op.name = "!!" || not (String.contains op.name '!'))
+            && List.length (split_name op.name) = 1
           -> Some op
         | _ -> None
       )
@@ -884,7 +895,7 @@ and convert_instance (instance : Xml.instance_node) : Expr.T.instance =
     | _ -> conversion_failure "TLAPM cannot handle operators as instance arguments" param.node.location
   in let mk_substitution (sub : Xml.substitution) : (hint * Expr.T.expr) =
     let target = resolve_op_decl_node instance.node sub.target_uid in (
-      attach_props target.node target.name,
+      attach_props target.node (tlapm_name target.name),
       convert_expression_or_operator_argument instance.node sub.substitute
     )
   in {
@@ -1327,9 +1338,8 @@ and convert_if_then_else (apply : Xml.op_appl_node) : Expr.T.expr = (
 (** Conversion of expression CASE p1 -> e1 [] p2 -> e2 [] ... [] OTHER -> e.
     Operands are given as a list of (predicate, expression) pairs, with the
     optional final OTHER node having its predicate represented as a string
-    with value "$Other"; this will likely be changed on the SANY side in the
-    future, as it's equivalent in representation to the plausible syntax
-    CASE "$Other" -> expr.
+    with value "$Other". Unlike the string that is written in
+    CASE "$Other" -> expr, it has no location.
 *)
 and convert_case (apply : Xml.op_appl_node) : Expr.T.expr = (
   match apply.bound_symbols, apply.operands with
@@ -1338,7 +1348,7 @@ and convert_case (apply : Xml.op_appl_node) : Expr.T.expr = (
       let mk_case ((predicate, expr) : Xml.expression * Xml.expression) : (Expr.T.expr * Expr.T.expr) =
         (convert_expression predicate, convert_expression expr)
       in match split_last_ls apply.node cases with
-      | prefix, (StringNode {value = "$Other"}, other) -> Case (List.map mk_case prefix, Some (convert_expression other))
+      | prefix, (StringNode {value = "$Other"; node = {location = None; _}}, other) -> Case (List.map mk_case prefix, Some (convert_expression other))
       | _ -> Case (List.map mk_case cases, None)
     )
   | _ -> conversion_failure "Invalid bound symbols or operands to CASE" apply.node.location
@@ -1367,20 +1377,13 @@ and convert_subexpression (apply : Xml.op_appl_node) : Expr.T.expr =
     TODO: How are things like M!N(a)!op represented?
 *)
 and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr list = []) (uid : int) (name : string) (op_or_apply : [ `Op | `Apply of Xml.expr_or_op_arg list]) : Expr.T.expr =
-  let convert_selector (component : string) : Expr.T.sel =
-    if String.contains component '('
-    then todo "Definition reference" "Function application in selector" node.location
-    else Sel_lab (component, [])
-  in let args = instance_args @ match op_or_apply with
+  let args = instance_args @ match op_or_apply with
     | `Op when instance_args <> [] -> todo "Definition reference" "operator of an instance with parameters as argument" node.location
     | `Op -> []
     | `Apply args -> List.map (convert_expression_or_operator_argument node) args
-  in let components = if name = "!!" then [name] else String.split_on_char '!' name in
-  if List.mem "" components then todo "Definition reference" "!!" node.location
-  else match components with
+  in match split_name (tlapm_name name) with
   | [] -> conversion_failure "Unexpected empty definition reference" node.location
-  | [component] -> (
-    let name = tlapm_name component in
+  | [name] -> (
     let op = Opaque name |> attach_props node |> with_uid uid in
     match args with
     | [] -> op
@@ -1390,7 +1393,7 @@ and convert_definition_reference (node : Xml.node) ?(instance_args : Expr.T.expr
     let prefix, last = split_last_ls node tail in
     Bang (
       Opaque head |> noprops |> with_uid uid,
-      List.map convert_selector prefix @ [Sel_lab (last, args)]
+      List.map (fun name -> Sel_lab (name, [])) prefix @ [Sel_lab (last, args)]
     ) |> attach_props node
 
 (** Conversion of application of user-defined operators, including operators
@@ -1448,11 +1451,12 @@ and convert_op_decl_node_op_appl (apply : Xml.op_appl_node) (decl : Xml.op_decl_
     What is mentioned can itself be K!T, where K is an instance in this module.
     SANY gives such a copy only if the source mentions it, without T.
 
-    If the theorem has no name here, or if J is an INSTANCE in a LET that has
-    no theorems here, its statement replaces the name.
+    If the theorem has no name here, or if J is an INSTANCE in a LET, which has
+    no theorems in TLAPM, its statement replaces the name.
 *)
 and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
   let uid = apply.operator in
+  if Hashtbl.mem let_definitions uid then convert_let_fact_reference apply def name else
   let convert instance_args name =
     convert_definition_reference apply.node ~instance_args uid name (`Apply apply.operands) in
   if not (is_moved ()) || String.starts_with ~prefix:"<" name then convert [] name else
@@ -1494,6 +1498,44 @@ and convert_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : s
       with_let_definitions apply.node (fun () -> convert_expression body)
     | _ ->
       conversion_failure ("The theorem or assumption " ^ name ^ " cannot be named here") apply.node.location
+
+(** Conversion of the name of a theorem or assumption that an INSTANCE in a LET
+    adds, like L!T or L(3)!T: its statement replaces the name. SANY does not give
+    the parameters of L with it, so they are taken from a definition that the
+    same INSTANCE adds.
+*)
+and convert_let_fact_reference (apply : Xml.op_appl_node) (def : Xml.node) (name : string) : Expr.T.expr =
+  let statement : Xml.expression = match (resolve_ref apply.node apply.operator).kind with
+    | TheoremDefNode {body; _} | AssumeDefNode {body; _} ->
+      (match body with
+       | Expression body -> body
+       | AssumeProveLike (AssumeProveSubstitution
+           {node; substitutions; body = Expression body; instance_from_mule_ref; instance_to_mule_ref}) ->
+         SubstInNode {node; substitutions; body; instance_from_mule_ref; instance_to_mule_ref}
+       | _ -> conversion_failure ("The ASSUME/PROVE " ^ name ^ " cannot be named here") apply.node.location)
+    | _ -> conversion_failure ("Expected a theorem or an assumption: " ^ name) apply.node.location in
+  if !substitution_scope <> None && mentions_enabled statement then
+    todo "Substitution" "instantiated ENABLED, \\cdot, WF or SF" apply.node.location;
+  let moved convert = with_ref instance_copy (Some def) convert in
+  match List.length apply.operands with
+  | 0 ->
+    with_let_definitions apply.node (fun () -> moved (fun () -> convert_expression statement))
+  | n ->
+    let instances name = fst (split_last_ls apply.node (split_name name)) in
+    let same_instance uid = match Coll.Im.find uid !entries with
+      | Xml.UserDefinedOpKind op when op.originalOp <> uid && op.node.location = def.location
+                                      && instances op.name = instances name -> Some op
+      | _ -> None in
+    match Seq.find_map same_instance (Hashtbl.to_seq_keys let_definitions) with
+    | None ->
+      conversion_failure ("The theorem or assumption " ^ name ^ " of an INSTANCE with "
+        ^ "parameters in a LET cannot be named here") apply.node.location
+    | Some op ->
+      let params = List.filteri (fun i _ -> i < n) op.params in
+      Apply (
+        moved (fun () -> convert_lambda { op with params; body = statement }),
+        List.map (convert_expression_or_operator_argument apply.node) apply.operands
+      ) |> attach_props apply.node
 
 (** OpApplNode is a very general node used by SANY to represent essentially
     all expression types. Things like \A x \in S : P are represented as an
@@ -1739,10 +1781,25 @@ and mentions_enabled (expr : Xml.expression) : bool =
     | _ -> false) expr
 
 (** Whether the predicate holds of the given expression or a part of it,
-    outside of the definitions it refers to and of ASSUME/PROVE.
+    outside of the definitions it refers to.
 *)
 and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : bool =
-  let rec expression (expr : Xml.expression) = p expr || match expr with
+  exists_in_statement p (Expression expr)
+
+(** Same as [exists_subexpression], for what can be an ASSUME/PROVE. *)
+and exists_in_statement (p : Xml.expression -> bool) (body : Xml.expr_or_assume_prove) : bool =
+  let rec statement (body : Xml.expr_or_assume_prove) = match body with
+    | Expression expr -> expression expr
+    | AssumeProveLike ap -> assume_prove ap
+  and assume_prove (ap : Xml.assume_prove_like) = match ap with
+    | AssumeProveNode {assumptions; prove; _} ->
+      List.exists (fun (assumption : Xml.assumption_kind) -> match assumption with
+        | Expression expr -> expression expr
+        | AssumeProveLike ap -> assume_prove ap
+        | NewSymbol {domain; _} -> Option.fold ~none:false ~some:expression domain) assumptions
+      || expression prove
+    | AssumeProveSubstitution {body; _} -> statement body
+  and expression (expr : Xml.expression) = p expr || match expr with
     | OpApplNode apply ->
       (match (resolve_ref apply.node apply.operator).kind with
        | UserDefinedOpKind op when op.name = "LAMBDA" -> expression op.body
@@ -1754,9 +1811,9 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
       || List.exists (fun uid -> match (resolve_ref let_in.node uid).kind with
           | UserDefinedOpKind op -> expression op.body
           | _ -> false) let_in.def_refs
-    | LabelNode {body = Expression body; _} -> expression body
+    | LabelNode {body; _} -> statement body
     | SubstInNode subst -> expression subst.body
-    | LabelNode _ | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _
+    | AtNode _ | DecimalNode _ | NumeralNode _ | StringNode _
     | TheoremDefRef _ | AssumeDefRef _ -> false
   and operand (arg : Xml.expr_or_op_arg) = match arg with
     | Expression expr -> expression expr
@@ -1766,7 +1823,7 @@ and exists_subexpression (p : Xml.expression -> bool) (expr : Xml.expression) : 
   and symbol (s : Xml.symbol) = match s with
     | Bound b -> expression b.expression
     | Unbound _ -> false
-  in expression expr
+  in statement body
 
 (** Whether what has the given UID is declared or defined by a unit of the
     current module or of those it is nested in. A part of a definition written
@@ -1901,7 +1958,7 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
   let has_name uid name =
     not (is_moved () && is_visible uid) || is_meaning name uid None in
   if !module_scopes = [] || op.name = "LAMBDA" || is_let uid then Named (op.name, uid, [])
-  else if not (is_instantiated node uid op) && has_name uid op.name then Named (op.name, uid, [])
+  else if not (is_instantiated uid) && has_name uid op.name then Named (op.name, uid, [])
   else
     let depends = depends_on_substitution uid in
     let candidate copy_uid =
@@ -1916,7 +1973,7 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
         (fun i _ -> i < List.length params - List.length op.params) params in
       let is_here = if is_let copy_uid
         then List.mem copy_uid !let_scope || in_subexpression ()
-        else is_in_scope node copy_uid copy && has_name copy_uid copy.name
+        else is_in_scope copy_uid && has_name copy_uid copy.name
              (* An instance that is written later is not known yet *)
              && not (is_later copy.node.location) in
       if same_instance && is_here
@@ -1953,16 +2010,15 @@ and instantiated_name (node : Xml.node) (uid : int) (op : Xml.user_defined_op_ki
         todo "Substitution" "instantiated ENABLED, \\cdot, WF or SF" node.location;
       Expanded
 
-(** Whether what is given is a definition of a module that contains the current
-    one, or of a proof if the module has no such unit. *)
-and is_in_scope (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : bool =
-  is_visible uid
-  || List.exists (fun s -> s.mule == resolve_module_node node op.originalModule) !module_scopes
+(** Whether what is given is a definition of a proof, or of a module that
+    contains the current one. *)
+and is_in_scope (uid : int) : bool =
+  is_visible uid || Hashtbl.mem proof_definitions uid
 
 (** Whether a reference to this definition of a module means the one that an
     instance adds. *)
-and is_instantiated (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) : bool =
-  not (is_in_scope node uid op) || depends_on_substitution uid
+and is_instantiated (uid : int) : bool =
+  not (is_in_scope uid) || depends_on_substitution uid
 
 (** Whether ENABLED, \cdot, WF or SF appear in the given definition, or in those
     it refers to. *)
@@ -2013,7 +2069,7 @@ and check_call (node : Xml.node) (uid : int) (op : Xml.user_defined_op_kind) (op
         | UserDefinedOpKind {name; body; _}
           when name = "LAMBDA" || Hashtbl.mem let_definitions uid ->
           exists_reference is_concerned body
-        | UserDefinedOpKind op -> is_instantiated node uid op && reaches_enabled uid
+        | UserDefinedOpKind op -> is_instantiated uid && reaches_enabled uid
         | _ -> false
       end in
     let is_constant (expr : Xml.expression) = match expr with
@@ -2055,6 +2111,29 @@ and note_let_definitions (node : Xml.node) (def_refs : int list) : int list =
     if not (Hashtbl.mem let_definitions uid) then
       Hashtbl.add let_definitions uid (Hashtbl.length let_definitions)) def_refs;
   def_refs
+
+(** Notes the definitions of the LETs and of the proof of a definition,
+    assumption, theorem or proof step. *)
+and note_local_definitions (uid : int) : unit =
+  let note_lets body =
+    ignore (exists_in_statement (function
+      | LetInNode {node; def_refs; _} -> ignore (note_let_definitions node def_refs); false
+      | _ -> false) body) in
+  match Coll.Im.find_opt uid !entries with
+  | Some (UserDefinedOpKind {body; _} | AssumeNode {body; _}) -> note_lets (Expression body)
+  | Some (TheoremNode {body; proof; _}) ->
+    note_lets body;
+    (match proof with
+     | Some (Steps {steps; _}) ->
+       List.iter (function
+         | Xml.TheoremNodeRef uid -> note_local_definitions uid
+         | DefStep {def_refs; _} ->
+           List.iter (fun uid ->
+             Hashtbl.replace proof_definitions uid ();
+             note_local_definitions uid) def_refs
+         | UseOrHide _ | InstanceNode _ | TheoremNode -> ()) steps
+     | _ -> ())
+  | _ -> ()
 
 (** Converts LET/IN definition sets, consisting of one or more definitions
     followed by a body expression in which the definitions are available.
@@ -2159,7 +2238,7 @@ and convert_recursive_decl (xml : Xml.user_defined_op_kind) : hint * Expr.T.shap
 and convert_unit_user_defined_op_kind (xml: Xml.user_defined_op_kind) (enclosing_module : Xml.module_node) : Module.T.modunit list =
   (* Skip operators inlined into this module by EXTENDS or INSTANCE *)
   if not (is_defined_in enclosing_module xml) then [] else
-  if xml.name <> "!!" && String.contains xml.name '!' then [] else
+  if List.length (split_name xml.name) > 1 then [] else
   let definition = Definition (
       convert_user_defined_op_kind xml,
       User,
@@ -2230,7 +2309,7 @@ and convert_assume_prove (ap : Xml.assume_prove_node) : sequent =
       in let domain = match ns.domain with
       | Some domain -> Bounded (convert_expression domain, Visible)
       | None -> Unbounded
-      in Fresh (noprops symbol.name |> with_uid ns.symbol_ref, arity, kind, domain)
+      in Fresh (noprops (tlapm_name symbol.name) |> with_uid ns.symbol_ref, arity, kind, domain)
       |> attach_props ns.node
     | AssumeProveLike AssumeProveNode apl ->
       Fact (Sequent (convert_assume_prove apl) |> attach_props apl.node, Visible, NotSet) |> attach_props apl.node
@@ -2488,6 +2567,7 @@ and convert_suffices_proof_step (apply : Xml.op_appl_node) (proof : Proof.T.proo
 *)
 let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   Hashtbl.reset let_definitions;
+  Hashtbl.reset proof_definitions;
   Hashtbl.reset copies;
   Hashtbl.reset recursive_definitions;
   List.iter (fun (e : Xml.entry) -> match e.kind with
@@ -2512,17 +2592,11 @@ let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T
       Option.iter (fun (_, name) -> Hashtbl.replace recursive_definitions name e.uid)
         (recursive_function op)
     | _ -> ()) ast.context;
-  let note_lets = exists_subexpression (function
-    | LetInNode {node; def_refs; _} -> ignore (note_let_definitions node def_refs); false
-    | _ -> false) in
   let units = List.concat_map (fun (e : Xml.entry) -> match e.kind with
     | ModuleNode mule -> mule.units
     | _ -> []) ast.context in
   List.iter (function
-    | Xml.Ref uid -> (match Coll.Im.find_opt uid !entries with
-      | Some (UserDefinedOpKind {body; _} | AssumeNode {body; _}
-             | TheoremNode {body = Expression body; _}) -> ignore (note_lets body)
-      | _ -> ())
+    | Xml.Ref uid -> note_local_definitions uid
     | _ -> ()) (List.sort_uniq compare units);
   let mcx : Module.T.modctx = List.fold_left
     (fun (map : Module.T.modctx) (mule_ref : int) ->
@@ -2547,19 +2621,16 @@ let convert_ast ~(local_module : string -> bool) (ast : Xml.modules) : (Module.T
 *)
 let parse (module_path : string) : (Module.T.modctx * Module.T.mule, (string option * string)) result =
   let ( >>= ) = Result.bind in
-  let search_path =
-    Filename.current_dir_name
-    :: Filename.dirname module_path
-    :: !Params.rev_search_path in
   let file name =
     if name = Filename.remove_extension (Filename.basename module_path) then Some module_path
-    else List.map (fun dir -> Filename.concat dir (name ^ ".tla")) search_path
+    else List.map (fun dir -> Filename.concat dir (name ^ ".tla")) (Params.search_path ())
       |> List.find_opt Sys.file_exists in
-  source_file := file;
+  source_text := (fun name -> match file name with
+    | Some path -> Some (In_channel.with_open_bin path In_channel.input_all)
+    | None -> Xml.source_in_jars name);
   let local_module name = not !Params.prefer_stdlib && file name <> None in
-  Option.to_result ~none:(None, "TLAPS standard library cannot be found") Params.stdlib_path
-  >>= (Xml.get_module_ast_xml module_path)
-  >>= convert_ast ~local_module
+  if Params.stdlib_path = None then Error (None, "TLAPS standard library cannot be found")
+  else Xml.get_module_ast_xml module_path >>= convert_ast ~local_module
 
 open Sexplib;;
 

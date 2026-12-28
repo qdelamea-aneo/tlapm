@@ -6,26 +6,46 @@
     expected by TLAPM.
 *)
 
+(** The jars where SANY searches a module that is not in the search path. The
+    module jars must be at the end; the reason for this is that some
+    commonly-used jars like Apalache's embed SANY along with the XMLExporter
+    class, so we accidentally use Apalache's (old) embedded version instead of
+    the one from tla2tools.jar if we put Apalache earlier in the classpath.
+*)
+let classpath () : string list =
+  String.split_on_char ':' (Paths.backend_classpath_string "tla2tools.jar")
+  @ !Params.module_jar_paths
+
+(** The text of a module that SANY reads from these jars. *)
+let source_in_jars (name : string) : string option =
+  let read jar entry =
+    if not (Sys.file_exists jar) then None
+    else if Sys.is_directory jar then
+      let path = Filename.concat jar entry in
+      if Sys.file_exists path
+      then Some (In_channel.with_open_bin path In_channel.input_all) else None
+    else
+      let zip = Zip.open_in jar in
+      Fun.protect ~finally:(fun () -> Zip.close_in zip) (fun () ->
+        match Zip.find_entry zip entry with
+        | entry -> Some (Zip.read_entry zip entry)
+        | exception Not_found -> None) in
+  List.find_map (fun folder ->
+    List.find_map (fun jar -> read jar (folder ^ name ^ ".tla")) (classpath ()))
+    ["tla2sany/StandardModules/"; ""]
+
 (** Calls SANY in another process to parse the given TLA+ file, then collects
     the XML parse tree output.
 *)
-let source_to_sany_xml_str (module_path : string) (stdlib_path : string) : (string, (string option * string)) result =
+let source_to_sany_xml_str (module_path : string) : (string, (string option * string)) result =
   let open Unix in
-  let open Paths in
-  (** Module jars must be appended at the end of the classpath; the reason
-      for this is that some commonly-used jars like Apalache's embed SANY
-      along with the XMLExporter class, so we accidentally use Apalache's
-      (old) embedded version instead of the one from tla2tools.jar if we put
-      Apalache earlier in the classpath.
-  *)
-  let cmd = Printf.sprintf "java -cp %s%s tla2sany.xml.XMLExporter -t -I %s -I %s %s %s"
-    (backend_classpath_string "tla2tools.jar")
-    (match !Params.module_jar_paths with | [] -> "" | paths -> ":" ^ (String.concat ":" paths))
-    (Filename.dirname module_path)
-    (Filename.quote stdlib_path)
-    (match !Params.rev_search_path with | [] -> "" | paths -> "-I " ^ (String.concat " -I " paths))
-    (Filename.quote module_path)
-  in if Params.debugging "sany" then print_endline cmd else ();
+  let args = [
+    "java"; "-cp"; String.concat ":" (classpath ());
+    "tla2sany.xml.XMLExporter"; "-t"
+  ] @ List.concat_map (fun dir -> ["-I"; dir]) (Params.search_path ())
+    @ [module_path] in
+  let cmd = String.concat " " (List.map Filename.quote args) in
+  if Params.debugging "sany" then print_endline cmd else ();
   let (pid, out_fd) = System.launch_process cmd in
   let in_chan = Unix.in_channel_of_descr out_fd in
   let output = In_channel.input_all in_chan in
@@ -1169,6 +1189,6 @@ let xml_to_ast (xml : tree) : (modules, (string option * string)) result =
     Printexc.record_backtrace prev_backtrace;
     Result.error (None, Printf.sprintf "%s\n%s" e trace)
 
-let get_module_ast_xml (module_path : string) (stdlib_path : string) : (modules, (string option * string)) result =
+let get_module_ast_xml (module_path : string) : (modules, (string option * string)) result =
   let ( >>= ) = Result.bind in
-  (source_to_sany_xml_str module_path stdlib_path) >>= str_to_xml >>= xml_to_ast
+  source_to_sany_xml_str module_path >>= str_to_xml >>= xml_to_ast
