@@ -454,6 +454,17 @@ let mk_temps cleanup suffix =
   (inf, inc, outf, outc)
 
 
+(* The exception `e` came before the obligation was sent to a prover. *)
+let not_sent cleanup res_cont e =
+  let backtrace = Printexc.get_raw_backtrace () in
+  Timeout.uninterrupted !cleanup;
+  match e with
+  | Failure msg ->
+    let w = Errors.get_warnings () in
+    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
+  | e -> Printexc.raise_with_backtrace e backtrace
+
+
 let zenon_prove ob org_ob time res_cont =
   let cleanup = ref (fun () -> ()) in
   try
@@ -493,10 +504,7 @@ let zenon_prove ob org_ob time res_cont =
       Schedule.timec = time_cont;
       Schedule.donec = done_cont;
     }
-  with Failure msg ->
-    !cleanup ();
-    let w = Errors.get_warnings () in
-    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
+  with e -> not_sent cleanup res_cont e
 
 
 let ls4_prove ob org_ob time res_cont =
@@ -531,10 +539,7 @@ let ls4_prove ob org_ob time res_cont =
       Schedule.timec = time_cont;
       Schedule.donec = done_cont;
     }
-  with Failure msg ->
-    !cleanup ();
-    let w = Errors.get_warnings () in
-    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
+  with e -> not_sent cleanup res_cont e
 
 
 let isabelle_prove ob org_ob tmo tac res_cont =
@@ -578,10 +583,7 @@ let isabelle_prove ob org_ob tmo tac res_cont =
       Schedule.timec = time_cont;
       Schedule.donec = done_cont;
     }
-  with Failure msg ->
-    !cleanup ();
-    let w = Errors.get_warnings () in
-    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
+  with e -> not_sent cleanup res_cont e
 
 
 let zipper_unsat_re = Str.regexp "SZS status Theorem";;
@@ -630,10 +632,7 @@ let zipper_prove ob org_ob time res_cont =
       Schedule.timec = time_cont;
       Schedule.donec = done_cont;
     }
-  with Failure msg ->
-    !cleanup ();
-    let w = Errors.get_warnings () in
-    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
+  with e -> not_sent cleanup res_cont e
 ;;
 
 (****************************************************************************)
@@ -749,13 +748,7 @@ let gen_smt_solve ?(rlimit=None) suffix exec desc fmt_expr meth ob org_ob f res_
       Schedule.donec = done_cont;
     }
   with
-  | Failure msg ->
-    !cleanup ();
-    let w = Errors.get_warnings () in
-    Schedule.Immediate (res_cont w (Method.NotTried msg) None)
-  | Util.Internal_timeout as e ->
-     Timeout.uninterrupted !cleanup;
-     raise e;
+  | (Failure _ | Util.Internal_timeout) as e -> not_sent cleanup res_cont e
   | e ->
     let backtrace = Printexc.get_backtrace () in
     !cleanup ();
