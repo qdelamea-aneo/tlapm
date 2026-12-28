@@ -118,8 +118,6 @@ let setting_values () : setting_value list = [
   `I ("fp_original_number", fp_original_number, !fp_original_number);
   `B ("safefp", safefp, !safefp);
   `B ("fp_deb", fp_deb, !fp_deb);
-  `B ("use_xtla", use_xtla, !use_xtla);
-  `B ("xtla", xtla, !xtla);
   `I ("tb_sl", tb_sl, !tb_sl);
   `I ("tb_el", tb_el, !tb_el);
   `I ("max_threads", max_threads, !max_threads);
@@ -581,6 +579,27 @@ let test_cache_dir _test_ctxt =
   assert_equal [`S ("cachedir", cachedir, expected_cache_dir)] (changed_setting_values ()) ~pp_diff:print_setting_list_diff;
   reset_setting_values ();;
 
+(* TLAPM_CACHE asks for compiled modules, which do not exist. *)
+let () = Unix.putenv "TLAPM_CACHE" "";;
+
+let test_compiled_modules _test_ctxt =
+  let init value =
+    reset_setting_values ();
+    Unix.putenv "TLAPM_CACHE" value;
+    Fun.protect ~finally:(fun () -> Unix.putenv "TLAPM_CACHE" "")
+      (fun () -> parse_args ["Test.tla"]) in
+  List.iter (fun value ->
+    let (mods, out, err, exit_code) = init value in
+    assert_equal [] mods ~pp_diff:print_mod_diff;
+    assert_equal "" out ~pp_diff:print_string_diff;
+    assert_bool "Should name the variable" (String.starts_with err ~prefix:("TLAPM_CACHE=" ^ value));
+    assert_equal (Some 2) exit_code) ["gen"; "use"];
+  let (mods, _, err, exit_code) = init "" in
+  assert_equal ["Test.tla"] mods ~pp_diff:print_mod_diff;
+  assert_equal "" err ~pp_diff:print_string_diff;
+  assert_equal None exit_code;
+  reset_setting_values ();;
+
 let cli_test_suite = "Test CLI Parsing" >::: [
   "Help Test" >:: test_help;
   "Basic Test" >:: test_basic;
@@ -620,6 +639,7 @@ let cli_test_suite = "Test CLI Parsing" >::: [
   "Use Specififc Fingerprint File Test" >:: test_use_fingerprints;
   "Test Print Fingerprints in Toolbox Messages" >:: test_fp_deb;
   "Cache Dir Test" >:: test_cache_dir;
+  "Compiled Modules Test" >:: test_compiled_modules;
 ];;
 
 let () = run_test_tt_main cli_test_suite

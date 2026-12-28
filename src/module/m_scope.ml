@@ -4,8 +4,6 @@ open Util.Coll
 
 type id = string * int
 
-(* The identifiers of the properties are fixed because modules can be written
-to files and read again (`M_save.store_module`). *)
 let unit_prop : id Property.pfuncs =
   Property.make
     ~uuid:"3a9d2f64-1c7b-4e0a-b1d5-7e2c9a4f8b16" "Module.Scope.unit"

@@ -464,11 +464,7 @@ and fmt_expr sd cx e = match e.core with
         raise (Unsupported "string with quotes or special characters") ;
       Fu.Atm (fun ff -> fprintf ff "''%s''" s)
   | Num (m, "") ->
-      let rec uloop = function
-        | 0 -> "0"
-        | n -> "succ[" ^ uloop (n - 1) ^ "]"
-      in
-      Fu.Atm (fun ff -> fprintf ff "(%s)" (uloop (int_of_string m)))
+      Fu.Atm (fun ff -> fprintf ff "(%s)" (Util.unary "succ[" m "]"))
   | Num (m, n) -> raise (Unsupported "real constants")
   | At _ ->
       Errors.bug ~at:e "Backend.Isabelle: @"

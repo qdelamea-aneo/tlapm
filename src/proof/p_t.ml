@@ -127,4 +127,7 @@ module Props = struct
     let conditional: unit pfuncs =
         Property.make
             "Proof.Props.conditional"
+    let argument_levels: int list pfuncs =
+        Property.make
+            "Proof.Props.argument_levels"
 end

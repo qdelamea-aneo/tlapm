@@ -373,6 +373,26 @@ let test_stored_levels () =
         (Weak.check contexts 0 || Weak.check contexts 1);
     ignore (Sys.opaque_identity reference)
 
+(* A parameter with the name of a bound identifier is printed with another name, in
+the head too. *)
+let test_printed_parameters () =
+    let cx = context (declarations ^ "Ap(G(_)) == G(S)\n" ^
+        "D == \\A b \\in S : Ap(LAMBDA b : b = c)\n" ^
+        "E == \\A b \\in S : LET H(b, G(_)) == G(b) IN H(b, F)") in
+    let shown name =
+        let (cx, e) = body cx name in
+        String.concat " " (List.filter ((<>) "") (String.split_on_char ' '
+            (String.map (fun c -> if c = '\n' then ' ' else c)
+                (Expr.Fmt.string_of_expr cx e)))) in
+    let check_shown name expected =
+        let actual = shown name in
+        if actual <> expected then
+            Printf.printf "%s is printed as %s\n" name actual;
+        check "printed parameters" name true (actual = expected) in
+    check_shown "D" "\\A b \\in S : Ap(LAMBDA b_1 : b_1 = c)";
+    check_shown "E" 
+        "\\A b \\in S : LET H(b_1, G(_)) == G(b_1) IN H(b, F)"
+
 let () =
     test_rigid ();
     test_stored_levels ();
@@ -381,5 +401,6 @@ let () =
     test_leibniz ();
     test_evaluation ();
     test_level_comparison ();
+    test_printed_parameters ();
     Printf.printf "%d checks, %d wrong\n" !count !failures;
     if !failures > 0 then exit 1

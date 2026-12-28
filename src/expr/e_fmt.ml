@@ -44,6 +44,12 @@ let rec adjs cx = function
       let (cx, vs) = adjs cx vs in
       (cx, v :: vs)
 
+(* The parameters of a `LAMBDA` or of a definition, with their names in the
+body. *)
+let adj_params cx vss =
+  let (cx, vs) = adjs cx (List.map fst vss) in
+  (cx, List.map2 (fun v (_, shp) -> (v, shp)) vs vss)
+
 let extend_bound ?(prevdom=None) cx (v, _, dom) =
   let (ecx, v) = adj cx v in
   let dom = match dom with
@@ -382,14 +388,13 @@ and pp_print_sel cx ff = function
         l (pp_print_delimited (pp_print_expr cx)) args
 
 and pp_print_lambda cx ff vss e =
-  let vs = List.map fst vss in
-  let (ecx, _) = adjs cx vs in
+  let (ecx, vs) = adj_params cx vss in
   fprintf ff "@[<b2>LAMBDA @[<hv0>%a@] :@ %a@]"
-    (pp_print_delimited pp_print_vs) vss
+    (pp_print_delimited pp_print_vs) vs
     (pp_print_expr ecx) e
 
 and pp_print_vs ff (v, shp) =
-  fprintf ff "%s%a" v.core pp_print_shape shp
+  fprintf ff "%s%a" v pp_print_shape shp
 
 and pp_print_shape ff = function
   | Shape_expr -> ()
@@ -576,11 +581,10 @@ and pp_print_defn cx ff d =
   match d.core with
     | Operator (nm, {core = Lambda (vss, e)})
     | Bpragma (nm, {core = Lambda (vss, e)}, _) ->
-        let vs = List.map fst vss in
         let (ncx, nm) = adj cx nm in
-        let (ecx, _) = adjs cx vs in
+        let (ecx, vs) = adj_params cx vss in
         fprintf ff "@[<b2>%s@[<b1>(%a)@] ==@ %a@]"
-          nm (pp_print_delimited pp_print_vs) vss
+          nm (pp_print_delimited pp_print_vs) vs
           (pp_print_expr ecx) e ;
         ncx
     | Operator (nm, e)

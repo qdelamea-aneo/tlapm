@@ -145,6 +145,17 @@ let checksum f =
 let pp_print_csum ff (j, k) =
   Format.fprintf ff "<%d-%d>" j k
 
+let unary before number after =
+  match int_of_string_opt number with
+  | Some n when 0 <= n && n <= 100_000 ->
+      let buffer = Buffer.create 256 in
+      let add n s = for _ = 1 to n do Buffer.add_string buffer s done in
+      add n before; add 1 "0"; add n after;
+      Buffer.contents buffer
+  | _ ->
+      failwith (Printf.sprintf
+        "The number %s is too large for this back-end" number)
+
 let plural ?(ending="s") count s =
   if count <> 1 then s ^ ending else s
 
@@ -206,39 +217,6 @@ let temp_file (clean_hook : (unit -> unit) ref) suffix =
 
 (*****************************************)
 
-exception Internal_timeout
+exception Internal_timeout = Timeout.Internal_timeout
 
-let handler _ = raise Internal_timeout
-
-(* Note: we are using SIGALRM and the real-time alarm system because
-   SIGVTALRM and the virtual-time alarm system are not available on Cygwin *)
-
-let set_timer t =
-  Sys.set_signal Sys.sigalrm (Sys.Signal_handle handler);
-  ignore (Unix.setitimer Unix.ITIMER_REAL
-    {Unix.it_interval = 0.02; Unix.it_value = t})
-
-
-let clear_timer () =
-  (* [set_timer] arms a *repeating* real-time alarm (non-zero [it_interval]),
-     so SIGALRM can still be delivered while we tear the timer down. The
-     handler raises [Internal_timeout]; if that delivery races the
-     [Sys.set_signal] call below the exception would escape [clear_timer]
-     uncaught and abort the whole tlapm run (observed under heavy CPU load,
-     where signal delivery is bursty). Install the ignore handler first so any
-     further SIGALRM is a no-op, then disable the itimer, and swallow a timeout
-     that races the [set_signal] call itself. *)
-  (try
-     Sys.set_signal Sys.sigalrm Sys.Signal_ignore;
-     ignore (Unix.setitimer Unix.ITIMER_REAL
-       {Unix.it_interval = 0.; Unix.it_value = 0.})
-   with Internal_timeout -> ())
-
-
-let run_with_timeout tmo f x =
-  try
-    set_timer tmo;
-    let result = f x in
-    clear_timer ();
-    Some result
-  with Internal_timeout -> clear_timer (); None
+let run_with_timeout = Timeout.run_with_timeout

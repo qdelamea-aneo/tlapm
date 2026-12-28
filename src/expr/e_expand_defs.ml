@@ -54,7 +54,7 @@ class expansion
         fun position visit ->
             let saved = benign_from in
             benign_from <- position;
-            Fun.protect visit ~finally:(fun () -> benign_from <- saved)
+            Timeout.protect visit ~finally:(fun () -> benign_from <- saved)
 
     (* Visit the argument of `ENABLED` or `\cdot`, or the body of a wrapper.
     A parameter of a `LAMBDA` that is harmless for the operators around

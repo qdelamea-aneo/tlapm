@@ -452,11 +452,8 @@ and fmt_expr sd cx e =
     | String s ->
         Fu.Atm (fun ff -> fprintf ff "\"%s\"" s)
     | Num (m, "") ->
-        let rec uloop = function
-          | 0 -> "0"
-          | n -> "(TLA.fapply TLA.Succ " ^ uloop (n - 1) ^ ")"
-        in
-        Fu.Atm (fun ff -> fprintf ff "%s" (uloop (int_of_string m)))
+        Fu.Atm (fun ff ->
+          pp_print_string ff (Util.unary "(TLA.fapply TLA.Succ " m ")"))
     | Num _ ->
         Errors.warning := true;
         Errors.set e "TLAPM does not handle yet real numbers";

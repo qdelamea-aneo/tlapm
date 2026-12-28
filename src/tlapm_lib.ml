@@ -411,7 +411,6 @@ let process_module
                 fin with final_obs = Array.of_list obs ;
                 final_status = (Incomplete, summ) } in
         t.core.stage <- Final fin ;
-        Module.Save.store_module ~clock:Clocks.elab t ;
         (mcx, t)
     in
     if !Params.summary && t.core.important then
