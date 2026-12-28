@@ -45,7 +45,7 @@ mechanically.
 | `M_t.hyps_of_modunit`: `ASSUME`, `AXIOM` | `Axiom` | read |
 | `M_elab.normalize`: an axiom has level 0 | hypothesis `rigid F` in `well_formed` | the level computed by `Expr.Levels` is trusted |
 | `Expr.Subst`: `shift` | a formula is evaluated in the tail of the environment | for the terms of the checker this is the theorem `lifts_sound`, for well-formed formulas (`wf`: the bodies of `\EE` are invariant under stuttering). For another formula the row is wrong: `\EE y : z' # z` depends on the steps of the variables declared after it (`EE_action_depends_on_hidden`). The checker uses a fact that declares variables only if the assumptions are well formed, and for the back-ends such a formula is an atom. `Expr.Subst` is trusted |
-| `EXTENDS`, `INSTANCE` (`M_flatten`, `M_elab`) | none: the model starts from the module without them | trusted. An `ASSUME` of an instantiated module becomes an assumption of its theorems (`localize_axioms`), hence no axiom that depends on a variable |
+| `EXTENDS`, `INSTANCE` (`M_elab`, `M_scope`) | none: the model starts from the module without them | trusted. An `ASSUME` of an instantiated module becomes an assumption of its theorems (`localize_axioms`), hence no axiom that depends on a variable |
 | Expansion of definitions, `Coalesce`, translation to the provers | none | trusted; the property tests in `test/ocaml` compare them with a semantics |
 | `P_gen.set_expr` compares formulas by syntax | changes only what is usable | nothing to check |
 
