@@ -2625,9 +2625,21 @@ let parse (module_path : string) : (Module.T.modctx * Module.T.mule, (string opt
     if name = Filename.remove_extension (Filename.basename module_path) then Some module_path
     else List.map (fun dir -> Filename.concat dir (name ^ ".tla")) (Params.search_path ())
       |> List.find_opt Sys.file_exists in
+  let read path = In_channel.with_open_bin path In_channel.input_all in
+  (* SANY searches last in the root file, which can have several modules, one
+     after the other. The lines of such a module are counted from its first. *)
+  let in_root_file name =
+    let text = read module_path in
+    let head = Str.regexp ("^[ \t]*----+[ \t]*MODULE[ \t]+" ^ name ^ "[ \t]*----") in
+    match Str.search_forward head text 0 with
+    | i -> Some (String.sub text i (String.length text - i))
+    | exception Not_found -> None in
   source_text := (fun name -> match file name with
-    | Some path -> Some (In_channel.with_open_bin path In_channel.input_all)
-    | None -> Xml.source_in_jars name);
+    | Some path -> Some (read path)
+    | None ->
+      match Xml.source_in_jars name with
+      | Some text -> Some text
+      | None -> in_root_file name);
   let local_module name = not !Params.prefer_stdlib && file name <> None in
   if Params.stdlib_path = None then Error (None, "TLAPS standard library cannot be found")
   else Xml.get_module_ast_xml module_path >>= convert_ast ~local_module
